@@ -13,11 +13,11 @@ Open `index.html` in a desktop browser (double-click works, no server needed) an
 | Mouse (or Q / E, arrows) | Look around |
 | Shift | Sprint |
 | Space | Jump / handbrake |
-| F | Get in or out of a car, angkot or motor |
+| F | Walk to the door and get in / get out of any vehicle |
 | R | Next radio station |
 | T | Switch between game radio and live streams |
 | X | Toggle always-run |
-| H | Horn |
+| H | Horn / bell |
 | M | Mute |
 | G | Graphics high / fast |
 | Esc / P | Pause |
@@ -25,6 +25,9 @@ Open `index.html` in a desktop browser (double-click works, no server needed) an
 ## What is in the world
 
 - Left-hand traffic with motor scooters, angkot, taxis, sedans and sports cars
+- Traditional Indonesian vehicles from across the centuries, all rideable: pedati sapi (ox cart, ancient tradition),
+  delman (horse cart, 19th century), sepeda onthel (colonial era), becak (1930s), bemo (1960s) and bentor (today).
+  They share the roads with modern traffic, and one of each is parked beside the alun-alun
 - Districts: Segitiga Emas (towers), Ruko Raya (shophouses), Kampung Melati (tiled-roof houses),
   Pasar Lama (market), Pelabuhan Karang (harbour), Pantai Jingga (beach), Alun-Alun Kirana (central square)
 - Landmarks: the alun-alun monument, a mosque, the jetty and a volcano across the strait
@@ -32,6 +35,16 @@ Open `index.html` in a desktop browser (double-click works, no server needed) an
 - Four original synthesised radio stations, engine, tyre, horn, siren, crash and ambient sound (all generated in `src/audio.js`, no audio files)
 - PBR materials, sky reflections, bloom, soft shadows, animated sea and clouds; drops to a fast mode automatically on slow machines
 - Police wanted levels, a respray garage (green beam), 20 hidden batik tokens, day/night cycle, minimap
+
+## Vehicles and physics
+
+The driving model is hand-written (no physics engine): forward and sideways velocity are handled separately for a grippy,
+slightly drifty feel, the body pitches under braking and rolls into corners on springs, wheels spin and steer,
+and each car collides with buildings, lamp posts and palms as an oriented box. Pressing F walks you to the driver's door,
+which swings open before you get in.
+
+Any vehicle can be replaced by your own glTF model: drop a file named after the vehicle type (for example `sedan.glb`)
+onto the game window. See [models/README.md](models/README.md) for the part names.
 
 ## Develop
 

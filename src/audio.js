@@ -72,6 +72,8 @@ export function createAudio() {
     yell: () => { const f = 420 + Math.random() * 260; S(f, f * 0.62, 0.38, 0.16, 'sawtooth', 0, { lp: 1700, q: 5, vib: 0.03 }); },
     honk: (dist, bike) => { const v = 0.22 * Math.max(0, 1 - dist / 45); if (v <= 0) return; const b = bike ? 620 : 410; for (const f of [b, b * 1.26]) { S(f, f, 0.2, v, 'square', 0, { lp: 2600, hold: 0.9 }); S(f, f, 0.34, v, 'square', 0.27, { lp: 2600, hold: 0.9 }); } },
     spray: () => { N(1.3, 0.35, 'highpass', 4200, 0.7); N(0.9, 0.2, 'bandpass', 2600, 1, 0.5); },
+    clop: v => { const k = Math.max(0.05, v); S(760, 420, 0.05, 0.13 * k, 'triangle'); N(0.03, 0.1 * k, 'bandpass', 1500, 3); S(700, 400, 0.05, 0.1 * k, 'triangle', 0.13); },
+    bell: () => { for (const k of [0, 0.17]) { S(2100, 2100, 0.45, 0.1, 'sine', k, { hold: 0.02 }); S(3160, 3160, 0.25, 0.05, 'sine', k, { hold: 0.02 }); } },
     ui: () => S(660, 880, 0.06, 0.1, 'square', 0, { lp: 2500 }),
     radio: () => { N(0.18, 0.12, 'bandpass', 2400, 3); S(1200, 500, 0.1, 0.05, 'sine'); },
   };
@@ -159,7 +161,7 @@ export function createAudio() {
     const r = Math.min(0.999, i.speed / (i.max || 30)), gr = Math.min(4, Math.floor(r * 5)), fr = r * 5 - gr, rpm = (gr === 0 ? 0.08 : 0.3) + (gr === 0 ? 0.92 : 0.7) * fr;
     const f = (i.bike ? 82 : 52) * (1 + rpm * 1.7);
     set(eng1.frequency, f, 0.05); set(eng2.frequency, f * 0.5, 0.05); set(engLP.frequency, 260 + rpm * 900 + i.thr * 600, 0.08);
-    set(engGain.gain, i.inCar ? 0.045 + i.thr * 0.05 + rpm * 0.02 : 0, 0.08);
+    set(engGain.gain, i.inCar && !i.silent ? 0.045 + i.thr * 0.05 + rpm * 0.02 : 0, 0.08);
     set(scrGain.gain, i.inCar ? Math.min(0.16, Math.max(0, (i.slip - 3.5) * 0.03)) : 0, 0.05);
     set(windGain.gain, i.inCar ? Math.min(0.14, i.speed * i.speed / 9000) : 0, 0.2);
     set(hornGain.gain, i.horn ? 0.13 : 0, 0.015);
