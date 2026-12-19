@@ -12,6 +12,7 @@ import { createAudio } from './audio.js';
 /* ------------------------------------------------------------------ helpers */
 const N = 9, P = 76, RW = 16, H = N * P / 2, LANE = 3.6, BOUND = H + 8 + 30, JETTY = H + 68;
 const roadC = i => -H + i * P;
+const RIMBA = { x0: -BOUND - 500, x1: -BOUND, z0: -310, z1: 310 };      // protected forest joined to the west shore
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const wrapA = a => { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; };
@@ -411,6 +412,7 @@ const glowMat = new THREE.MeshBasicMaterial({ color: 0xffd28a, transparent: true
   for (let k = 0; k < 46; k++) palmSpots.push([H + 8 + rr(5, 26), rr(-H, H)]);
   for (let k = 0; k < 26; k++) palmSpots.push([rr(-H, H), -H - 8 - rr(5, 26)]);
   for (let k = 0; k < 20; k++) palmSpots.push([-H - 8 - rr(5, 26), rr(-H, H)]);
+  for (let k = palmSpots.length - 1; k >= 0; k--) if (palmSpots[k][0] < -H - 8 && Math.abs(palmSpots[k][1] - roadC(5)) < 10) palmSpots.splice(k, 1);
   for (const l of lamps) addCollider(l[0], l[1], 0.3, 0.3, 7).prop = true;
   for (const q of palmSpots) addCollider(q[0], q[1], 0.5, 0.5, 8).prop = true;
   const palms = palmSpots.map(p => [p[0], p[1], rr(0.8, 1.25), rr(0, 6.28), rr(-0.08, 0.08)]);
@@ -431,6 +433,119 @@ const glowMat = new THREE.MeshBasicMaterial({ color: 0xffd28a, transparent: true
     addBox(x, 0.15, z, 0.14, 9, 0.14, '#d9d9d9'); addBox(x + 1.1, 8.15, z, 2.1, 0.7, 0.06, '#d7263d'); addBox(x + 1.1, 7.45, z, 2.1, 0.7, 0.06, '#ffffff');
   }
 }
+/* ---------------------------------------- Rimba Kirana: protected rainforest and peat swamp west of the city */
+const RZ = roadC(5), POST = { x: -425, z: RZ + 9 }, YARD = { x: -447, z: RZ + 12 }, CAMP = { x: -760, z: -200 }, ADAT = { x: -520, z: -98 }, NURS = { x: -508, z: -72 };
+const SAWIT = { x0: -835, x1: -665, z0: 122, z1: 288 }, PEAT = { x0: -652, x1: -558, z0: 122, z1: 258 }, CANAL_Z = 109, EXC = { x: -822, z: 272 }, OU = { x: -738, z: 236 };
+const rimbaObj = { fires: [], dams: [], saws: [], seals: [], plots: [], tape: null, ou: null };
+const boardPost = new THREE.MeshStandardMaterial({ color: 0x4a3a2a, roughness: 1 });
+function board(x, z, ry, lines, bg, fg, w = 5.2, h = 2.5) {
+  const c = mkCanvas(512, 256), q = c.getContext('2d'); q.fillStyle = bg; q.fillRect(0, 0, 512, 256); q.strokeStyle = fg; q.lineWidth = 8; q.strokeRect(10, 10, 492, 236);
+  q.fillStyle = fg; q.textAlign = 'center'; q.textBaseline = 'middle';
+  lines.forEach((t, k) => { q.font = `bold ${k ? 30 : 46}px sans-serif`; q.fillText(t, 256, 34 + 188 * (k + 0.5) / lines.length, 470); });
+  const g = new THREE.Group(), mat = new THREE.MeshStandardMaterial({ map: canvasTex(c, true, false), roughness: 0.8 });
+  for (const r of [0, Math.PI]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(0, 1.5 + h / 2, r ? -0.04 : 0.04); m.rotation.y = r; g.add(m); }
+  for (const sx of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.5 + h, 0.14), boardPost); m.position.set(sx * (w / 2 - 0.3), (1.5 + h) / 2, -0.12); m.castShadow = true; g.add(m); }
+  g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g); return g;
+}
+{
+  const fr = mulberry32(20261219), f = (a, b) => a + (b - a) * fr(), E = Math.PI / 2;
+  const gt = grainTex(256, 60, 92, 46, 34); gt.repeat.set(52, 64);
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(RIMBA.x1 - RIMBA.x0 + 8, 2, RIMBA.z1 - RIMBA.z0 + 8), new THREE.MeshStandardMaterial({ map: gt, roughness: 1 }));
+  floor.position.set((RIMBA.x0 + RIMBA.x1) / 2 - 2, -1.005, 0); floor.receiveShadow = true; scene.add(floor);
+  batchMats.dirt = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  const patch = (x0, x1, z0, z1, col, y = 0.02) => { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0); g.rotateX(-E); g.translate((x0 + x1) / 2, y, (z0 + z1) / 2); addGeo(g, col, 'dirt'); };
+  const roads = [[RIMBA.x0 + 12, -H - 7, RZ - 4.5, RZ + 4.5], [CAMP.x - 4.5, CAMP.x + 4.5, CAMP.z + 22, RZ], [ADAT.x - 4.5, ADAT.x + 4.5, ADAT.z + 26, RZ], [-704.5, -695.5, RZ, SAWIT.z0 + 4]];
+  patch(CAMP.x - 42, CAMP.x + 42, CAMP.z - 40, CAMP.z + 40, '#80694a'); patch(ADAT.x - 34, ADAT.x + 34, ADAT.z - 32, ADAT.z + 32, '#9a8a62');
+  patch(POST.x - 34, POST.x + 30, RZ + 4, RZ + 44, '#a39676'); patch(SAWIT.x0, SAWIT.x1, SAWIT.z0, SAWIT.z1, '#8c7850'); patch(PEAT.x0, PEAT.x1, PEAT.z0, PEAT.z1, '#2b2521');
+  for (const r of roads) patch(r[0], r[1], r[2], r[3], '#8f7450', 0.035);
+  patch(RIMBA.x0 + 14, PEAT.x1, CANAL_Z - 2.2, CANAL_Z + 2.2, '#231710', 0.045); patch(-705, -695, CANAL_Z - 3.4, CANAL_Z + 3.4, '#9b7b4f', 0.06);
+  for (const sz of [-1, 1]) addBox((RIMBA.x0 + 14 + PEAT.x1) / 2, 0, CANAL_Z + sz * 3.1, PEAT.x1 - RIMBA.x0 - 14, 0.28, 1.1, '#5a4630');
+  const blocked = (x, z, m) => roads.some(r => x > r[0] - m && x < r[1] + m && z > Math.min(r[2], r[3]) - m && z < Math.max(r[2], r[3]) + m)
+    || dist2(x, z, CAMP.x, CAMP.z) < 44 + m || dist2(x, z, ADAT.x, ADAT.z) < 36 + m || (x > POST.x - 36 - m && x < POST.x + 32 + m && z > RZ && z < RZ + 46 + m)
+    || (x > SAWIT.x0 - m && x < PEAT.x1 + m && z > CANAL_Z - 5 - m && z < SAWIT.z1 + m && !(x > SAWIT.x1 && z > PEAT.z1 + m));
+  // rainforest canopy
+  const trees = [];
+  for (let k = 0; k < 2300 && trees.length < 1000; k++) { const x = f(RIMBA.x0 + 5, RIMBA.x1 - 3), z = f(RIMBA.z0 + 5, RIMBA.z1 - 5); if (!blocked(x, z, 4)) trees.push([x, z, f(0.75, 1.45), f(0, 6.28), fr()]); }
+  const inst = (geo, mat, list, fn, colFn) => {
+    const m = new THREE.InstancedMesh(geo, mat, list.length);
+    list.forEach((it, k) => { dummy.position.set(0, 0, 0); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); fn(it, dummy); dummy.updateMatrix(); m.setMatrixAt(k, dummy.matrix); if (colFn) m.setColorAt(k, colFn(it)); });
+    m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); return m;
+  };
+  const trunk = new THREE.CylinderGeometry(0.3, 0.55, 12, 7); trunk.translate(0, 6, 0);
+  const c1 = new THREE.IcosahedronGeometry(4.4, 1); c1.scale(1, 0.72, 1); c1.translate(0, 13.2, 0);
+  const c2 = new THREE.IcosahedronGeometry(2.9, 1); c2.scale(1, 0.75, 1); c2.translate(1.9, 10.4, 1.2);
+  const setT = (it, d) => { d.position.set(it[0], 0, it[1]); d.rotation.y = it[3]; d.scale.set(it[2], it[2] * (0.85 + it[4] * 0.5), it[2]); };
+  const tc = new THREE.Color();
+  inst(trunk, new THREE.MeshStandardMaterial({ color: 0x6a523a, roughness: 1 }), trees, setT);
+  inst(mergeGeometries([c1, c2]), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }), trees, setT, it => tc.setHSL(0.30 + it[4] * 0.07, 0.5, 0.2 + it[4] * 0.1).clone());
+  for (const t of trees) addCollider(t[0], t[1], 0.9, 0.9, 12).prop = true;
+  // illegal logging camp: stumps, felled logs, a tarp shelter
+  const stumps = [], logG = (x, y, z, len, r, ry) => { const g = new THREE.CylinderGeometry(r, r, len, 9); g.rotateZ(E); g.rotateY(ry); g.translate(x, y, z); addGeo(g, '#8b5e3c'); };
+  for (let k = 0; k < 46; k++) { const a = f(0, 6.28), d = f(9, 40), x = CAMP.x + Math.sin(a) * d, z = CAMP.z + Math.cos(a) * d; if (Math.abs(x - CAMP.x) > 7 || z < CAMP.z) stumps.push([x, z, f(0.7, 1.3)]); }
+  for (const [dx, dz, al] of [[-22, 6, 0], [20, -8, 1], [-16, -24, 0]]) {
+    const x = CAMP.x + dx, z = CAMP.z + dz;
+    for (const [o, y] of [[-0.75, 0.38], [0, 0.38], [0.75, 0.38], [-0.38, 1.02], [0.38, 1.02]]) logG(x + (al ? o : 0), y, z + (al ? 0 : o), 6.5, 0.37, al ? E : 0);
+    addCollider(x, z, al ? 2.6 : 6.6, al ? 6.6 : 2.6, 1.6);
+  }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) addBox(CAMP.x + 14 + sx * 3.2, 0, CAMP.z - 20 + sz * 2.4, 0.14, sz > 0 ? 2.7 : 2.1, 0.14, '#5a4630');
+  { const g = new THREE.BoxGeometry(7.2, 0.06, 5.6); g.rotateX(0.12); g.translate(CAMP.x + 14, 2.45, CAMP.z - 20); addGeo(g, '#2f6fd0'); }
+  addBox(CAMP.x + 14, 0, CAMP.z - 20, 2.2, 0.75, 1.1, '#7a5433'); addBox(CAMP.x + 16.5, 0, CAMP.z - 21.5, 0.6, 0.9, 0.6, '#c8371f');
+  for (const [dx, dz] of [[-13, 9], [11, 15], [-5, -16]]) { stumps.push([CAMP.x + dx, CAMP.z + dz, 1.5]); rimbaObj.saws.push({ x: CAMP.x + dx, z: CAMP.z + dz }); }
+  // kampung adat: stilt houses and a community tree nursery
+  for (const [dx, dz, ry] of [[-18, -12, 0], [14, -18, 1], [-20, 12, 1], [18, 6, 0], [-2, -22, 0]]) {
+    const x = ADAT.x + dx, z = ADAT.z + dz, w = ry ? 5.2 : 7.4, d = ry ? 7.4 : 5.2;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) addBox(x + sx * (w / 2 - 0.4), 0, z + sz * (d / 2 - 0.4), 0.3, 1.6, 0.3, '#5a4630');
+    addBox(x, 1.6, z, w, 2.5, d, '#a8794d'); addBox(x, 1.45, z, w + 0.5, 0.16, d + 0.5, '#6a4a2c'); addBox(x + (ry ? w / 2 + 0.6 : 0), 0, z + (ry ? 0 : d / 2 + 0.6), ry ? 1.2 : 1.4, 1.5, ry ? 1.4 : 1.2, '#7a5433');
+    const rf = new THREE.CylinderGeometry(0.4, 5.6, 2.4, 4); rf.rotateY(Math.PI / 4); rf.scale(w / 7.4, 1, d / 7.4 * 1.05); rf.translate(x, 5.3, z); addGeo(rf, '#4f3d2e');
+    addCollider(x, z, w, d, 7);
+  }
+  for (let r = 0; r < 4; r++) for (let k = 0; k < 6; k++) { addBox(NURS.x + 5 + k * 1.5, 0, NURS.z - 6 + r * 1.6, 1.1, 0.25, 1.0, '#3a2a1c'); addBox(NURS.x + 5 + k * 1.5, 0.25, NURS.z - 6 + r * 1.6, 0.9, 0.4, 0.8, '#3f9a3a'); }
+  for (const sx of [0, 1]) for (const sz of [0, 1]) addBox(NURS.x + 4.2 + sx * 9, 0, NURS.z - 6.8 + sz * 6.4, 0.12, 2.3, 0.12, '#5a4630');
+  addBox(NURS.x + 8.7, 2.3, NURS.z - 3.6, 9.6, 0.06, 7, '#1d3b24');
+  // ranger post: office, fire watchtower, flag, rescue crate
+  addBox(POST.x - 8, 0, RZ + 26, 14, 3.4, 9, '#ece6d2'); addBox(POST.x - 8, 0, RZ + 26, 14.1, 1.0, 9.1, '#2f6b3a'); addBox(POST.x - 8, 3.4, RZ + 26, 15.6, 0.45, 10.6, '#2f6b3a'); addBox(POST.x - 8, 0.9, RZ + 21.45, 1.6, 2.2, 0.12, '#3a2a1c');
+  addCollider(POST.x - 8, RZ + 26, 14, 9, 5);
+  const TW = { x: POST.x + 17, z: RZ + 28 };
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) addBox(TW.x + sx * 1.6, 0, TW.z + sz * 1.6, 0.28, 11, 0.28, '#6a523a');
+  addBox(TW.x, 11, TW.z, 4.4, 0.25, 4.4, '#7a5433'); addBox(TW.x, 11.25, TW.z, 3, 1.0, 3, '#2f6b3a'); addBox(TW.x, 13.4, TW.z, 4.2, 0.3, 4.2, '#4f3d2e');
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) addBox(TW.x + sx * 1.4, 12.25, TW.z + sz * 1.4, 0.14, 1.2, 0.14, '#6a523a');
+  addCollider(TW.x, TW.z, 3.6, 3.6, 14).prop = true;
+  addBox(POST.x + 6, 0, RZ + 16, 0.14, 9, 0.14, '#d9d9d9'); addBox(POST.x + 7.1, 8, RZ + 16, 2.1, 0.7, 0.06, '#d7263d'); addBox(POST.x + 7.1, 7.3, RZ + 16, 2.1, 0.7, 0.06, '#ffffff');
+  addBox(YARD.x, 0, YARD.z + 9, 3, 0.2, 2.4, '#7a5433'); for (let k = -3; k <= 3; k++) { addBox(YARD.x + k * 0.5, 0.2, YARD.z + 7.85, 0.07, 1.8, 0.07, '#9aa0a6'); addBox(YARD.x + k * 0.5, 0.2, YARD.z + 10.15, 0.07, 1.8, 0.07, '#9aa0a6'); }
+  addBox(YARD.x, 2.0, YARD.z + 9, 3.2, 0.14, 2.6, '#7a5433');
+  // illegal oil-palm estate cut into the forest, its drainage canal, and the excavator opening more land
+  const sawit = [];
+  for (let i = 0; SAWIT.x0 + 8 + i * 11.5 < SAWIT.x1 - 4; i++) for (let j = 0; SAWIT.z0 + 12 + j * 10 < SAWIT.z1 - 4; j++) {
+    const x = SAWIT.x0 + 8 + i * 11.5 + (j % 2) * 5.7, z = SAWIT.z0 + 12 + j * 10;
+    if (x > SAWIT.x1 - 3 || Math.abs(x + 700) < 6 && z < SAWIT.z0 + 16 || dist2(x, z, EXC.x, EXC.z) < 22 || dist2(x, z, OU.x, OU.z) < 7) continue;
+    sawit.push([x, z, f(0.75, 1.15), f(0, 6.28)]);
+  }
+  const st = new THREE.CylinderGeometry(0.42, 0.5, 1.5, 7); st.translate(0, 0.75, 0);
+  const fl = []; for (let k = 0; k < 9; k++) { const g = new THREE.BoxGeometry(0.75, 0.05, 3.4); g.translate(0, 0, 1.7); g.rotateX(-0.55 + (k % 2) * 0.3); g.rotateY(k * 0.7); g.translate(0, 1.5, 0); fl.push(g); }
+  const setS = (it, d) => { d.position.set(it[0], 0, it[1]); d.rotation.y = it[3]; d.scale.setScalar(it[2]); };
+  inst(st, new THREE.MeshStandardMaterial({ color: 0x5e4a36, roughness: 1 }), sawit, setS); inst(mergeGeometries(fl), new THREE.MeshStandardMaterial({ color: 0x4f9a2c, roughness: 0.9 }), sawit, setS);
+  for (const q of sawit) addCollider(q[0], q[1], 0.8, 0.8, 3).prop = true;
+  for (let k = 0; k < 16; k++) { const x = f(EXC.x - 12, EXC.x + 22), z = f(EXC.z - 18, EXC.z + 12); if (dist2(x, z, EXC.x, EXC.z) > 6) stumps.push([x, z, f(0.8, 1.4)]); }
+  logG(EXC.x + 9, 0.4, EXC.z + 9, 9, 0.4, 0.5); logG(EXC.x + 14, 0.4, EXC.z - 9, 8, 0.36, 1.2);
+  for (const sx of [-1, 1]) addBox(EXC.x + sx * 1.25, 0, EXC.z, 0.6, 0.7, 4.2, '#2a2a2a');
+  addBox(EXC.x, 0.7, EXC.z, 2.7, 1.3, 3.1, '#f2b705'); addBox(EXC.x - 0.55, 2.0, EXC.z + 0.5, 1.3, 1.4, 1.5, '#f2b705'); addBox(EXC.x - 0.55, 2.2, EXC.z + 1.27, 1.1, 0.9, 0.05, '#101820'); addBox(EXC.x, 0.9, EXC.z - 1.7, 2.5, 1.0, 0.5, '#3a3a3a');
+  { const b1 = new THREE.BoxGeometry(0.42, 4.6, 0.5); b1.translate(0, 2.3, 0); b1.rotateX(0.75); b1.translate(EXC.x + 0.75, 1.9, EXC.z + 1.2); addGeo(b1, '#f2b705');
+    const b2 = new THREE.BoxGeometry(0.34, 3.4, 0.4); b2.translate(0, -1.7, 0); b2.rotateX(-0.35); b2.translate(EXC.x + 0.75, 5.25, EXC.z + 4.35); addGeo(b2, '#f2b705'); }
+  addBox(EXC.x + 0.75, 1.55, EXC.z + 5.3, 1.1, 0.75, 0.9, '#3a3a3a'); addCollider(EXC.x, EXC.z, 3.4, 4.6, 4);
+  // burnt peat: charred trunks
+  const burnt = []; for (let k = 0; k < 55; k++) burnt.push([f(PEAT.x0 + 3, PEAT.x1 - 3), f(PEAT.z0 + 3, PEAT.z1 - 3), f(0.5, 1.5), f(-0.2, 0.2)]);
+  const bg = new THREE.CylinderGeometry(0.12, 0.24, 5, 6); bg.translate(0, 2.5, 0);
+  inst(bg, new THREE.MeshStandardMaterial({ color: 0x15110f, roughness: 1 }), burnt, (it, d) => { d.position.set(it[0], 0, it[1]); d.rotation.set(it[3], 0, it[3] * 0.7); d.scale.set(1, it[2], 1); });
+  const sg = new THREE.CylinderGeometry(0.42, 0.52, 0.55, 9); sg.translate(0, 0.275, 0);
+  inst(sg, new THREE.MeshStandardMaterial({ color: 0xb48f5c, roughness: 1 }), stumps, (it, d) => { d.position.set(it[0], 0, it[1]); d.scale.set(it[2], it[2] > 1.4 ? 1.3 : 1, it[2]); });
+  // signs
+  board(-H - 13, RZ - 9, E, ['HUTAN LINDUNG', 'RIMBA KIRANA', 'Pos Polhut 80 m'], '#1f5a2e', '#ffffff');
+  board(RIMBA.x1 - 14, RZ - 9, E, ['KAWASAN HUTAN LINDUNG', 'Dilarang menebang, membakar', 'dan membuka lahan'], '#f4f1e4', '#1f5a2e');
+  board(POST.x + 2, RZ + 19, 0, ['POS POLHUT', 'Resort Rimba Kirana', 'Polisi Kehutanan · Manggala Agni'], '#1f5a2e', '#ffffff');
+  board(ADAT.x + 9, ADAT.z + 34, 0, ['HUTAN ADAT', 'Bukan hutan negara', 'Dijaga masyarakat adat'], '#6a3d1c', '#ffe9b8');
+  board(PEAT.x1 + 5, CANAL_Z - 8, E, ['AWAS KARHUTLA', 'Lahan gambut mudah terbakar', 'Dilarang membakar lahan'], '#f2c230', '#1a1a1a');
+}
+
 // merge the static world
 const plainMat = new THREE.MeshStandardMaterial({ vertexColors: true });
 for (const name in batches) {
@@ -439,6 +554,14 @@ for (const name in batches) {
 }
 
 function zoneName(x, z) {
+  if (x < -BOUND) {
+    if (dist2(x, z, CAMP.x, CAMP.z) < 46) return 'Kamp Pembalakan Liar';
+    if (dist2(x, z, ADAT.x, ADAT.z) < 38) return 'Kampung Adat Rimba';
+    if (dist2(x, z, POST.x, POST.z + 14) < 36) return 'Pos Polhut Rimba';
+    if (x > SAWIT.x0 && x < SAWIT.x1 && z > SAWIT.z0 && z < SAWIT.z1) return 'Kebun Sawit Ilegal';
+    if (x > PEAT.x0 && x < PEAT.x1 && z > PEAT.z0 - 16 && z < PEAT.z1) return 'Lahan Gambut Terbakar';
+    return 'Hutan Lindung Rimba Kirana';
+  }
   if (x > H + 8 || Math.abs(z) > H + 8 && z < 0 || x < -H - 8) return 'Pantai Jingga';
   if (z > H + 8) return 'Dermaga Karang';
   const b = blocks[cellIndex(x, z)];
@@ -467,7 +590,8 @@ function collideCircle(o, px, pz, r, vel) {      // pushes object o so circle (p
   return impact;
 }
 function clampBounds(o, r) {
-  o.x = clamp(o.x, -BOUND + r, BOUND - r);
+  if (o.x < -BOUND) { o.x = Math.max(o.x, RIMBA.x0 + r); o.z = clamp(o.z, RIMBA.z0 + r, RIMBA.z1 - r); return; }
+  o.x = clamp(o.x, o.z > RIMBA.z0 + r && o.z < RIMBA.z1 - r ? -BOUND - 1 : -BOUND + r, BOUND - r);
   if (o.z < -BOUND + r) o.z = -BOUND + r;
   if (o.z > BOUND - r) {
     if (Math.abs(o.x) < 5 - r) { o.x = clamp(o.x, -(4 - r), 4 - r); o.z = Math.min(o.z, JETTY - r); }
@@ -530,6 +654,7 @@ const SPECS = {
   becak: { name: 'Becak', era: '1930-an', w: 1.15, l: 2.9, max: 7.5, acc: 3.6, grip: 9, turn: 2.0, hp: 60, noEngine: true, bell: true, trad: true },
   bemo: { name: 'Bemo', era: '1960-an', w: 1.4, l: 3.1, max: 21, acc: 6.5, grip: 6.5, turn: 2.2, hp: 80, trad: true, pitchHi: true },
   bentor: { name: 'Bentor', era: 'masa kini', w: 1.3, l: 3.2, max: 22, acc: 8, grip: 7, turn: 2.2, hp: 70, trad: true, pitchHi: true },
+  truk: { name: 'Truk Kayu', w: 2.3, l: 7.2, max: 24, acc: 6, grip: 7, turn: 1.7, hp: 260, trad: true },
   motor: { name: 'Motor Bebek', w: 0.7, l: 1.9, max: 48, acc: 17, grip: 8, turn: 2.7, hp: 50, bike: true },
 };
 for (const k in SPECS) {
@@ -661,6 +786,13 @@ function buildTrad(key) {
     for (const sx of [-1, 1]) for (const z of [1.0, 0.1, -0.65]) K.b(0.07, 0.62, 0.07, sx * 0.62, 1.38, z, W);
     K.to = 'fixed'; K.b(1.22, 0.56, 2.3, 0, 1.36, -0.2, '#101820').s(0.22, 0.22, 0.12, 0, 0.86, 1.48, '#fff3c0').b(1.0, 0.1, 0.1, 0, 0.48, 1.42, dk);
     K.wheel(0, 1.1, 0.3, 1, 'moto').wheel(0.62, -0.95, 0.3, 0, 'moto').wheel(-0.62, -0.95, 0.3, 0, 'moto');
+  } else if (key === 'truk') {
+    K.to = 'paint'; K.b(2.2, 1.55, 1.7, 0, 1.6, 2.55, W).b(2.1, 0.5, 0.5, 0, 0.95, 3.3, W);
+    K.to = 'fixed'; K.b(1.9, 0.3, 7.0, 0, 0.78, 0, dk).b(2.25, 0.12, 5.0, 0, 0.98, -1.0, '#4a3a2a').b(2.0, 0.62, 0.06, 0, 1.95, 3.41, '#101820').b(2.2, 0.16, 0.2, 0, 0.6, 3.6, '#3a3a3a')
+      .s(0.26, 0.22, 0.1, 0.75, 1.0, 3.56, '#fff3c0').s(0.26, 0.22, 0.1, -0.75, 1.0, 3.56, '#fff3c0').b(0.3, 0.14, 0.06, 0.8, 0.95, -3.52, '#b01818').b(0.3, 0.14, 0.06, -0.8, 0.95, -3.52, '#b01818');
+    for (const [x, y] of [[-0.66, 1.37], [0, 1.37], [0.66, 1.37], [-0.33, 1.94], [0.33, 1.94]]) K.p(0.64, 4.7, 0.64, x, y, -1.0, x ? '#8b5e3c' : '#7a5231', HP);
+    for (const sx of [-1, 1]) for (const z of [1.2, -1.0, -3.2]) K.b(0.09, 1.35, 0.09, sx * 1.08, 1.7, z, '#3a3a3a');
+    for (const sx of [-1, 1]) K.wheel(sx * 1.0, 2.5, 0.5, 1, 'car').wheel(sx * 1.0, -1.7, 0.5, 0, 'car').wheel(sx * 1.0, -2.85, 0.5, 0, 'car');
   } else {   // bentor
     K.to = 'paint'; K.b(1.2, 0.5, 1.15, 0, 0.72, 0.95, W).b(1.2, 0.6, 0.08, 0, 1.22, 0.42, W).b(1.28, 0.06, 2.0, 0, 1.85, 0.45, W).p(0.38, 1.0, 0.4, 0, 0.72, -0.85, W, HP);
     K.to = 'fixed'; K.b(1.05, 0.12, 0.6, 0, 1.02, 0.95, '#1f4e79').b(0.34, 0.12, 0.7, 0, 0.98, -0.95, '#1c1c1f').b(0.75, 0.05, 0.05, 0, 1.25, -0.25, '#333333').b(0.06, 0.6, 0.06, 0, 0.95, -0.3, '#333333');
@@ -958,9 +1090,11 @@ for (const t of ['becak', 'becak', 'becak', 'onthel', 'onthel', 'onthel', 'delma
 for (let k = 0; k < 3; k++) makeCar('polisi', 0xf2f2f2, 'traffic');
 const copPool = []; for (let k = 0; k < 4; k++) copPool.push(makeCar('polisi', 0xf2f2f2, 'cop'));
 const missionCar = makeCar('sport', 0xff3fa4, 'mission');
+const logTruck = makeCar('truk', 0xe8a020, 'rimba');
 function addParked(type, x, z, h) { const c = makeCar(type, colorFor(type), 'parked'); c.home = { x, z, h }; placeCar(c, x, z, h, 'parked'); return c; }
 addParked('sport', roadC(4) - 6.7, roadC(4) + P / 2 + 7, Math.PI).color;
 addParked('motor', roadC(4) - 7.1, roadC(4) + P / 2 - 2, Math.PI);
+for (const k of [0, 1]) setPaint(addParked('motor', POST.x - 3 + k * 2.2, RZ + 19.5, Math.PI), 0x2f6b3a);   // ranger trail bikes
 [['becak', 12], ['onthel', 18], ['bentor', 24], ['bemo', 30], ['delman', 38], ['pedati', 47]].forEach(([t, z]) => addParked(t, roadC(4) + 6.7, roadC(4) + z, 0));   // heritage line-up beside the alun-alun
 for (let k = 0; k < 16; k++) {
   const i = Math.floor(rr(0, N + 1)), j = Math.floor(rr(0, N)), vert = rng() < 0.5, s = rng() < 0.5 ? 1 : -1, t = roadC(j) + rr(20, 56);
@@ -1060,17 +1194,18 @@ const el = { cash: $('cash'), stars: $('stars'), health: $('health').firstChild,
 function banner(big, small, color = '#ffd23f', secs = 3.5) {
   el.banner.innerHTML = big + (small ? `<small>${small}</small>` : ''); el.banner.style.color = color; el.banner.style.opacity = 1; state.bannerT = secs;
 }
-const MB = JETTY + 40, MS = 512 / (2 * MB), mapCv = document.createElement('canvas'); mapCv.width = mapCv.height = 512;
+const MB = JETTY + 40, MBX = 40 - RIMBA.x0, MS = 512 / (2 * MB), mapCv = document.createElement('canvas'); mapCv.width = Math.ceil((MBX + MB) * MS); mapCv.height = 512;
 {
-  const c = mapCv.getContext('2d'), px = w => (w + MB) * MS;
-  c.fillStyle = '#1b6f8a'; c.fillRect(0, 0, 512, 512);
-  c.fillStyle = '#e0cf9f'; c.fillRect(px(-BOUND), px(-BOUND), 2 * BOUND * MS, 2 * BOUND * MS);
-  c.fillStyle = '#8a6a45'; c.fillRect(px(-4), px(BOUND), 8 * MS, (JETTY - BOUND) * MS);
-  c.fillStyle = '#3a3c42'; c.fillRect(px(-H - 8), px(-H - 8), (2 * H + 16) * MS, (2 * H + 16) * MS);
+  const c = mapCv.getContext('2d'), R = (x0, z0, x1, z1, col) => { c.fillStyle = col; c.fillRect((x0 + MBX) * MS, (z0 + MB) * MS, (x1 - x0) * MS, (z1 - z0) * MS); };
+  R(-MBX, -MB, MB, MB, '#1b6f8a'); R(-BOUND, -BOUND, BOUND, BOUND, '#e0cf9f'); R(-4, BOUND, 4, JETTY, '#8a6a45');
+  R(RIMBA.x0, RIMBA.z0, RIMBA.x1, RIMBA.z1, '#2c6a33');
+  R(CAMP.x - 42, CAMP.z - 40, CAMP.x + 42, CAMP.z + 40, '#8a7450'); R(ADAT.x - 34, ADAT.z - 32, ADAT.x + 34, ADAT.z + 32, '#a99a70'); R(POST.x - 34, RZ + 4, POST.x + 30, RZ + 44, '#b5a888');
+  R(SAWIT.x0, SAWIT.z0, SAWIT.x1, SAWIT.z1, '#9bb04a'); R(PEAT.x0, PEAT.z0, PEAT.x1, PEAT.z1, '#3a302a'); R(RIMBA.x0 + 14, CANAL_Z - 3, PEAT.x1, CANAL_Z + 3, '#1c2f3a');
+  R(RIMBA.x0 + 12, RZ - 5, -H - 7, RZ + 5, '#a8895c'); R(CAMP.x - 5, CAMP.z + 22, CAMP.x + 5, RZ, '#a8895c'); R(ADAT.x - 5, ADAT.z + 26, ADAT.x + 5, RZ, '#a8895c'); R(-705, RZ, -695, SAWIT.z0 + 4, '#a8895c');
+  R(-H - 8, -H - 8, H + 8, H + 8, '#3a3c42');
   const tc = { alun: '#4f9a3f', parkir: '#55575e', kampung: '#a99a80', pasar: '#b08a5a' };
-  for (const b of blocks) { c.fillStyle = tc[b.type] || '#8f8b82'; c.fillRect(px(b.x0), px(b.z0), 60 * MS, 60 * MS); }
-  c.fillStyle = '#d6d2c8';
-  for (const b of allColliders) if (b.maxX - b.minX > 3) c.fillRect(px(b.minX), px(b.minZ), (b.maxX - b.minX) * MS, (b.maxZ - b.minZ) * MS);
+  for (const b of blocks) R(b.x0, b.z0, b.x0 + 60, b.z0 + 60, tc[b.type] || '#8f8b82');
+  for (const b of allColliders) if (b.maxX - b.minX > 3) R(b.minX, b.minZ, b.maxX, b.maxZ, '#d6d2c8');
 }
 const mapCtx = $('map').getContext('2d');
 function drawMap() {
@@ -1083,11 +1218,12 @@ function drawMap() {
   const dot = (p, col, r) => { if (!p) return; c.fillStyle = col; c.beginPath(); c.arc(p[0], p[1], r, 0, 6.3); c.fill(); c.strokeStyle = '#000'; c.lineWidth = 1; c.stroke(); };
   c.save(); c.beginPath(); c.arc(R, R, R, 0, 6.3); c.clip();
   c.fillStyle = '#1b6f8a'; c.fillRect(0, 0, 190, 190);
-  c.translate(R, R); c.rotate(a); c.scale(zoom / MS, zoom / MS); c.drawImage(mapCv, -(player.x + MB) * MS, -(player.z + MB) * MS);
+  c.translate(R, R); c.rotate(a); c.scale(zoom / MS, zoom / MS); c.drawImage(mapCv, -(player.x + MBX) * MS, -(player.z + MB) * MS);
   c.setTransform(1, 0, 0, 1, 0, 0);
   dot(tm(SPRAY.x, SPRAY.z, false), '#5dff8a', 4);
   for (const k of cars) if (k.mode === 'chase') dot(tm(k.x, k.z, false), (state.t * 4 | 0) % 2 ? '#ff3344' : '#3366ff', 4);
   if (job.spot && !job.m) dot(tm(job.spot.x, job.spot.z, true), '#35e0ff', 6);
+  if (!job.m) dot(tm(POST.x, POST.z, true), '#9dff5a', 5);
   if (job.m) { const t = jobTarget(); if (t) dot(tm(t.x, t.z, true), '#ffd23f', 6); }
   const n = tm(player.x, player.z - 1000, true); c.fillStyle = '#fff'; c.font = 'bold 13px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('U', n[0], n[1]);
   const h = player.car ? player.car.h : player.h, fx = Math.sin(h), fz = Math.cos(h), dx = fx * ca - fz * sa, dy = fx * sa + fz * ca;
@@ -1108,9 +1244,9 @@ function updateHUD() {
   el.zone.textContent = zoneName(player.x, player.z);
   el.speed.innerHTML = c ? Math.round(c.speed * 3.6) + '<small>km/j</small>' : '';
   el.carname.textContent = c ? c.spec.name + (c.spec.era ? ' · ' + c.spec.era : '') : (state.autoRun ? 'RUN ON [X]' : '');
-  el.tokens.textContent = `◆ ${state.tokens}/${tokens.length}  ·  jobs ${state.jobs}`;
+  el.tokens.textContent = `◆ ${state.tokens}/${tokens.length}  ·  jobs ${state.jobs}  ·  rimba ${rimba.stage}`;
   el.radio.textContent = '♪ ' + audio.stationName() + '  [R next · T game/live]';
-  el.job.innerHTML = job.m ? `<span style="color:#ffd23f">${job.m.title}</span><br>${job.m.steps[job.m.step].text}` : 'Follow the <span style="color:#35e0ff">blue beam</span> to pick up a job. <span style="color:#5dff8a">Green</span> is the respray garage.';
+  el.job.innerHTML = job.m ? `<span style="color:#ffd23f">${job.m.title}</span><br>${job.m.steps[job.m.step].text}${stepNote()}` : 'Follow the <span style="color:#35e0ff">blue beam</span> to pick up a job. <span style="color:#5dff8a">Green</span> is the respray garage. <span style="color:#9dff5a">Lime</span>: forest ranger post, out west.';
   el.timer.textContent = job.m && job.m.t != null ? Math.max(0, Math.ceil(job.m.t)) + ' s' : '';
   let pr = '';
   if (!state.dead) {
@@ -1156,33 +1292,132 @@ function startJob() {
   }
   job.m.step = 0; job.m.t = null; enterStep();
 }
-function enterStep() { const s = job.m.steps[job.m.step]; if (s.time) job.m.t = s.time; }
-function jobTarget() { const s = job.m.steps[job.m.step]; return s.car ? s.car : s.pos; }
+function enterStep() { const s = job.m.steps[job.m.step]; if (s.time) job.m.t = s.time; s.prog = 0; }
+function jobTarget() { const s = job.m.steps[job.m.step]; return s.car || s.chase || s.pos; }
+function stepNote() {
+  const s = job.m.steps[job.m.step];
+  if (s.hold && s.prog > 0) return ` <b style="color:#9dff5a">${Math.round(Math.min(1, s.prog / s.hold) * 100)}%</b>`;
+  if (s.foot && player.car && dist2(player.x, player.z, s.pos.x, s.pos.z) < 14) return ' <b style="color:#ffd23f">Get out first (F).</b>';
+  return '';
+}
 function endJob(ok, why) {
   const m = job.m; job.m = null; objMarker.visible = false; job.wait = 4;
-  if (ok) { state.cash += m.reward; state.jobs++; banner('JOB BERES!', '+' + rupiah(m.reward), '#7dffb0'); sfx.pass(); }
-  else { banner('JOB GAGAL', why, '#ff4d6d'); sfx.fail(); }
+  if (ok) {
+    state.cash += m.reward; sfx.pass();
+    if (m.rimba) { rimba.stage++; banner(rimba.stage % 7 ? 'MISI BERES!' : 'RIMBA TERJAGA!', (rimba.stage % 7 ? 'Report back to the ranger post for the next patrol.  +' : 'The forest is safe, for now. The patrols never end.  +') + rupiah(m.reward), '#9dff5a', 5); }
+    else { state.jobs++; banner('JOB BERES!', '+' + rupiah(m.reward), '#7dffb0'); }
+  } else { banner(m.rimba ? 'MISI GAGAL' : 'JOB GAGAL', why, '#ff4d6d'); sfx.fail(); if (m.fail) m.fail(); }
+  if (m.rimba) rimba.cd = 5;
   if (missionCar.mode !== 'idle' && player.car !== missionCar && (ok || missionCar.mode === 'wreck')) hideCar(missionCar);
 }
 function updateJob(dt) {
   if (!job.m) {
+    rimba.cd -= dt;
+    if (rimba.cd <= 0 && !state.dead && dist2(player.x, player.z, POST.x, POST.z) < 4.5) return startRimba();
     if (job.wait > 0) { job.wait -= dt; if (job.wait <= 0) newJobSpot(); return; }
     if (job.spot && !state.dead && dist2(player.x, player.z, job.spot.x, job.spot.z) < 4.5) startJob();
     return;
   }
   const m = job.m, s = m.steps[m.step], t = jobTarget();
-  objMarker.visible = true; objMarker.position.set(t.x, s.car ? 2.2 : 0, t.z);
+  objMarker.visible = true; objMarker.position.set(t.x, s.car || s.chase ? 2.6 : 0, t.z);
   if (m.t != null) { m.t -= dt; if (m.t <= 0) return endJob(false, 'Out of time'); }
-  if ((s.car || s.needCar) && (s.car || s.needCar).mode === 'wreck') return endJob(false, 'The car was destroyed');
+  if ((s.car || s.needCar) && (s.car || s.needCar).mode === 'wreck') return endJob(false, 'The vehicle was destroyed');
   let done = false;
-  if (s.car) { if (player.car === s.car) { done = true; crime(2, true); } }
-  else if (dist2(player.x, player.z, t.x, t.z) < 5 && (!s.needCar || player.car === s.needCar) && (!s.needVehicle || player.car)) done = true;
+  if (s.chase) { if (s.chase.gone) return endJob(false, s.failText); if (player.car === s.chase || s.chase.stopT > 1.5 || s.chase.mode === 'wreck') done = true; }
+  else if (s.car) { if (player.car === s.car) { done = true; crime(2, true); } }
+  else if (dist2(player.x, player.z, t.x, t.z) < (s.r || 5) && (!s.needCar || player.car === s.needCar) && (!s.needVehicle || player.car) && (!s.foot || !player.car)) {
+    if (s.hold) { s.prog += dt; if (s.fx) s.fx(); done = s.prog >= s.hold; } else done = true;
+  }
   if (!done) return;
+  if (s.act) s.act();
   m.step++;
   if (m.step >= m.steps.length) {
     if (s.needCar) { exitCar(true); hideCar(s.needCar); }
     endJob(true);
   } else { sfx.pick(); enterStep(); }
+}
+
+/* ----------------------------------------- Jaga Rimba: ranger missions, modelled on real forest protection work */
+const rimba = { stage: 0, carry: false, cd: 0, sawT: 0 };
+const postMarker = makeMarker(0x9dff5a, 3); postMarker.position.set(POST.x, 0, POST.z); postMarker.visible = true;
+{
+  const O = rimbaObj, grp = (x, z) => { const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g); return g; };
+  for (const [x, z] of [[-630, 150], [-584, 176], [-616, 214], [-578, 242]]) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1.3, 1), fireMat); m.position.set(x, 1.1, z); scene.add(m); O.fires.push({ x, z, m, on: true }); }
+  for (const x of [-800, -745, -612]) { const g = grp(x, CANAL_Z); part(g, L(0x7a5433), 1.0, 1.0, 5.2, 0, 0.3, 0); for (const sz of [-1, 0, 1]) { part(g, L(0xcdbb8f), 0.9, 0.4, 1.3, 0.75, 0.25, sz * 1.5, CAP); part(g, L(0xbfae85), 0.9, 0.4, 1.3, -0.75, 0.25, sz * 1.5, CAP); } g.visible = false; O.dams.push({ x, z: CANAL_Z + 4.6, g }); }
+  for (const s of O.saws) { const g = grp(s.x, s.z); part(g, L(0xe8552d), 0.3, 0.28, 0.5, 0, 0.98, -0.1); part(g, L(0x9aa0a6), 0.05, 0.12, 0.7, 0, 0.94, 0.45); part(g, L(0x1c1c1f), 0.08, 0.1, 0.4, 0, 1.17, -0.1); s.g = g; }
+  for (const [x, z, ry] of [[-700, SAWIT.z0 + 12, 0], [-762, 200, Math.PI / 2], [-688, 252, Math.PI / 2]]) { const g = board(x + 5, z, ry, ['DISEGEL', 'Kebun sawit di dalam kawasan hutan', 'Lahan dikuasai kembali oleh negara'], '#b01818', '#ffffff', 4.6, 2.3); g.visible = false; O.seals.push({ x, z, g }); }
+  O.tape = grp(EXC.x, EXC.z); for (const [w, d, x, z] of [[5.6, 0.06, 0, 3.6], [5.6, 0.06, 0, -3.6], [0.06, 7.2, 2.8, 0], [0.06, 7.2, -2.8, 0]]) part(O.tape, L(0xffd400), w, 0.14, d, x, 1.0, z);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) part(O.tape, L(0x333333), 0.08, 1.1, 0.08, sx * 2.8, 0.55, sz * 3.6); O.tape.visible = false;
+  for (const [x, z] of [[-640, 138], [-598, 158], [-628, 236], [-592, 222]]) { const g = grp(x, z); for (let k = 0; k < 6; k++) { const a = k * 1.05, r = k ? 2.1 : 0; part(g, L(0x6a523a), 0.09, 1.1, 0.09, Math.sin(a) * r, 0.55, Math.cos(a) * r, CYL); part(g, L(0x3fae45), 0.75, 0.75, 0.75, Math.sin(a) * r, 1.3, Math.cos(a) * r, SPH); } g.visible = false; O.plots.push({ x, z, g }); }
+  const ou = grp(OU.x, OU.z), fur = L(0xb5561d), face = L(0x6b4a3a);
+  part(ou, fur, 0.62, 0.72, 0.5, 0, 0.55, 0, CAP); part(ou, fur, 0.42, 0.4, 0.42, 0, 1.08, 0.04, SPH); part(ou, face, 0.26, 0.24, 0.16, 0, 1.05, 0.2, SPH);
+  for (const sx of [-1, 1]) { part(ou, fur, 0.17, 0.85, 0.17, sx * 0.4, 0.62, 0.05, CAP).rotation.z = sx * 0.25; part(ou, fur, 0.2, 0.42, 0.2, sx * 0.18, 0.16, 0.12, CAP); }
+  O.ou = ou;
+}
+const FACTS = [
+  'Peat fires come back every dry season; in 2015 about 2.6 million hectares burned. Manggala Agni crews fight them hotspot by hotspot.',
+  'Drained peat burns. Damming plantation canals (sekat kanal) lifts the water table and keeps the peat wet.',
+  'Illegal loggers go for valuable hardwoods such as ulin, merbau and meranti, often inside protected forest.',
+  'Legal Indonesian timber carries SVLK legality certification and transport papers. This load has neither.',
+  'Millions of hectares of oil palm stand inside the state forest zone. Since 2025 the Satgas PKH task force has been taking such estates back.',
+  'Bornean, Sumatran and Tapanuli orangutans are all critically endangered. Clearing leaves them stranded in plantations.',
+  'Customary forest (hutan adat) is not state forest, the Constitutional Court ruled in 2012. Communities guard and replant it.'];
+function placeOu(x, z) { rimbaObj.ou.position.set(x, 0, z); rimbaObj.ou.rotation.set(0, 0, 0); rimbaObj.ou.visible = true; }
+function startRimba() {
+  const k = rimba.stage % 7, lvl = Math.floor(rimba.stage / 7), O = rimbaObj, onFoot = ' (on foot)';
+  jobMarker.visible = false; sfx.pick();
+  if (logTruck.mode !== 'idle' && player.car !== logTruck) hideCar(logTruck);
+  if (k === 0 && rimba.stage > 0) { O.dams.forEach(d => d.g.visible = false); O.saws.forEach(s => s.g.visible = true); O.seals.forEach(s => s.g.visible = false); O.plots.forEach(p => p.g.visible = false); O.tape.visible = false; placeOu(OU.x, OU.z); }
+  let m;
+  if (k === 0) {
+    O.fires.forEach(f => f.on = true);
+    m = { title: 'PADAMKAN KARHUTLA', reward: 600000, steps: O.fires.map((f, i) => ({ pos: f, r: 9, hold: 4, text: `Peat fire ${i + 1}/4: stay close and pump water until it is out. Not too close!`,
+      fx: () => { if (Math.random() < 0.5) puff(f.x + mr(-1.5, 1.5), 1, f.z + mr(-1.5, 1.5), mr(-1, 1), mr(2, 4), mr(-1, 1), 1.2, 1, 4, 1, 1, 1, 0.55, false); }, act: () => { f.on = false; sfx.spray(); } })) };
+    m.steps[0].time = Math.max(120, 210 - lvl * 20);
+  } else if (k === 1) {
+    O.dams.forEach(d => d.g.visible = false);
+    m = { title: 'SEKAT KANAL', reward: 500000, steps: O.dams.map((d, i) => ({ pos: d, r: 4.5, hold: 3.5, foot: true, text: `Canal block ${i + 1}/3: dam the drainage canal to rewet the peat${onFoot}.`, act: () => { d.g.visible = true; sfx.land(); } })) };
+  } else if (k === 2) {
+    O.saws.forEach(s => s.g.visible = true);
+    m = { title: 'OPERASI GERGAJI', reward: 700000, steps: [{ pos: { x: CAMP.x, z: CAMP.z + 30 }, r: 7, text: 'Chainsaws are running inside the protected forest. Find the logging camp.' },
+      ...O.saws.map((s, i) => ({ pos: s, r: 3.4, hold: 2.2, foot: true, text: `Confiscate chainsaw ${i + 1}/3${onFoot}.`, act: () => { s.g.visible = false; sfx.pick(); } }))] };
+  } else if (k === 3) {
+    if (player.car === logTruck) exitCar(true);
+    placeCar(logTruck, CAMP.x, CAMP.z + 36, 0, 'convoy'); logTruck.gone = false; logTruck.stopT = 0;
+    logTruck.wp.push([CAMP.x - 1, RZ - 22], [CAMP.x + 16, RZ - LANE], [-H - 12, RZ - LANE], [roadC(5) - 10, RZ - LANE], [roadC(5) + LANE, RZ + 12], [roadC(5) + LANE, roadC(8) - 10], [roadC(5) - 8, roadC(8) + LANE], [GARAGE.x + 4, roadC(8) + LANE]);
+    m = { title: 'HADANG TRUK KAYU', reward: 900000, fail: () => { if (player.car !== logTruck) hideCar(logTruck); },
+      steps: [{ chase: logTruck, failText: 'The illegal logs reached the harbour', text: 'A log truck with no papers is heading for Pelabuhan Karang. Block its path or climb in and take it.', act: () => { if (logTruck.mode === 'convoy') logTruck.mode = 'parked'; } },
+        { pos: YARD, r: 6, needCar: logTruck, text: 'Drive the truck to the ranger post as evidence.' }] };
+  } else if (k === 4) {
+    O.seals.forEach(s => s.g.visible = false); O.tape.visible = false;
+    m = { title: 'SEGEL KEBUN SAWIT', reward: 800000, steps: [...O.seals.map((s, i) => ({ pos: s, r: 4.5, hold: 2.5, foot: true, text: `Seizure board ${i + 1}/3: mark the illegal oil-palm estate${onFoot}.`, act: () => { s.g.visible = true; sfx.land(); } })),
+      { pos: { x: EXC.x + 5, z: EXC.z }, r: 5, hold: 4, foot: true, text: `Seal the excavator that is opening new forest${onFoot}.`, act: () => { O.tape.visible = true; sfx.door(); } }] };
+  } else if (k === 5) {
+    rimba.carry = false; placeOu(OU.x, OU.z);
+    m = { title: 'EVAKUASI ORANGUTAN', reward: 750000, fail: () => { rimba.carry = false; placeOu(OU.x, OU.z); },
+      steps: [{ pos: OU, r: 3.6, hold: 2.5, foot: true, text: `An orangutan is stranded among the oil palms. Approach slowly${onFoot}.`, act: () => { rimba.carry = true; sfx.pick(); } },
+        { pos: YARD, r: 6, time: 160, text: 'It is holding on to you. Bring it to the rescue crate at the ranger post.', act: () => { rimba.carry = false; placeOu(YARD.x, YARD.z + 9); rimbaObj.ou.position.y = 0.2; } }] };
+  } else {
+    O.plots.forEach(p => p.g.visible = false);
+    m = { title: 'TANAM KEMBALI', reward: 650000, steps: [{ pos: NURS, text: 'Collect peat-swamp seedlings (jelutung, ramin, meranti rawa) at the Kampung Adat nursery.' },
+      ...O.plots.map((p, i) => ({ pos: p, r: 4.5, hold: 2.5, foot: true, text: `Plant plot ${i + 1}/4 on the burnt peat${onFoot}.`, act: () => { p.g.visible = true; sfx.land(); } }))] };
+  }
+  m.rimba = true; m.reward += lvl * 100000; m.step = 0; m.t = null; job.m = m; enterStep();
+  banner(m.title, FACTS[k], '#9dff5a', 9);
+}
+function updateRimba(dt) {
+  const O = rimbaObj, px = player.x, pz = player.z;
+  postMarker.visible = !job.m; postMarker.scale.copy(jobMarker.scale);
+  if (rimba.carry) { const c = player.car; O.ou.position.set(px - Math.sin(player.h) * 0.42, player.y + (c ? (c.spec.bike ? 0.75 : 0.9) : 0.55), pz - Math.cos(player.h) * 0.42); O.ou.rotation.set(0.25, player.h, 0); }
+  if (px > -BOUND + 260) return;
+  for (const f of O.fires) {
+    f.m.visible = f.on; if (!f.on) continue;
+    const d = dist2(f.x, f.z, px, pz); f.m.scale.set(1 + Math.random() * 0.3, 0.9 + Math.random() * 0.9, 1 + Math.random() * 0.3);
+    if (d < 260 && Math.random() < dt * 5) puff(f.x + mr(-1.2, 1.2), 2, f.z + mr(-1.2, 1.2), mr(0.4, 1.4), mr(2.5, 4.5), mr(-0.4, 0.4), 3.2, 2, 9, 0.2, 0.19, 0.18, 0.55, false);
+    if (d < 90 && Math.random() < dt * 5) puff(f.x + mr(-1, 1), 0.8, f.z + mr(-1, 1), mr(-0.4, 0.4), mr(2, 4), mr(-0.4, 0.4), 0.6, 1.6, 0.3, 6, 2.2, 0.4, 0.9, true);
+    if (!player.car && d < 2.5 && !state.dead) hurt(dt * 22);
+  }
+  if (O.saws.some(s => s.g.visible)) { rimba.sawT -= dt; const d = dist2(px, pz, CAMP.x, CAMP.z); if (rimba.sawT <= 0 && d < 190) { rimba.sawT = mr(0.8, 2.4); sfx.saw(clamp(1 - d / 190, 0.04, 1)); } }
 }
 
 /* -------------------------------------------------------------- wanted/cops */
@@ -1231,7 +1466,7 @@ function die(text, color) {
   if (state.dead) return;
   state.dead = { t: 0, type: text }; banner(text, text === 'TEWAS' ? 'Wasted - patched up at the hospital' : 'Busted - the police took a fine', color, 3.2);
   el.fade.style.opacity = 0.85; sfx.fail();
-  if (job.m) { const m = job.m; job.m = null; objMarker.visible = false; job.wait = 5; if (missionCar.mode !== 'idle' && player.car !== missionCar) hideCar(missionCar); void m; }
+  if (job.m) { const m = job.m; job.m = null; objMarker.visible = false; job.wait = 5; if (missionCar.mode !== 'idle' && player.car !== missionCar) hideCar(missionCar); if (m.fail) m.fail(); if (m.rimba) rimba.cd = 5; }
 }
 function respawn() {
   const hosp = state.dead.type === 'TEWAS', b = hosp ? blockAt(6, 6) : blockAt(2, 2);
@@ -1260,7 +1495,7 @@ function explode(c) {
 function nearestCar() {
   let best = null, bd = 3.6;
   for (const c of cars) {
-    if (c.mode !== 'parked' && c.mode !== 'traffic') continue;
+    if (c.mode !== 'parked' && c.mode !== 'traffic' && c.mode !== 'convoy') continue;
     if (c.burnT > 0 || c.speed > 14) continue;
     const d = dist2(c.x, c.z, player.x, player.z) - (c.spec.bike ? 0 : 0.8); if (d < bd) { bd = d; best = c; }
   }
@@ -1352,6 +1587,22 @@ function aiDrive(c, dt) {
   }
   stepCar(c, thr, steer, brake, false, dt); c.steer = steer;
 }
+function convoyDrive(c, dt) {      // the log truck: follows its waypoints, brakes for anything in its path
+  let tx = c.x, tz = c.z, want = 0;
+  if (c.wp.length) { [tx, tz] = c.wp[0]; if (dist2(c.x, c.z, tx, tz) < 6) { c.wp.shift(); if (c.wp.length) [tx, tz] = c.wp[0]; else c.gone = true; } want = 12.5; }
+  const fx = Math.sin(c.h), fz = Math.cos(c.h), err = wrapA(Math.atan2(tx - c.x, tz - c.z) - c.h), steer = clamp(err * 2.5, -1, 1), look = 8 + c.speed;
+  if (Math.abs(err) > 0.35) want = Math.min(want, 5);
+  let blocked = false;
+  for (const o of cars) {
+    if (o === c || o.mode === 'idle') continue;
+    const dx = o.x - c.x, dz = o.z - c.z; if (Math.abs(dx) > 26 || Math.abs(dz) > 26) continue;
+    const f = dx * fx + dz * fz; if (f > 2 && f < look + 3 && Math.abs(dx * fz - dz * fx) < 1.6 + o.spec.cr * 0.7) blocked = true;
+  }
+  if (!player.car) { const dx = player.x - c.x, dz = player.z - c.z, f = dx * fx + dz * fz; if (f > 2 && f < look + 3 && Math.abs(dx * fz - dz * fx) < 1.9) blocked = true; }
+  if (blocked || c.burnT > 0) want = 0;
+  c.stopT = c.speed < 1 && dist2(c.x, c.z, player.x, player.z) < 16 ? (c.stopT || 0) + dt : 0;
+  stepCar(c, c.vF < want - 0.5 ? 0.8 : 0, steer, c.vF > want + 1.5 ? 1 : 0, false, dt); c.steer = steer;
+}
 function updateCars(dt) {
   for (const c of cars) {
     if (c.mode === 'idle') continue;
@@ -1366,6 +1617,7 @@ function updateCars(dt) {
       for (let k = 1; k < n; k++) { stepCar(c, thr, c.steer, brake, !!keys.Space, dt / n); c.preImp = Math.max(c.preImp, carWorldCollide(c)); }
       stepCar(c, thr, c.steer, brake, !!keys.Space, dt / n);
     } else if (c.mode === 'traffic' || c.mode === 'chase') aiDrive(c, dt);
+    else if (c.mode === 'convoy') convoyDrive(c, dt);
     else if (c.speed > 0.02) stepCar(c, 0, 0, c.mode === 'wreck' ? 0.6 : 0.25, false, dt);
     else { c.vx = c.vz = 0; c.speed = 0; }
     const imp = Math.max(carWorldCollide(c), c.mode === 'player' ? c.preImp || 0 : 0);
@@ -1456,7 +1708,7 @@ function updatePlayer(dt) {
   if (c) { player.x = c.x; player.z = c.z; player.y = c.y; player.h = c.h; return; }
   if (player.entering) {
     const e = player.entering; e.t -= dt;
-    const ok = !state.dead && (e.c.mode === 'parked' || e.c.mode === 'traffic') && dist2(e.c.x, e.c.z, player.x, player.z) < 4.5;
+    const ok = !state.dead && (e.c.mode === 'parked' || e.c.mode === 'traffic' || e.c.mode === 'convoy') && dist2(e.c.x, e.c.z, player.x, player.z) < 4.5;
     if (!ok) player.entering = null; else if (e.t <= 0) { player.entering = null; enterCar(e.c); return; }
     else { const g = player.mesh.g; g.position.set(player.x, player.y, player.z); g.rotation.y = player.h; animPerson(player.mesh, 0, 0); return; }
   }
@@ -1566,7 +1818,7 @@ function audioInfo() {
   }
   const thr = c && !state.dead && c.burnT <= 0 && (keys.KeyW || keys.ArrowUp || keys.KeyS || keys.ArrowDown) ? 1 : 0;
   return { paused: state.paused, inCar: !!c, silent: !!(c && c.spec.noEngine), bike: !!(c && (c.spec.bike || c.spec.pitchHi)), speed: c ? c.speed : 0, max: c ? c.spec.max : 30, thr, slip: c ? (c.slip || 0) + (keys.Space && c.speed > 6 ? 6 : 0) : 0,
-    horn: !!(c && keys.KeyH && !state.paused && !c.spec.bell), sirenDist: sd, nearDist: nd, nearSpeed: ns, night: state.nightF, shore: BOUND - Math.max(Math.abs(player.x), Math.abs(player.z)) };
+    horn: !!(c && keys.KeyH && !state.paused && !c.spec.bell), sirenDist: sd, nearDist: nd, nearSpeed: ns, night: state.nightF, shore: player.x < -H && Math.abs(player.z) < RIMBA.z1 ? Math.min(player.x - RIMBA.x0, RIMBA.z1 - Math.abs(player.z)) : BOUND - Math.max(Math.abs(player.x), Math.abs(player.z)) };
 }
 function updateMisc(dt) {
   for (const t of tokens) {
@@ -1594,7 +1846,7 @@ function updateMisc(dt) {
 }
 function update(dt) {
   state.t += dt;
-  updateCars(dt); updatePlayer(dt); updatePeds(dt); updateWanted(dt); updateJob(dt); updateMisc(dt);
+  updateCars(dt); updatePlayer(dt); updatePeds(dt); updateWanted(dt); updateJob(dt); updateRimba(dt); updateMisc(dt);
   state.tick += dt; if (state.tick > 1) { state.tick = 0; housekeeping(); }
 }
 
@@ -1675,4 +1927,4 @@ function frame(now) {
 updateHUD();
 requestAnimationFrame(frame);
 window.__game = { state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
-  downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };
+  rimba, rimbaObj, startRimba, logTruck, POST, YARD, CAMP, zoneName, downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };

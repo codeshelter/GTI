@@ -28,6 +28,9 @@ Open `index.html` in a desktop browser (double-click works, no server needed) an
 - Traditional Indonesian vehicles from across the centuries, all rideable: pedati sapi (ox cart, ancient tradition),
   delman (horse cart, 19th century), sepeda onthel (colonial era), becak (1930s), bemo (1960s) and bentor (today).
   They share the roads with modern traffic, and one of each is parked beside the alun-alun
+- **Hutan Lindung Rimba Kirana**: a protected rainforest and peat swamp west of the city (follow the dirt road out of the west side,
+  or the lime dot on the minimap), with a ranger post, a customary-forest village, an illegal logging camp, an illegal oil-palm
+  estate and burnt peat
 - Districts: Segitiga Emas (towers), Ruko Raya (shophouses), Kampung Melati (tiled-roof houses),
   Pasar Lama (market), Pelabuhan Karang (harbour), Pantai Jingga (beach), Alun-Alun Kirana (central square)
 - Landmarks: the alun-alun monument, a mosque, the jetty and a volcano across the strait
@@ -35,6 +38,21 @@ Open `index.html` in a desktop browser (double-click works, no server needed) an
 - Four original synthesised radio stations, engine, tyre, horn, siren, crash and ambient sound (all generated in `src/audio.js`, no audio files)
 - PBR materials, sky reflections, bloom, soft shadows, animated sea and clouds; drops to a fast mode automatically on slow machines
 - Police wanted levels, a respray garage (green beam), 20 hidden batik tokens, day/night cycle, minimap
+
+## Jaga Rimba ranger missions
+
+Step into the lime beam at the ranger post (Pos Polhut) to start the next mission. The seven missions are fictional,
+but each is modelled on real forest-protection work in Indonesia today.
+
+| Mission | What you do | Real-world background |
+| --- | --- | --- |
+| Padamkan Karhutla | Put out four peat fires against the clock | Peat fires return every dry season; about 2.6 million ha burned in 2015. Manggala Agni is the forestry fire brigade |
+| Sekat Kanal | Dam the plantation's drainage canal in three places | Drained peat burns; canal blocking rewets it |
+| Operasi Gergaji | Find the logging camp and confiscate three chainsaws | Illegal logging of hardwoods such as ulin, merbau and meranti inside protected forest |
+| Hadang Truk Kayu | Stop a log truck before it reaches the harbour, then drive it to the post | Legal timber needs SVLK certification and transport documents |
+| Segel Kebun Sawit | Put up seizure boards and seal the excavator | Oil palm planted inside the state forest zone; the Satgas PKH task force (2025) reclaims such estates |
+| Evakuasi Orangutan | Carry a stranded orangutan to the rescue crate | All three orangutan species are critically endangered |
+| Tanam Kembali | Fetch seedlings from the village nursery and replant burnt peat | Customary forest (hutan adat) was recognised as not state forest by the Constitutional Court in 2012 |
 
 ## Vehicles and physics
 
