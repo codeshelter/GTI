@@ -151,8 +151,9 @@ export function createAudio() {
     if (!AC) return;
     clock += dt;
     set(master.gain, muted ? 0 : 0.85);
-    const live = i.paused ? 0 : 1;
-    set(sfxBus.gain, live); set(ambBus.gain, live * 0.7);
+    if (live.el) live.el.volume = muted ? 0 : (i.inCar ? 0.75 : 0.35);
+    const run = i.paused ? 0 : 1;
+    set(sfxBus.gain, run); set(ambBus.gain, run * 0.7);
     set(musicBus.gain, station < 0 ? 0 : (i.inCar ? 0.5 : 0.2) * (i.paused ? 0.6 : 1), 0.3); set(musicLP.frequency, i.inCar ? 15000 : 4500, 0.3);
     // engine with simple gear shifts
     const r = Math.min(0.999, i.speed / (i.max || 30)), gr = Math.min(4, Math.floor(r * 5)), fr = r * 5 - gr, rpm = (gr === 0 ? 0.08 : 0.3) + (gr === 0 ? 0.92 : 0.7) * fr;
@@ -172,11 +173,55 @@ export function createAudio() {
       if (i.night < 0.3 && birdT <= 0) { birdT = 1.5 + Math.random() * 5; const b = 2200 + Math.random() * 1500; for (let k = 0; k < 2 + Math.floor(Math.random() * 3); k++) voice(now() + k * 0.13, b, 0.09, 0.02, 'sine', { bus: ambBus, to: b * (0.8 + Math.random() * 0.5) }); }
     }
   }
+  /* ------------------------------------------------- live internet radio */
+  // Real stations are streamed straight from the broadcaster with a plain <audio> element.
+  const live = { list: [], idx: 0, el: null, on: false, loaded: false, msg: '' };
+  let onChange = () => {};
+  const custom = () => { try { return JSON.parse(localStorage.getItem('nk_radio') || '[]'); } catch (e) { return []; } };
+  function loadLive() {
+    if (live.loaded) return; live.loaded = true; live.list = custom(); onChange();
+    fetch('https://de1.api.radio-browser.info/json/stations/search?countrycode=ID&hidebroken=true&is_https=true&order=clickcount&reverse=true&limit=30')
+      .then(r => r.json()).then(a => {
+        const seen = new Set(live.list.map(s => s.url));
+        for (const s of a) {
+          const url = s.url_resolved || s.url;
+          if (!url || !/^https:/.test(url) || seen.has(url) || /\.(m3u8?|pls)($|\?)/i.test(url)) continue;
+          seen.add(url); live.list.push({ name: String(s.name || 'Radio').trim().slice(0, 40), url });
+        }
+        onChange();
+      }).catch(() => { live.msg = 'Live station list could not be loaded here. Add a stream URL below, or open the game file directly.'; onChange(); });
+  }
+  function playLive(i) {
+    const n = live.list.length;
+    if (!n) { live.on = false; live.msg = live.msg || 'No live stations yet. Add a stream URL in the pause menu.'; onChange(); return; }
+    live.idx = ((i % n) + n) % n; live.on = true; station = -1; live.msg = 'Tuning...';
+    if (!live.el) {
+      live.el = new Audio(); live.el.preload = 'none';
+      live.el.addEventListener('error', () => { if (live.on) { live.msg = 'Stream unavailable'; onChange(); } });
+      live.el.addEventListener('playing', () => { live.msg = ''; onChange(); });
+    }
+    live.el.src = live.list[live.idx].url; const p = live.el.play(); if (p && p.catch) p.catch(() => {});
+    sfx.radio(); onChange();
+  }
+  function stopLive() { live.on = false; live.msg = ''; if (live.el) { live.el.pause(); live.el.removeAttribute('src'); live.el.load(); } }
+  function gameStation(k) { stopLive(); station = k; step = 0; nextT = 0; sfx.radio(); onChange(); }
   return {
-    init, resume, update, sfx,
+    init, resume, update, sfx, loadLive,
+    set onChange(f) { onChange = f; },
+    get live() { return live; },
+    gameNames: () => stations.map(s => s.name),
+    current: () => live.on ? 'l' + live.idx : station < 0 ? 'off' : 'g' + station,
+    select(v) { if (v === 'off') gameStation(-1); else if (v[0] === 'g') gameStation(+v.slice(1)); else playLive(+v.slice(1)); },
+    toggleBank() { if (live.on) gameStation(0); else playLive(live.idx); },
+    addCustom(name, url) {
+      url = String(url || '').trim(); if (!/^https?:\/\/\S+$/.test(url)) return false;
+      const st = { name: String(name || '').trim().slice(0, 40) || 'My stream', url }, c = custom().filter(s => s.url !== url); c.unshift(st);
+      try { localStorage.setItem('nk_radio', JSON.stringify(c.slice(0, 20))); } catch (e) { /* storage is optional */ }
+      live.list = [st, ...live.list.filter(s => s.url !== url)]; playLive(0); return true;
+    },
     toggleMute() { muted = !muted; return muted; },
-    nextStation() { station++; if (station >= stations.length) station = -1; step = 0; nextT = 0; sfx.radio(); },
-    stationName: () => station < 0 ? 'Radio off' : stations[station].name,
+    nextStation() { if (live.on) playLive(live.idx + 1); else gameStation(station + 1 >= stations.length ? -1 : station + 1); },
+    stationName: () => live.on ? 'LIVE · ' + live.list[live.idx].name + (live.msg ? ' (' + live.msg + ')' : '') : station < 0 ? 'Radio off' : stations[station].name,
     get ready() { return !!AC; },
   };
 }

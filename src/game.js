@@ -515,12 +515,12 @@ function animPerson(m, phase, amp) {
 
 /* ---------------------------------------------------------------- vehicles */
 const SPECS = {
-  sedan: { name: 'Sedan Lestari', w: 1.9, l: 4.4, bh: 0.62, ch: 0.58, cab: 0.5, cz: -0.15, max: 31, acc: 9.5, grip: 7, turn: 2.2, hp: 100 },
-  taksi: { name: 'Taksi Biru', w: 1.9, l: 4.4, bh: 0.62, ch: 0.58, cab: 0.5, cz: -0.15, max: 31, acc: 9.5, grip: 7, turn: 2.2, hp: 100 },
-  sport: { name: 'Halilintar GT', w: 2.0, l: 4.5, bh: 0.5, ch: 0.45, cab: 0.4, cz: -0.25, max: 43, acc: 15, grip: 8.5, turn: 2.3, hp: 90 },
-  angkot: { name: 'Angkot', w: 1.9, l: 4.3, bh: 0.7, ch: 0.85, cab: 0.82, cz: -0.2, max: 25, acc: 7.5, grip: 6.5, turn: 2.1, hp: 120 },
-  polisi: { name: 'Mobil Polisi', w: 1.95, l: 4.5, bh: 0.62, ch: 0.58, cab: 0.5, cz: -0.15, max: 39, acc: 13.5, grip: 8, turn: 2.3, hp: 140 },
-  motor: { name: 'Motor Bebek', w: 0.7, l: 1.9, max: 30, acc: 12, grip: 8, turn: 2.7, hp: 50, bike: true },
+  sedan: { name: 'Sedan Lestari', w: 1.9, l: 4.4, bh: 0.62, ch: 0.58, cab: 0.5, cz: -0.15, max: 46, acc: 13, grip: 7, turn: 2.2, hp: 100 },
+  taksi: { name: 'Taksi Biru', w: 1.9, l: 4.4, bh: 0.62, ch: 0.58, cab: 0.5, cz: -0.15, max: 46, acc: 13, grip: 7, turn: 2.2, hp: 100 },
+  sport: { name: 'Halilintar GT', w: 2.0, l: 4.5, bh: 0.5, ch: 0.45, cab: 0.4, cz: -0.25, max: 66, acc: 21, grip: 8.5, turn: 2.3, hp: 90 },
+  angkot: { name: 'Angkot', w: 1.9, l: 4.3, bh: 0.7, ch: 0.85, cab: 0.82, cz: -0.2, max: 37, acc: 10.5, grip: 6.5, turn: 2.1, hp: 120 },
+  polisi: { name: 'Mobil Polisi', w: 1.95, l: 4.5, bh: 0.62, ch: 0.58, cab: 0.5, cz: -0.15, max: 58, acc: 19, grip: 8, turn: 2.3, hp: 140 },
+  motor: { name: 'Motor Bebek', w: 0.7, l: 1.9, max: 48, acc: 17, grip: 8, turn: 2.7, hp: 50, bike: true },
 };
 for (const k in SPECS) {
   const s = SPECS[k]; s.key = k;
@@ -701,7 +701,7 @@ function carPairCollide(a, b) {
 /* ------------------------------------------------------------------- state */
 const player = { x: roadC(4) - RW / 2 - 1.5, y: 0.15, z: roadC(4) + P / 2, h: Math.PI / 2, vy: 0, kx: 0, kz: 0, hp: 100, car: null, phase: 0, mesh: makePerson(0x18b3a4, 0x23263a, 0xc68642, 3) };
 const state = { started: false, paused: true, time: 15.2, cash: 50000, wanted: 0, evadeT: 0, bustT: 0, crimeCD: 0, copSpawnCD: 0,
-  dead: null, tokens: 0, jobs: 0, hq: true, lit: 0, bannerT: 0, tick: 0, t: 0, sprayCD: 0, nightF: 0 };
+  dead: null, tokens: 0, jobs: 0, autoRun: false, hq: true, lit: 0, bannerT: 0, tick: 0, t: 0, sprayCD: 0, nightF: 0 };
 const keys = {};
 let camYaw = Math.PI / 2, camPitch = 0.28, camDist = 6, mouseIdle = 9;
 
@@ -860,9 +860,9 @@ function updateHUD() {
   el.clock.textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + ' WIB';
   el.zone.textContent = zoneName(player.x, player.z);
   el.speed.innerHTML = c ? Math.round(c.speed * 3.6) + '<small>km/j</small>' : '';
-  el.carname.textContent = c ? c.spec.name : '';
+  el.carname.textContent = c ? c.spec.name : (state.autoRun ? 'RUN ON [X]' : '');
   el.tokens.textContent = `◆ ${state.tokens}/${tokens.length}  ·  jobs ${state.jobs}`;
-  el.radio.textContent = '♪ ' + audio.stationName() + '  [R]';
+  el.radio.textContent = '♪ ' + audio.stationName() + '  [R next · T game/live]';
   el.job.innerHTML = job.m ? `<span style="color:#ffd23f">${job.m.title}</span><br>${job.m.steps[job.m.step].text}` : 'Follow the <span style="color:#35e0ff">blue beam</span> to pick up a job. <span style="color:#5dff8a">Green</span> is the respray garage.';
   el.timer.textContent = job.m && job.m.t != null ? Math.max(0, Math.ceil(job.m.t)) + ' s' : '';
   let pr = '';
@@ -1049,7 +1049,7 @@ function aiDrive(c, dt) {
   const pd = dist2(c.x, c.z, player.x, player.z);
   if (chase && pd < 55) {
     const pc = player.car; tx = player.x + (pc ? pc.vx * 0.4 : 0); tz = player.z + (pc ? pc.vz * 0.4 : 0);
-    want = pc ? (pc.speed < 4 && pd < 12 ? 0 : 36) : clamp((pd - 7) * 1.2, 0, 15); c.wp.length = 0;
+    want = pc ? (pc.speed < 4 && pd < 12 ? 0 : 52) : clamp((pd - 7) * 1.2, 0, 15); c.wp.length = 0;
   } else {
     if (!c.wp.length) {
       if (chase) {
@@ -1065,7 +1065,7 @@ function aiDrive(c, dt) {
     }
     [tx, tz] = c.wp[0];
     if (dist2(c.x, c.z, tx, tz) < (chase ? 7 : 3.2)) { c.wp.shift(); if (chase && c.wp.length === 0) return aiDrive(c, 0); if (c.wp.length) [tx, tz] = c.wp[0]; }
-    want = chase ? 30 : (c.spec.bike ? 12.5 : 10.5);
+    want = chase ? 40 : (c.spec.bike ? 15 : 13);
   }
   const fx = Math.sin(c.h), fz = Math.cos(c.h);
   const err = wrapA(Math.atan2(tx - c.x, tz - c.z) - c.h);
@@ -1102,11 +1102,13 @@ function updateCars(dt) {
       if (!state.dead && c.burnT <= 0) { if (fwd) thr = 1; if (back) { if (c.vF > 1.5) brake = 1; else thr = -1; } }
       const st = state.dead ? 0 : (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0);
       c.steer = lerp(c.steer, st, Math.min(1, dt * 7));
-      stepCar(c, thr, c.steer, brake, !!keys.Space, dt);
+      const n = c.speed > 24 ? 3 : 1; c.preImp = 0;
+      for (let k = 1; k < n; k++) { stepCar(c, thr, c.steer, brake, !!keys.Space, dt / n); c.preImp = Math.max(c.preImp, carWorldCollide(c)); }
+      stepCar(c, thr, c.steer, brake, !!keys.Space, dt / n);
     } else if (c.mode === 'traffic' || c.mode === 'chase') aiDrive(c, dt);
     else if (c.speed > 0.02) stepCar(c, 0, 0, c.mode === 'wreck' ? 0.6 : 0.25, false, dt);
     else { c.vx = c.vz = 0; c.speed = 0; }
-    const imp = carWorldCollide(c);
+    const imp = Math.max(carWorldCollide(c), c.mode === 'player' ? c.preImp || 0 : 0);
     if (imp > 4) {
       damageCar(c, (imp - 4) * 2.6);
       if (imp > 7 && dist2(c.x, c.z, player.x, player.z) < 60) sparks(c.x + Math.sin(c.h) * 1.8, c.z + Math.cos(c.h) * 1.8, 5);
@@ -1197,7 +1199,7 @@ function updatePlayer(dt) {
     const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
     mx = fx * f - fz * s; mz = fz * f + fx * s;
   }
-  const ml = Math.hypot(mx, mz), sp = (keys.ShiftLeft || keys.ShiftRight) ? 7.6 : 4.2;
+  const ml = Math.hypot(mx, mz), sp = ((keys.ShiftLeft || keys.ShiftRight) !== state.autoRun) ? 8.6 : 4.2;
   if (ml > 0) { mx /= ml; mz /= ml; player.h += wrapA(Math.atan2(mx, mz) - player.h) * Math.min(1, dt * 12); const ph = player.phase; player.phase += dt * sp * 2.4; if (Math.floor(ph / Math.PI) !== Math.floor(player.phase / Math.PI) && !player.air) sfx.step(sp > 5); }
   player.x += (mx * sp + player.kx) * dt; player.z += (mz * sp + player.kz) * dt;
   const kd = Math.exp(-4 * dt); player.kx *= kd; player.kz *= kd;
@@ -1239,6 +1241,7 @@ function updateCamera(dt) {
   camDist = free < camDist ? free : lerp(camDist, free, Math.min(1, dt * 4));
   camera.position.set(camT.x - lx * camDist, Math.max(0.5, camT.y - ly * camDist), camT.z - lz * camDist);
   camera.lookAt(camT);
+  const fov = 58 + (c ? Math.min(22, c.speed * 0.36) : 0); if (Math.abs(fov - camera.fov) > 0.05) { camera.fov = lerp(camera.fov, fov, Math.min(1, dt * 4)); camera.updateProjectionMatrix(); }
   sky.position.copy(camera.position); stars.position.copy(camera.position);
 }
 const cDay = new THREE.Color(0x2f7fd8), cNight = new THREE.Color(0x04071a), cDusk = new THREE.Color(0x5a3d8c), bDay = new THREE.Color(0xb4dcf5), bNight = new THREE.Color(0x10163a), bDusk = new THREE.Color(0xff8a50);
@@ -1330,13 +1333,16 @@ function update(dt) {
 
 /* ------------------------------------------------------------------- input */
 window.addEventListener('keydown', e => {
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && !(e.target && /INPUT|SELECT/.test(e.target.tagName))) e.preventDefault();
+  if (e.target && /INPUT|SELECT|BUTTON/.test(e.target.tagName)) return;
   if (e.repeat) return;
   keys[e.code] = true;
   if (!state.started || state.paused) return;
   if (e.code === 'KeyF' && !state.dead) { if (player.car) exitCar(false); else { const c = nearestCar(); if (c) enterCar(c); } }
   if (e.code === 'KeyM') audio.toggleMute();
   if (e.code === 'KeyR') audio.nextStation();
+  if (e.code === 'KeyT') audio.toggleBank();
+  if (e.code === 'KeyX') { state.autoRun = !state.autoRun; banner('', state.autoRun ? 'Always run: ON (hold Shift to walk)' : 'Always run: OFF (hold Shift to run)', '#fff', 2); }
   if (e.code === 'KeyG') { perf.done = true; setQuality(!state.hq); }
   if (e.code === 'KeyP') setPaused(true);
 });
@@ -1358,12 +1364,26 @@ function setPaused(p) {
   if (p) { el.go.textContent = 'PAUSED - CLICK TO CONTINUE'; if (document.pointerLockElement) document.exitPointerLock(); }
 }
 function begin() {
-  audio.init(); audio.resume();
+  audio.init(); audio.resume(); audio.loadLive();
   if (!state.started) { state.started = true; newJobSpot(); banner('NUSA KIRANA', 'Selamat datang. Grab the motor or the sports car beside you.', '#ffe9a8', 5); }
   setPaused(false);
   try { const r = renderer.domElement.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* mouse look is optional */ }
 }
-el.overlay.addEventListener('click', begin);
+el.overlay.addEventListener('click', e => { if (!e.target.closest('#radioPanel')) begin(); });
+const rSel = $('radioSel'), rMsg = $('rMsg');
+function fillRadio() {
+  rSel.textContent = '';
+  const grp = (label, items) => { const g = document.createElement('optgroup'); g.label = label; for (const [v, t] of items) { const o = document.createElement('option'); o.value = v; o.textContent = t; g.appendChild(o); } rSel.appendChild(g); };
+  grp('Game radio', [...audio.gameNames().map((n, k) => ['g' + k, n]), ['off', 'Radio off']]);
+  if (audio.live.list.length) grp('Live streams (real stations)', audio.live.list.map((s, k) => ['l' + k, s.name]));
+  rSel.value = audio.current(); rMsg.textContent = audio.live.msg || '';
+}
+audio.onChange = fillRadio; fillRadio();
+rSel.addEventListener('change', () => { audio.init(); audio.resume(); audio.select(rSel.value); });
+$('rAdd').addEventListener('click', () => {
+  audio.init(); audio.resume();
+  if (audio.addCustom($('rName').value, $('rUrl').value)) { $('rName').value = $('rUrl').value = ''; } else rMsg.textContent = 'Enter a stream address that starts with http:// or https://';
+});
 renderer.domElement.addEventListener('click', () => { if (state.started && !state.paused && !document.pointerLockElement) begin(); });
 let hadLock = false;
 document.addEventListener('pointerlockchange', () => {

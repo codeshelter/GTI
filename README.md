@@ -14,7 +14,9 @@ Open `index.html` in a desktop browser (double-click works, no server needed) an
 | Shift | Sprint |
 | Space | Jump / handbrake |
 | F | Get in or out of a car, angkot or motor |
-| R | Change radio station |
+| R | Next radio station |
+| T | Switch between game radio and live streams |
+| X | Toggle always-run |
 | H | Horn |
 | M | Mute |
 | G | Graphics high / fast |
@@ -42,3 +44,7 @@ npm run build
 ```
 
 Source lives in `src/game.js` and `src/template.html`; the build inlines everything into `index.html`.
+
+## Live radio
+
+Besides the built-in game radio, the pause menu lists real Indonesian stations fetched from the public Radio Browser directory, and lets you add any stream address yourself (saved in your browser). Live streams need internet access and only play when the game is opened from `index.html` or your own web host, not inside sandboxed previews.
