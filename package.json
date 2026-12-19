@@ -1,0 +1,15 @@
+{
+  "name": "calder-key",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Calder Key - an original open-world driving sandbox built with three.js",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node build.mjs && npx --yes serve -l 8080 ."
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0",
+    "three": "^0.170.0"
+  }
+}
