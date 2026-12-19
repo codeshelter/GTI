@@ -1,0 +1,182 @@
+// All sound for Nusa Kirana is synthesised at runtime with WebAudio: no samples, no recordings.
+// The radio stations are original algorithmic compositions.
+export function createAudio() {
+  let AC = null, master, sfxBus, ambBus, musicIn, musicBus, musicLP, delay, noiseBuf, muted = false;
+  let eng1, eng2, engLP, engGain, scrGain, windGain, hornGain, sirOsc, sirGain, oceanGain, humGain, passOsc, passGain, cricketT = 0, birdT = 0;
+  let station = 0, step = 0, nextT = 0, clock = 0;
+  const mf = n => 440 * Math.pow(2, (n - 69) / 12);
+  function seeded(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  const gain = (v, to) => { const g = AC.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
+  const filt = (type, f, q, to) => { const b = AC.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q || 0.7; if (to) b.connect(to); return b; };
+  const osc = (type, f, to) => { const o = AC.createOscillator(); o.type = type; o.frequency.value = f; o.connect(to); o.start(); return o; };
+  const loopNoise = to => { const s = AC.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.connect(to); s.start(0, Math.random() * 1.5); return s; };
+  const set = (p, v, tc = 0.06) => p.setTargetAtTime(v, AC.currentTime, tc);
+
+  function init() {
+    if (AC) return;
+    try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; return; }
+    const comp = AC.createDynamicsCompressor(); comp.connect(AC.destination);
+    master = gain(0.85, comp); sfxBus = gain(1, master); ambBus = gain(0.7, master);
+    musicBus = gain(0, master); musicLP = filt('lowpass', 16000, 0.5, musicBus); musicIn = gain(1, musicLP);
+    delay = AC.createDelay(1); delay.delayTime.value = 0.36; const fb = gain(0.32, delay); delay.connect(fb); delay.connect(musicIn);
+    const n = AC.sampleRate * 2; noiseBuf = AC.createBuffer(1, n, AC.sampleRate); const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    engGain = gain(0, sfxBus); engLP = filt('lowpass', 400, 2, engGain); eng1 = osc('sawtooth', 60, engLP); eng2 = osc('square', 30, gain(0.5, engLP));
+    scrGain = gain(0, sfxBus); loopNoise(filt('bandpass', 1900, 4, scrGain));
+    windGain = gain(0, sfxBus); loopNoise(filt('lowpass', 520, 0.5, windGain));
+    hornGain = gain(0, sfxBus); const hl = filt('lowpass', 2600, 1, hornGain); osc('square', 392, hl); osc('square', 494, hl);
+    sirGain = gain(0, sfxBus); sirOsc = osc('sawtooth', 700, filt('bandpass', 1100, 0.8, sirGain));
+    oceanGain = gain(0, ambBus); loopNoise(filt('lowpass', 650, 0.4, oceanGain));
+    humGain = gain(0, ambBus); loopNoise(filt('lowpass', 130, 0.6, humGain));
+    passGain = gain(0, sfxBus); passOsc = osc('sawtooth', 70, filt('lowpass', 320, 1, passGain));
+    setInterval(schedule, 40);
+  }
+  function resume() { if (AC && AC.state === 'suspended') AC.resume(); }
+
+  /* ---------------------------------------------------------- one-shot voices */
+  function voice(t, f, dur, vol, type = 'sawtooth', o = {}) {
+    if (!AC) return;
+    const os = AC.createOscillator(), g = AC.createGain(), a = o.a || 0.005; os.type = type;
+    os.frequency.setValueAtTime(f, t); if (o.to) os.frequency.exponentialRampToValueAtTime(o.to, t + dur);
+    if (o.vib) { const l = AC.createOscillator(), lg = AC.createGain(); l.frequency.value = 5.5; lg.gain.value = f * o.vib; l.connect(lg); lg.connect(os.frequency); l.start(t); l.stop(t + dur + 0.1); }
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + a);
+    g.gain.setValueAtTime(vol, t + Math.max(a, dur * (o.hold === undefined ? 0.5 : o.hold))); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    let out = g;
+    if (o.lp) { const fl = AC.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.setValueAtTime(o.lp, t); if (o.lpTo) fl.frequency.exponentialRampToValueAtTime(o.lpTo, t + dur); fl.Q.value = o.q || 1; g.connect(fl); out = fl; }
+    os.connect(g); out.connect(o.bus || musicIn);
+    if (o.send) { const s = AC.createGain(); s.gain.value = o.send; out.connect(s); s.connect(delay); }
+    os.start(t); os.stop(t + dur + 0.05);
+  }
+  function nz(t, dur, vol, type, freq, q = 1, bus) {
+    if (!AC) return;
+    const s = AC.createBufferSource(); s.buffer = noiseBuf; const f = AC.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = AC.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(bus || musicIn); s.start(t, Math.random() * 1.5, dur + 0.05);
+  }
+  const now = () => AC ? AC.currentTime + 0.005 : 0;
+  const S = (f, to, dur, vol, type, delayT = 0, o = {}) => voice(now() + delayT, f, dur, vol, type, Object.assign({ bus: sfxBus, to }, o));
+  const N = (dur, vol, type, freq, q, delayT = 0) => nz(now() + delayT, dur, vol, type, freq, q, sfxBus);
+  const sfx = {
+    pick: () => { S(880, 1320, 0.12, 0.16, 'triangle'); S(1320, 1760, 0.2, 0.13, 'triangle', 0.09); },
+    cash: () => { S(1568, 1568, 0.25, 0.12, 'sine', 0); S(2093, 2093, 0.4, 0.12, 'sine', 0.08); N(0.05, 0.1, 'highpass', 6000, 1, 0); },
+    token: () => [1047, 1319, 1568, 2093, 2637].forEach((f, k) => S(f, f, 0.22, 0.09, 'sine', k * 0.06)),
+    pass: () => { [523, 659, 784, 1047, 1319].forEach((f, k) => S(f, f, 0.3, 0.14, 'triangle', k * 0.11)); S(262, 262, 0.9, 0.12, 'sawtooth', 0, { lp: 900 }); sfx.cash(); },
+    fail: () => { S(330, 110, 0.8, 0.16, 'sawtooth', 0, { lp: 1200 }); S(247, 82, 0.9, 0.12, 'sawtooth', 0.12, { lp: 900 }); },
+    crash: v => { const k = Math.min(1, v / 28); N(0.3, 0.25 + k * 0.5, 'lowpass', 1400, 0.7); N(0.12, 0.2 + k * 0.3, 'bandpass', 3200, 2); S(170, 55, 0.25, 0.3 + k * 0.3, 'sine'); if (k > 0.4) N(0.5, 0.15, 'highpass', 5000, 1, 0.05); },
+    boom: () => { N(1.6, 1.1, 'lowpass', 320, 0.5); N(0.5, 0.6, 'lowpass', 2400, 0.5); S(95, 28, 1.2, 0.9, 'sine'); for (let k = 0; k < 6; k++) N(0.08, 0.2, 'highpass', 3000, 1, 0.3 + Math.random() * 1.1); },
+    door: () => { S(150, 70, 0.1, 0.35, 'sine'); N(0.04, 0.2, 'bandpass', 1800, 2); N(0.06, 0.18, 'lowpass', 600, 1, 0.16); },
+    step: run => N(0.05, run ? 0.11 : 0.07, 'bandpass', 500 + Math.random() * 500, 1.2),
+    land: () => { S(110, 50, 0.12, 0.3, 'sine'); N(0.08, 0.12, 'lowpass', 500, 1); },
+    star: () => { S(990, 990, 0.1, 0.12, 'square', 0, { lp: 3000 }); S(1320, 1320, 0.16, 0.12, 'square', 0.11, { lp: 3000 }); },
+    clear: () => [1319, 1047, 784, 1047].forEach((f, k) => S(f, f, 0.28, 0.1, 'sine', k * 0.12)),
+    yell: () => { const f = 420 + Math.random() * 260; S(f, f * 0.62, 0.38, 0.16, 'sawtooth', 0, { lp: 1700, q: 5, vib: 0.03 }); },
+    honk: (dist, bike) => { const v = 0.22 * Math.max(0, 1 - dist / 45); if (v <= 0) return; const b = bike ? 620 : 410; for (const f of [b, b * 1.26]) { S(f, f, 0.2, v, 'square', 0, { lp: 2600, hold: 0.9 }); S(f, f, 0.34, v, 'square', 0.27, { lp: 2600, hold: 0.9 }); } },
+    spray: () => { N(1.3, 0.35, 'highpass', 4200, 0.7); N(0.9, 0.2, 'bandpass', 2600, 1, 0.5); },
+    ui: () => S(660, 880, 0.06, 0.1, 'square', 0, { lp: 2500 }),
+    radio: () => { N(0.18, 0.12, 'bandpass', 2400, 3); S(1200, 500, 0.1, 0.05, 'sine'); },
+  };
+
+  /* ------------------------------------------------------------ instruments */
+  const kick = (t, v = 0.85) => voice(t, 150, 0.24, v, 'sine', { to: 40, hold: 0.1 });
+  const snare = (t, v = 0.4) => { nz(t, 0.17, v, 'highpass', 1700); voice(t, 200, 0.1, v * 0.6, 'triangle', { to: 120 }); };
+  const hat = (t, v = 0.14, open) => nz(t, open ? 0.2 : 0.04, v, 'highpass', 7500);
+  const bell = (t, n, dur, v, send = 0.15) => { const f = mf(n); voice(t, f, dur, v, 'sine', { hold: 0.02, send }); voice(t, f * 2.76, dur * 0.5, v * 0.35, 'sine', { hold: 0.02 }); voice(t, f * 5.4, dur * 0.2, v * 0.18, 'sine', { hold: 0.02 }); };
+
+  function melody(seed, scale, len, restP, startIdx) {      // seeded random-walk phrase, AABA form
+    const r = seeded(seed), ph = () => { const a = []; let i = startIdx; for (let k = 0; k < len; k++) { i = Math.max(0, Math.min(scale.length - 1, i + Math.floor(r() * 5) - 2)); a.push(r() < restP ? -1 : scale[i]); } return a; };
+    const A = ph(), B = ph(); return [...A, ...A, ...B, ...A];
+  }
+  const stations = [
+    (() => {   // SENJA FM - night-drive synth pop
+      const ch = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]], mel = melody(11, [69, 72, 74, 76, 79, 81, 84], 16, 0.3, 3);
+      return { name: 'Senja FM 98.7', bpm: 104, play(s, t, d) {
+        const bar = Math.floor(s / 16), c = ch[bar % 4], q = s % 16, sec = Math.floor(bar / 4) % 4;
+        if (q % 4 === 0) kick(t); if (q % 8 === 4) snare(t); hat(t, q % 2 ? 0.06 : 0.13, q % 8 === 6);
+        if (q % 2 === 0) voice(t, mf(c[0] - 24 + (q % 8 === 6 ? 12 : 0)), d * 1.8, 0.3, 'sawtooth', { lp: 700, lpTo: 180, q: 4 });
+        if (q === 0) for (const n of c) { voice(t, mf(n), d * 16, 0.05, 'sawtooth', { a: 0.4, lp: 1100, hold: 0.8 }); voice(t, mf(n) * 1.005, d * 16, 0.04, 'sawtooth', { a: 0.4, lp: 1100, hold: 0.8 }); }
+        if (sec >= 1) voice(t, mf(c[[0, 1, 2, 1][q % 4]] + 12), d * 0.9, 0.05, 'square', { lp: 2400, send: 0.45 });
+        if (sec >= 2 && q % 2 === 0) { const n = mel[(Math.floor(s / 2)) % mel.length]; if (n > 0) voice(t, mf(n), d * 2.6, 0.085, 'sawtooth', { lp: 3200, vib: 0.006, send: 0.4, a: 0.02 }); }
+      } };
+    })(),
+    (() => {   // RADIO KIRANA - upbeat koplo-flavoured groove with a suling-style lead
+      const ch = [[57, 60, 64], [57, 60, 64], [62, 65, 69], [62, 65, 69], [52, 56, 59], [52, 56, 59], [57, 60, 64], [52, 56, 59]], mel = melody(29, [69, 71, 72, 74, 76, 77, 80, 81, 83, 84], 16, 0.22, 4);
+      const tak = [0, 2, 6, 8, 10, 14], dut = [4, 7, 12, 15];
+      return { name: 'Radio Kirana 101.4', bpm: 140, play(s, t, d) {
+        const bar = Math.floor(s / 16), c = ch[bar % 8], q = s % 16;
+        if (tak.includes(q)) voice(t, 340, 0.07, 0.3, 'triangle', { to: 260, hold: 0.05 });
+        if (dut.includes(q)) voice(t, 78, 0.22, 0.6, 'sine', { to: q === 7 || q === 15 ? 150 : 60, hold: 0.2 });
+        if (q % 8 === 0) kick(t, 0.5); if (q % 4 === 2) { hat(t, 0.16); nz(t, 0.06, 0.08, 'bandpass', 5200, 6); }
+        if (q % 8 === 0) voice(t, mf(c[0] - 24), d * 3.4, 0.34, 'triangle', { lp: 600 });
+        if (q % 8 === 4) voice(t, mf(c[2] - 24), d * 1.8, 0.3, 'triangle', { lp: 600 });
+        if (q % 8 === 6) voice(t, mf(c[0] - 12), d * 1.6, 0.26, 'triangle', { lp: 600 });
+        if (q % 4 === 2) for (const n of c) voice(t, mf(n), d * 1.1, 0.045, 'square', { lp: 1800, hold: 0.7 });
+        if (bar % 16 >= 4 && q % 2 === 0) { const n = mel[Math.floor(s / 2) % mel.length]; if (n > 0) { voice(t, mf(n + 1), 0.05, 0.07, 'sine', { to: mf(n) }); voice(t + 0.04, mf(n), d * 2.2, 0.13, 'sine', { vib: 0.012, send: 0.3, a: 0.03, hold: 0.7 }); voice(t + 0.04, mf(n) * 2, d * 2, 0.02, 'sine', { a: 0.03 }); } }
+      } };
+    })(),
+    (() => {   // GAMELAN MALAM - slow interlocking bronze-bell patterns
+      const sc = [62, 63, 67, 69, 70], r = seeded(7), core = Array.from({ length: 16 }, () => Math.floor(r() * 5));
+      return { name: 'Gamelan Malam 88.0', bpm: 62, play(s, t, d) {
+        const q = s % 64, b = Math.floor(q / 4), n = core[b % 16];
+        if (q === 0) { voice(t, 55, 7, 0.5, 'sine', { hold: 0.02 }); voice(t, 56.3, 7, 0.4, 'sine', { hold: 0.02 }); voice(t, 110, 3, 0.1, 'sine', { hold: 0.02 }); }
+        if (q === 32) voice(t, 98, 3.5, 0.3, 'sine', { hold: 0.02 });
+        if (q % 16 === 8) voice(t, 147, 2, 0.14, 'sine', { hold: 0.02 });
+        if (s % 4 === 0) bell(t, sc[n], d * 7, 0.16);
+        if (s % 8 === 0) bell(t, sc[n] - 12, d * 10, 0.12, 0);
+        if (s % 2 === 0) bell(t, sc[(n + (s % 4 === 0 ? 2 : 1)) % 5] + 12, d * 2.5, 0.07, 0.25);
+        else if (Math.floor(s / 64) % 2) bell(t, sc[(n + 3) % 5] + 24, d * 1.6, 0.035, 0.3);
+      } };
+    })(),
+    (() => {   // LOFI WARUNG - sleepy beats
+      const ch = [[53, 57, 60, 64], [52, 55, 59, 62], [50, 53, 57, 60], [48, 52, 55, 59]], mel = melody(53, [72, 74, 76, 79, 81, 84], 8, 0.45, 2);
+      return { name: 'Lofi Warung 93.3', bpm: 76, play(s, t, d) {
+        const bar = Math.floor(s / 16), c = ch[bar % 4], q = s % 16, sw = q % 2 ? d * 0.28 : 0;
+        if (q === 0 || q === 10) kick(t + sw, 0.7); if (q === 4 || q === 12) { nz(t, 0.14, 0.22, 'bandpass', 1500, 0.8); voice(t, 180, 0.08, 0.14, 'triangle', { to: 110 }); }
+        if (q % 2 === 0) hat(t + (q % 4 === 2 ? d * 0.3 : 0), 0.06);
+        if (q === 0 || q === 7) for (const n of c) voice(t + sw, mf(n), d * (q ? 5 : 7), 0.07, 'triangle', { lp: 1300, a: 0.02, hold: 0.3 });
+        if (q === 0 || q === 10) voice(t + sw, mf(c[0] - 24), d * 5, 0.34, 'sine', { hold: 0.6 });
+        if (q % 4 === 0 && bar % 8 >= 2) { const n = mel[Math.floor(s / 4) % mel.length]; if (n > 0) voice(t, mf(n), d * 5, 0.07, 'triangle', { lp: 2200, send: 0.45, a: 0.02, hold: 0.3 }); }
+        if (Math.random() < 0.3) nz(t + Math.random() * d, 0.012, 0.05, 'highpass', 3000);
+      } };
+    })(),
+  ];
+  function schedule() {
+    if (!AC || station < 0 || AC.state !== 'running') return;
+    const st = stations[station], d = 60 / st.bpm / 4;
+    if (nextT < AC.currentTime) nextT = AC.currentTime + 0.06;
+    while (nextT < AC.currentTime + 0.25) { st.play(step, nextT, d); nextT += d; step++; }
+  }
+
+  /* ----------------------------------------------------- continuous update */
+  function update(dt, i) {
+    if (!AC) return;
+    clock += dt;
+    set(master.gain, muted ? 0 : 0.85);
+    const live = i.paused ? 0 : 1;
+    set(sfxBus.gain, live); set(ambBus.gain, live * 0.7);
+    set(musicBus.gain, station < 0 ? 0 : (i.inCar ? 0.5 : 0.2) * (i.paused ? 0.6 : 1), 0.3); set(musicLP.frequency, i.inCar ? 15000 : 4500, 0.3);
+    // engine with simple gear shifts
+    const r = Math.min(0.999, i.speed / (i.max || 30)), gr = Math.min(4, Math.floor(r * 5)), fr = r * 5 - gr, rpm = (gr === 0 ? 0.08 : 0.3) + (gr === 0 ? 0.92 : 0.7) * fr;
+    const f = (i.bike ? 82 : 52) * (1 + rpm * 1.7);
+    set(eng1.frequency, f, 0.05); set(eng2.frequency, f * 0.5, 0.05); set(engLP.frequency, 260 + rpm * 900 + i.thr * 600, 0.08);
+    set(engGain.gain, i.inCar ? 0.045 + i.thr * 0.05 + rpm * 0.02 : 0, 0.08);
+    set(scrGain.gain, i.inCar ? Math.min(0.16, Math.max(0, (i.slip - 3.5) * 0.03)) : 0, 0.05);
+    set(windGain.gain, i.inCar ? Math.min(0.14, i.speed * i.speed / 9000) : 0, 0.2);
+    set(hornGain.gain, i.horn ? 0.13 : 0, 0.015);
+    set(sirOsc.frequency, 760 + 330 * Math.sin(clock * 4.2), 0.03); set(sirGain.gain, i.sirenDist < 170 ? 0.012 + 0.07 * (1 - i.sirenDist / 170) : 0, 0.15);
+    set(oceanGain.gain, Math.max(0, 1 - i.shore / 90) * (0.1 + 0.07 * Math.sin(clock * 0.7) + 0.04 * Math.sin(clock * 0.23)), 0.3);
+    set(humGain.gain, 0.16 * (1 - i.night * 0.5), 0.5);
+    set(passOsc.frequency, 55 + i.nearSpeed * 5, 0.1); set(passGain.gain, i.nearDist < 22 ? 0.05 * (1 - i.nearDist / 22) : 0, 0.12);
+    if (!i.paused) {      // little ambient creatures
+      cricketT -= dt; birdT -= dt;
+      if (i.night > 0.6 && cricketT <= 0) { cricketT = 0.5 + Math.random() * 1.6; const b = 4200 + Math.random() * 600; for (let k = 0; k < 4; k++) voice(now() + k * 0.06, b, 0.04, 0.012, 'sine', { bus: ambBus }); }
+      if (i.night < 0.3 && birdT <= 0) { birdT = 1.5 + Math.random() * 5; const b = 2200 + Math.random() * 1500; for (let k = 0; k < 2 + Math.floor(Math.random() * 3); k++) voice(now() + k * 0.13, b, 0.09, 0.02, 'sine', { bus: ambBus, to: b * (0.8 + Math.random() * 0.5) }); }
+    }
+  }
+  return {
+    init, resume, update, sfx,
+    toggleMute() { muted = !muted; return muted; },
+    nextStation() { station++; if (station >= stations.length) station = -1; step = 0; nextT = 0; sfx.radio(); },
+    stationName: () => station < 0 ? 'Radio off' : stations[station].name,
+    get ready() { return !!AC; },
+  };
+}

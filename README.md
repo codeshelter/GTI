@@ -14,7 +14,10 @@ Open `index.html` in a desktop browser (double-click works, no server needed) an
 | Shift | Sprint |
 | Space | Jump / handbrake |
 | F | Get in or out of a car, angkot or motor |
+| R | Change radio station |
+| H | Horn |
 | M | Mute |
+| G | Graphics high / fast |
 | Esc / P | Pause |
 
 ## What is in the world
@@ -24,6 +27,8 @@ Open `index.html` in a desktop browser (double-click works, no server needed) an
   Pasar Lama (market), Pelabuhan Karang (harbour), Pantai Jingga (beach), Alun-Alun Kirana (central square)
 - Landmarks: the alun-alun monument, a mosque, the jetty and a volcano across the strait
 - Jobs (follow the blue beam): Kurir Kilat deliveries, Mobil Titipan car pick-ups, Balap Liar checkpoint races
+- Four original synthesised radio stations, engine, tyre, horn, siren, crash and ambient sound (all generated in `src/audio.js`, no audio files)
+- PBR materials, sky reflections, bloom, soft shadows, animated sea and clouds; drops to a fast mode automatically on slow machines
 - Police wanted levels, a respray garage (green beam), 20 hidden batik tokens, day/night cycle, minimap
 
 ## Develop
