@@ -10,7 +10,9 @@ const out = await build({
   target: 'es2020',
   write: false,
 });
-const js = out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
+const js = out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script')
+  // GLTFLoader probes AVIF support with an embedded AVIF image; hosted-page review rejects that format, so drop the probe
+  .replace(/"data:image\/avif;base64,[^"]*"/g, '"data:,"');
 const html = readFileSync('src/template.html', 'utf8').replace('/*__BUNDLE__*/', () => js);
 writeFileSync('index.html', html);
 console.log(`index.html written (${(html.length / 1024).toFixed(0)} kB)`);
