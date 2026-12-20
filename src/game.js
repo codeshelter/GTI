@@ -12,6 +12,7 @@ import { createAudio } from './audio.js';
 /* ------------------------------------------------------------------ helpers */
 const N = 9, P = 76, RW = 16, H = N * P / 2, LANE = 3.6, BOUND = H + 8 + 30, JETTY = H + 68;
 const roadC = i => -H + i * P;
+const MUARA = { x0: BOUND, x1: BOUND + 420, z0: -260, z1: 260 };       // timber town and government quarter joined to the east shore
 const RIMBA = { x0: -BOUND - 500, x1: -BOUND, z0: -310, z1: 310 };      // protected forest joined to the west shore
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -412,7 +413,7 @@ const glowMat = new THREE.MeshBasicMaterial({ color: 0xffd28a, transparent: true
   for (let k = 0; k < 46; k++) palmSpots.push([H + 8 + rr(5, 26), rr(-H, H)]);
   for (let k = 0; k < 26; k++) palmSpots.push([rr(-H, H), -H - 8 - rr(5, 26)]);
   for (let k = 0; k < 20; k++) palmSpots.push([-H - 8 - rr(5, 26), rr(-H, H)]);
-  for (let k = palmSpots.length - 1; k >= 0; k--) if (palmSpots[k][0] < -H - 8 && Math.abs(palmSpots[k][1] - roadC(5)) < 10) palmSpots.splice(k, 1);
+  for (let k = palmSpots.length - 1; k >= 0; k--) if (palmSpots[k][0] < -H - 8 && Math.abs(palmSpots[k][1] - roadC(5)) < 10 || palmSpots[k][0] > H + 8 && Math.abs(palmSpots[k][1] - roadC(4)) < 10) palmSpots.splice(k, 1);
   for (const l of lamps) addCollider(l[0], l[1], 0.3, 0.3, 7).prop = true;
   for (const q of palmSpots) addCollider(q[0], q[1], 0.5, 0.5, 8).prop = true;
   const palms = palmSpots.map(p => [p[0], p[1], rr(0.8, 1.25), rr(0, 6.28), rr(-0.08, 0.08)]);
@@ -546,6 +547,71 @@ function board(x, z, ry, lines, bg, fg, w = 5.2, h = 2.5) {
   board(PEAT.x1 + 5, CANAL_Z - 8, E, ['AWAS KARHUTLA', 'Lahan gambut mudah terbakar', 'Dilarang membakar lahan'], '#f2c230', '#1a1a1a');
 }
 
+/* ---------------------------------------- Muara Kayu: sawmill, timber port and the government quarter, east of the city */
+const EZ = roadC(4), KOM = { x: 455, z: 2 }, KYARD = { x: 484, z: 4 }, GAK = { x: 600, z: -8 }, COURT = { x: 470, z: 94 }, BUP = { x: 470, z: -184 }, DIN = { x: 430, z: -116 }, BANK = { x: 610, z: -106 };
+const STAKE = { x: 600, z: 80 }, SAWOFF = { x: 640, z: 172 }, SAW = { x: 680, z: 186 }, VCAR = { x: 690, z: -192 };
+const muaraObj = { stacks: [], bollards: [], seals: [], blade: null, sawOn: true, clerk: null, regent: null, escort: null };
+{
+  const E = Math.PI / 2, ct = grainTex(256, 150, 146, 138, 18); ct.repeat.set(46, 56);
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(MUARA.x1 - MUARA.x0 + 8, 2, MUARA.z1 - MUARA.z0 + 8), new THREE.MeshStandardMaterial({ map: ct, roughness: 1 }));
+  floor.position.set((MUARA.x0 + MUARA.x1) / 2 + 2, -1.005, 0); floor.receiveShadow = true; scene.add(floor);
+  const patch = (x0, x1, z0, z1, col, y = 0.035) => { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0); g.rotateX(-E); g.translate((x0 + x1) / 2, y, (z0 + z1) / 2); addGeo(g, col, 'dirt'); };
+  patch(H + 7, 792, EZ - 6.5, EZ + 6.5, '#3d3f45'); patch(553.5, 566.5, -226, 232, '#3d3f45'); patch(566.5, 792, 143.5, 156.5, '#3d3f45'); patch(410, 762, -156.5, -143.5, '#3d3f45');
+  for (let x = 392; x < 786; x += 9) if (Math.abs(x - 560) > 8) { patch(x, x + 3.6, EZ - 0.15, EZ + 0.15, '#e9e9e9', 0.05); if (x > 570) patch(x, x + 3.6, 149.85, 150.15, '#e9e9e9', 0.05); if (x > 412 && x < 756) patch(x, x + 3.6, -150.15, -149.85, '#e9e9e9', 0.05); }
+  const flag = (x, z) => { addBox(x, 0, z, 0.14, 9, 0.14, '#d9d9d9'); addBox(x + 1.1, 8, z, 2.1, 0.7, 0.06, '#d7263d'); addBox(x + 1.1, 7.3, z, 2.1, 0.7, 0.06, '#ffffff'); };
+  const cols = (x, z, w, n, h) => { for (let k = 0; k < n; k++) addBox(x - w / 2 + (k + 0.5) * w / n, 0, z, 0.7, h, 0.7, '#f4f1e8'); };
+  // anti-graft commission office (red and white), Tipikor court
+  addBuilding('ruko', 455, 24, 30, 18, 9, '#f5f5f5', '#8c8c8c'); addBox(455, 9.1, 24, 30.4, 2.2, 18.4, '#b01818'); flag(472, 8);
+  board(455, 12, 0, ['KOMISI ANTIRASUAH', 'Kantor Wilayah Nusa Kirana', 'Lapor! Jangan diam'], '#b01818', '#ffffff', 6.4, 2.6);
+  addBuilding('ruko', 470, 112, 28, 16, 8, '#f1ede0', '#7c7468'); cols(470, 102.4, 26, 6, 7.6); addBox(470, 7.6, 102.6, 29, 1.2, 3.2, '#e2ddcc'); addBox(470, 0, 100.5, 26, 0.45, 5, '#cfcabb');
+  board(452, 97, 0, ['PENGADILAN TIPIKOR', 'Nusa Kirana'], '#2b2d42', '#f5e9b8', 5.4, 2.2);
+  // regent's office, forestry office, bank
+  addBuilding('ruko', 470, -202, 42, 16, 9, '#f4ead0', '#9c3b28'); cols(470, -192.6, 30, 6, 8.6); addBox(470, 8.6, -192.6, 34, 1.3, 3.4, '#f4ead0'); addBox(470, 9.15, -202, 44, 1.1, 18, '#b5482f'); flag(492, -182);
+  board(446, -180, 0, ['KANTOR BUPATI', 'Kabupaten Nusa Kirana'], '#f4f1e4', '#2b2d42', 5.6, 2.2);
+  addBuilding('ruko', 430, -104, 20, 12, 7, '#cfe6c8', '#5c6b5a'); board(418, -116, 0, ['DINAS KEHUTANAN', 'Pelayanan Perizinan'], '#1f5a2e', '#ffffff', 5, 2.1);
+  addBuilding('glass', 610, -93, 18, 14, 15, '#9cc4e4'); board(598, -106, 0, ['BANK KIRANA'], '#1e4f9a', '#ffffff', 4.4, 1.6);
+  // the cukong's walled villa
+  const wall = (x, z, w, d) => { addBox(x, 0, z, w, 2.6, d, '#efe8da'); addBox(x, 2.6, z, w + 0.3, 0.2, d + 0.3, '#9c3b28'); addCollider(x, z, w, d, 3); };
+  wall(690, -236, 62, 0.8); wall(659.4, -209, 0.8, 54); wall(720.6, -209, 0.8, 54); wall(671.5, -182, 25, 0.8); wall(708.5, -182, 25, 0.8);
+  addBuilding('ruko', 690, -220, 26, 14, 8, '#fffaf0', '#9c3b28'); addBox(690, 8.15, -220, 28, 0.9, 16, '#b5482f'); cols(690, -211.6, 12, 4, 6);
+  patch(700, 716, -206, -190, '#3fb8d8', 0.06); addBox(708, 0, -198, 17, 0.12, 17, '#e8e2d2');
+  // forestry law-enforcement post, restaurant
+  addBuilding('ruko', 600, 8, 16, 10, 5.5, '#e9e4d0', '#2f6b3a'); addBox(600, 0.15, 8, 16.2, 1.1, 10.2, '#2f6b3a'); flag(612, -2);
+  board(588, -1, 0, ['POS GAKKUM', 'Penegakan Hukum Kehutanan'], '#1f5a2e', '#ffffff', 5, 2.1);
+  addBuilding('ruko', 622, 58, 18, 12, 6, '#f4b942', '#b5482f'); board(610, 66, 0, ['RM SARI LAUT', 'Ikan bakar · Sop buntut'], '#e8553d', '#fff4d6', 4.6, 2);
+  // sawmill, log yard, log pond
+  addBuilding('gudang', 680, 208, 52, 26, 9.5, '#8a9aa8', '#6f7b85'); addBuilding('ruko', 640, 181, 9, 7, 4.2, '#d8d2c0', '#6b6b6b');
+  board(600, 162, 0, ['SAWMILL MUARA KAYU', 'CV Rimba Jaya Abadi'], '#3a2a1c', '#f2c230', 5.6, 2.2);
+  addBox(680, 0, 190, 9, 0.9, 2.6, '#55585e'); addBox(680, 0.9, 190, 2.2, 0.5, 2.2, '#3a3a3a');
+  const logG = (x, y, z, len, r, ry, col = '#8b5e3c') => { const g = new THREE.CylinderGeometry(r, r, len, 9); g.rotateZ(E); g.rotateY(ry); g.translate(x, y, z); addGeo(g, col); };
+  for (const [x, z, al] of [[592, 196, 1], [610, 236, 0], [736, 172, 0], [752, 250, 0]]) {
+    for (const [o, y] of [[-0.8, 0.4], [0, 0.4], [0.8, 0.4], [-0.4, 1.08], [0.4, 1.08]]) logG(x + (al ? o : 0), y, z + (al ? 0 : o), 7, 0.4, al ? E : 0);
+    addCollider(x, z, al ? 2.8 : 7.2, al ? 7.2 : 2.8, 1.7); muaraObj.stacks.push({ x: x + (al ? 4.2 : 0), z: z + (al ? 0 : -4.2), sx: x, sz: z });
+  }
+  for (const [x, z] of [[650, 240], [662, 240], [700, 236]]) { addBox(x, 0, z, 5, 1.6, 3, '#d9b27a'); addBox(x, 1.6, z, 5, 0.12, 3, '#b98f55'); addCollider(x, z, 5, 3, 2); }
+  patch(718, 792, 186, 246, '#2e5d6e', 0.05);
+  for (let k = 0; k < 14; k++) logG(726 + (k % 5) * 14 + (k * 7) % 5, 0.1, 194 + Math.floor(k / 5) * 18 + (k * 3) % 7, 7.5, 0.36, (k * 0.9) % 3, '#6f4c30');
+  // timber quay with a loaded barge and tug in the channel
+  addBox(790, 0, 100, 18, 0.5, 92, '#9a9388'); for (const z of [70, 100, 130]) { addBox(794, 0.5, z, 0.7, 0.9, 0.7, '#f2c230'); muaraObj.bollards.push({ x: 790.5, z }); }
+  addBox(818, -0.6, 100, 20, 1.9, 70, '#5a3d2a'); addBox(818, 1.3, 100, 20.4, 0.3, 70.4, '#3a2a1c'); addBox(818, 1.6, 136, 8, 4, 6, '#f5f2ea'); addBox(818, 5.6, 136, 5, 1.6, 4, '#2b2d42');
+  for (let r = 0; r < 4; r++) for (const [o, y] of [[-3.2, 2.0], [-1.6, 2.0], [0, 2.0], [1.6, 2.0], [3.2, 2.0], [-2.4, 3.3], [-0.8, 3.3], [0.8, 3.3], [2.4, 3.3]]) logG(818 + o * 1.5, y, 74 + r * 13, 11, 0.68, E);
+  for (const z of [78, 122]) { addBox(786, 0.5, z, 0.8, 13, 0.8, '#e8a020'); addBox(796, 13, z, 22, 0.8, 0.9, '#e8a020'); }
+  // shophouse rows and street trees so the town reads as a town
+  const fills = [], row = (xs, z, w, d) => xs.forEach(x => fills.push([x, z, w, d]));
+  row([402, 424, 446, 468, 490, 512, 534, 588, 632, 654, 676, 698, 720, 742, 764], -58, 18, 12); row([510, 532, 642, 664, 686, 708, 730, 752, 774], -16, 18, 10);
+  row([520, 542, 580, 602, 624, 742], -176, 18, 12); row([480, 502, 524, 642, 664, 686, 708, 730], -126, 18, 12);
+  [50, 72, 94, 116, -82, -104].forEach(z => fills.push([540, z, 12, 18])); [-82, -104, -126, 20, 104, 126].forEach(z => fills.push([580, z, 12, 18]));
+  fills.forEach(([x, z, w, d], i) => { if (x === 580 && z === -126 || x === 588) return; addBuilding('ruko', x, z, w, d, 6.2 + (i * 5 % 4) * 1.4, RUKO_COLS[(i * 7 + 3) % RUKO_COLS.length], '#6b6b6b'); });
+  const mt = [];
+  for (let x = 396; x < 786; x += 19) if (Math.abs(x - 560) > 14) { mt.push([x, EZ - 9.5], [x + 9, EZ + 9.5]); if (x > 420 && x < 750) mt.push([x, -159.5], [x + 9, -140.5]); if (x > 575) mt.push([x, 159.5], [x + 9, 140.5]); }
+  for (const [x, z] of [[664, -190], [664, -228], [716, -228], [676, -200], [440, 100], [500, 100], [440, -186], [500, -186], [425, 40], [485, 40], [700, 60], [740, 40], [660, 90], [720, 110], [480, 190], [430, 170], [520, 230], [420, 230], [760, -100], [770, -200]]) mt.push([x, z]);
+  const tt = new THREE.CylinderGeometry(0.22, 0.32, 3.2, 6); tt.translate(0, 1.6, 0); const tf = new THREE.IcosahedronGeometry(2.5, 1); tf.scale(1, 0.85, 1); tf.translate(0, 4.6, 0);
+  for (const [geo, col] of [[tt, 0x6b4a2f], [tf, 0x2f7d32]]) { const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: col, roughness: 0.95 }), mt.length);
+    mt.forEach((t, k) => { dummy.position.set(t[0], 0, t[1]); dummy.rotation.set(0, k * 1.7, 0); dummy.scale.setScalar(0.85 + (k * 37 % 10) / 22); dummy.updateMatrix(); m.setMatrixAt(k, dummy.matrix); }); m.castShadow = true; m.computeBoundingSphere(); scene.add(m); }
+  for (const t of mt) addCollider(t[0], t[1], 0.6, 0.6, 5).prop = true;
+  board(H + 14, EZ - 11, E, ['MUARA KAYU', 'Praja Kirana · Pelabuhan Kayu'], '#2b2d42', '#ffffff');
+}
+
 // merge the static world
 const plainMat = new THREE.MeshStandardMaterial({ vertexColors: true });
 for (const name in batches) {
@@ -554,6 +620,13 @@ for (const name in batches) {
 }
 
 function zoneName(x, z) {
+  if (x > BOUND) {
+    if (x > 655 && z < -178) return 'Villa Cukong';
+    if (x > 770 && z > 50 && z < 150) return 'Pelabuhan Kayu';
+    if (x > 575 && z > 156) return 'Sawmill Muara Kayu';
+    if (z < -60) return 'Praja Kirana';
+    return 'Muara Kayu';
+  }
   if (x < -BOUND) {
     if (dist2(x, z, CAMP.x, CAMP.z) < 46) return 'Kamp Pembalakan Liar';
     if (dist2(x, z, ADAT.x, ADAT.z) < 38) return 'Kampung Adat Rimba';
@@ -591,7 +664,8 @@ function collideCircle(o, px, pz, r, vel) {      // pushes object o so circle (p
 }
 function clampBounds(o, r) {
   if (o.x < -BOUND) { o.x = Math.max(o.x, RIMBA.x0 + r); o.z = clamp(o.z, RIMBA.z0 + r, RIMBA.z1 - r); return; }
-  o.x = clamp(o.x, o.z > RIMBA.z0 + r && o.z < RIMBA.z1 - r ? -BOUND - 1 : -BOUND + r, BOUND - r);
+  if (o.x > BOUND) { o.x = Math.min(o.x, MUARA.x1 - r); o.z = clamp(o.z, MUARA.z0 + r, MUARA.z1 - r); return; }
+  o.x = clamp(o.x, o.z > RIMBA.z0 + r && o.z < RIMBA.z1 - r ? -BOUND - 1 : -BOUND + r, o.z > MUARA.z0 + r && o.z < MUARA.z1 - r ? BOUND + 1 : BOUND - r);
   if (o.z < -BOUND + r) o.z = -BOUND + r;
   if (o.z > BOUND - r) {
     if (Math.abs(o.x) < 5 - r) { o.x = clamp(o.x, -(4 - r), 4 - r); o.z = Math.min(o.z, JETTY - r); }
@@ -1090,11 +1164,12 @@ for (const t of ['becak', 'becak', 'becak', 'onthel', 'onthel', 'onthel', 'delma
 for (let k = 0; k < 3; k++) makeCar('polisi', 0xf2f2f2, 'traffic');
 const copPool = []; for (let k = 0; k < 4; k++) copPool.push(makeCar('polisi', 0xf2f2f2, 'cop'));
 const missionCar = makeCar('sport', 0xff3fa4, 'mission');
-const logTruck = makeCar('truk', 0xe8a020, 'rimba');
+const logTruck = makeCar('truk', 0xe8a020, 'rimba'), blackCar = makeCar('sedan', 0x15151a, 'camp'), superCar = makeCar('sport', 0xf4c20d, 'camp');
 function addParked(type, x, z, h) { const c = makeCar(type, colorFor(type), 'parked'); c.home = { x, z, h }; placeCar(c, x, z, h, 'parked'); return c; }
 addParked('sport', roadC(4) - 6.7, roadC(4) + P / 2 + 7, Math.PI).color;
 addParked('motor', roadC(4) - 7.1, roadC(4) + P / 2 - 2, Math.PI);
 for (const k of [0, 1]) setPaint(addParked('motor', POST.x - 3 + k * 2.2, RZ + 19.5, Math.PI), 0x2f6b3a);   // ranger trail bikes
+[['sedan', 438, 6, 0], ['motor', 444, 6, 0], ['sedan', 592, 88, Math.PI / 2], ['sedan', 444, -128, Math.PI / 2], ['motor', 590, -18, 0], ['sedan', 612, -20, Math.PI / 2], ['angkot', 500, -170, Math.PI / 2], ['sedan', 655, 164, Math.PI / 2], ['motor', 478, 90, 0]].forEach(([t, x, z, h]) => addParked(t, x, z, h));   // Muara Kayu
 [['becak', 12], ['onthel', 18], ['bentor', 24], ['bemo', 30], ['delman', 38], ['pedati', 47]].forEach(([t, z]) => addParked(t, roadC(4) + 6.7, roadC(4) + z, 0));   // heritage line-up beside the alun-alun
 for (let k = 0; k < 16; k++) {
   const i = Math.floor(rr(0, N + 1)), j = Math.floor(rr(0, N)), vert = rng() < 0.5, s = rng() < 0.5 ? 1 : -1, t = roadC(j) + rr(20, 56);
@@ -1194,10 +1269,11 @@ const el = { cash: $('cash'), stars: $('stars'), health: $('health').firstChild,
 function banner(big, small, color = '#ffd23f', secs = 3.5) {
   el.banner.innerHTML = big + (small ? `<small>${small}</small>` : ''); el.banner.style.color = color; el.banner.style.opacity = 1; state.bannerT = secs;
 }
-const MB = JETTY + 40, MBX = 40 - RIMBA.x0, MS = 512 / (2 * MB), mapCv = document.createElement('canvas'); mapCv.width = Math.ceil((MBX + MB) * MS); mapCv.height = 512;
+const MB = JETTY + 40, MBX = 40 - RIMBA.x0, MS = 512 / (2 * MB), mapCv = document.createElement('canvas'); mapCv.width = Math.ceil((MBX + MUARA.x1 + 40) * MS); mapCv.height = 512;
 {
   const c = mapCv.getContext('2d'), R = (x0, z0, x1, z1, col) => { c.fillStyle = col; c.fillRect((x0 + MBX) * MS, (z0 + MB) * MS, (x1 - x0) * MS, (z1 - z0) * MS); };
-  R(-MBX, -MB, MB, MB, '#1b6f8a'); R(-BOUND, -BOUND, BOUND, BOUND, '#e0cf9f'); R(-4, BOUND, 4, JETTY, '#8a6a45');
+  R(-MBX, -MB, MUARA.x1 + 40, MB, '#1b6f8a'); R(MUARA.x0, MUARA.z0, MUARA.x1, MUARA.z1, '#aaa69c');
+  R(H + 7, EZ - 7, 792, EZ + 7, '#3a3c42'); R(553, -226, 567, 232, '#3a3c42'); R(567, 143, 792, 157, '#3a3c42'); R(410, -157, 762, -143, '#3a3c42'); R(718, 186, 792, 246, '#2e6f86'); R(-BOUND, -BOUND, BOUND, BOUND, '#e0cf9f'); R(-4, BOUND, 4, JETTY, '#8a6a45');
   R(RIMBA.x0, RIMBA.z0, RIMBA.x1, RIMBA.z1, '#2c6a33');
   R(CAMP.x - 42, CAMP.z - 40, CAMP.x + 42, CAMP.z + 40, '#8a7450'); R(ADAT.x - 34, ADAT.z - 32, ADAT.x + 34, ADAT.z + 32, '#a99a70'); R(POST.x - 34, RZ + 4, POST.x + 30, RZ + 44, '#b5a888');
   R(SAWIT.x0, SAWIT.z0, SAWIT.x1, SAWIT.z1, '#9bb04a'); R(PEAT.x0, PEAT.z0, PEAT.x1, PEAT.z1, '#3a302a'); R(RIMBA.x0 + 14, CANAL_Z - 3, PEAT.x1, CANAL_Z + 3, '#1c2f3a');
@@ -1223,7 +1299,7 @@ function drawMap() {
   dot(tm(SPRAY.x, SPRAY.z, false), '#5dff8a', 4);
   for (const k of cars) if (k.mode === 'chase') dot(tm(k.x, k.z, false), (state.t * 4 | 0) % 2 ? '#ff3344' : '#3366ff', 4);
   if (job.spot && !job.m) dot(tm(job.spot.x, job.spot.z, true), '#35e0ff', 6);
-  if (!job.m) dot(tm(POST.x, POST.z, true), '#9dff5a', 5);
+  if (!job.m) { dot(tm(POST.x, POST.z, true), '#9dff5a', 5); for (const k of CAMPS) dot(tm(k.pos.x, k.pos.z, true), k.css, 5); }
   if (job.m) { const t = jobTarget(); if (t) dot(tm(t.x, t.z, true), '#ffd23f', 6); }
   const n = tm(player.x, player.z - 1000, true); c.fillStyle = '#fff'; c.font = 'bold 13px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('U', n[0], n[1]);
   const h = player.car ? player.car.h : player.h, fx = Math.sin(h), fz = Math.cos(h), dx = fx * ca - fz * sa, dy = fx * sa + fz * ca;
@@ -1244,9 +1320,9 @@ function updateHUD() {
   el.zone.textContent = zoneName(player.x, player.z);
   el.speed.innerHTML = c ? Math.round(c.speed * 3.6) + '<small>km/j</small>' : '';
   el.carname.textContent = c ? c.spec.name + (c.spec.era ? ' · ' + c.spec.era : '') : (state.autoRun ? 'RUN ON [X]' : '');
-  el.tokens.textContent = `◆ ${state.tokens}/${tokens.length}  ·  jobs ${state.jobs}  ·  rimba ${rimba.stage}`;
+  el.tokens.textContent = `◆ ${state.tokens}/${tokens.length}  ·  jobs ${state.jobs}  ·  rimba ${rimba.stage}  ·  kayu ${CAMPS[0].stage}  ·  korupsi ${CAMPS[1].stage}`;
   el.radio.textContent = '♪ ' + audio.stationName() + '  [R next · T game/live]';
-  el.job.innerHTML = job.m ? `<span style="color:#ffd23f">${job.m.title}</span><br>${job.m.steps[job.m.step].text}${stepNote()}` : 'Follow the <span style="color:#35e0ff">blue beam</span> to pick up a job. <span style="color:#5dff8a">Green</span> is the respray garage. <span style="color:#9dff5a">Lime</span>: forest ranger post, out west.';
+  el.job.innerHTML = job.m ? `<span style="color:#ffd23f">${job.m.title}</span><br>${job.m.steps[job.m.step].text}${stepNote()}` : 'Follow the <span style="color:#35e0ff">blue beam</span> to pick up a job. <span style="color:#5dff8a">Green</span> is the respray garage. <span style="color:#9dff5a">Lime</span>: forest ranger post, out west. <span style="color:#ffa23a">Orange</span> and <span style="color:#ff5a7a">red</span>: timber and corruption cases, out east.';
   el.timer.textContent = job.m && job.m.t != null ? Math.max(0, Math.ceil(job.m.t)) + ' s' : '';
   let pr = '';
   if (!state.dead) {
@@ -1292,10 +1368,11 @@ function startJob() {
   }
   job.m.step = 0; job.m.t = null; enterStep();
 }
-function enterStep() { const s = job.m.steps[job.m.step]; if (s.time) job.m.t = s.time; s.prog = 0; }
-function jobTarget() { const s = job.m.steps[job.m.step]; return s.car || s.chase || s.pos; }
+function enterStep() { const s = job.m.steps[job.m.step]; if (s.time) job.m.t = s.time; s.prog = 0; s.near = s.far = 0; }
+function jobTarget() { const s = job.m.steps[job.m.step]; return s.car || s.chase || s.tail || s.pos; }
 function stepNote() {
   const s = job.m.steps[job.m.step];
+  if (s.tail) { const d = dist2(player.x, player.z, s.tail.x, s.tail.z); return d < s.min ? ' <b style="color:#ff4d6d">Too close!</b>' : d > s.max ? ' <b style="color:#ff4d6d">You are losing it!</b>' : ` <b style="color:#9dff5a">${Math.round(d)} m</b>`; }
   if (s.hold && s.prog > 0) return ` <b style="color:#9dff5a">${Math.round(Math.min(1, s.prog / s.hold) * 100)}%</b>`;
   if (s.foot && player.car && dist2(player.x, player.z, s.pos.x, s.pos.z) < 14) return ' <b style="color:#ffd23f">Get out first (F).</b>';
   return '';
@@ -1305,25 +1382,32 @@ function endJob(ok, why) {
   if (ok) {
     state.cash += m.reward; sfx.pass();
     if (m.rimba) { rimba.stage++; banner(rimba.stage % 7 ? 'MISI BERES!' : 'RIMBA TERJAGA!', (rimba.stage % 7 ? 'Report back to the ranger post for the next patrol.  +' : 'The forest is safe, for now. The patrols never end.  +') + rupiah(m.reward), '#9dff5a', 5); }
+    else if (m.camp) { const k = m.camp; k.stage++; banner(k.stage % k.n ? 'KASUS BERES!' : k.finale, (k.stage % k.n ? 'Report back for the next case.  +' : 'The whole network is exposed, for now.  +') + rupiah(m.reward), k.css, 5); }
     else { state.jobs++; banner('JOB BERES!', '+' + rupiah(m.reward), '#7dffb0'); }
-  } else { banner(m.rimba ? 'MISI GAGAL' : 'JOB GAGAL', why, '#ff4d6d'); sfx.fail(); if (m.fail) m.fail(); }
-  if (m.rimba) rimba.cd = 5;
+  } else { banner(m.rimba || m.camp ? 'MISI GAGAL' : 'JOB GAGAL', why, '#ff4d6d'); sfx.fail(); if (m.fail) m.fail(); }
+  if (m.rimba) rimba.cd = 5; if (m.camp) m.camp.cd = 5;
   if (missionCar.mode !== 'idle' && player.car !== missionCar && (ok || missionCar.mode === 'wreck')) hideCar(missionCar);
 }
 function updateJob(dt) {
   if (!job.m) {
     rimba.cd -= dt;
     if (rimba.cd <= 0 && !state.dead && dist2(player.x, player.z, POST.x, POST.z) < 4.5) return startRimba();
+    for (const k of CAMPS) { k.cd -= dt; if (k.cd <= 0 && !state.dead && dist2(player.x, player.z, k.pos.x, k.pos.z) < 4.5) return startCamp(k); }
     if (job.wait > 0) { job.wait -= dt; if (job.wait <= 0) newJobSpot(); return; }
     if (job.spot && !state.dead && dist2(player.x, player.z, job.spot.x, job.spot.z) < 4.5) startJob();
     return;
   }
   const m = job.m, s = m.steps[m.step], t = jobTarget();
-  objMarker.visible = true; objMarker.position.set(t.x, s.car || s.chase ? 2.6 : 0, t.z);
+  objMarker.visible = true; objMarker.position.set(t.x, s.car || s.chase || s.tail ? 2.6 : 0, t.z);
   if (m.t != null) { m.t -= dt; if (m.t <= 0) return endJob(false, 'Out of time'); }
   if ((s.car || s.needCar) && (s.car || s.needCar).mode === 'wreck') return endJob(false, 'The vehicle was destroyed');
   let done = false;
-  if (s.chase) { if (s.chase.gone) return endJob(false, s.failText); if (player.car === s.chase || s.chase.stopT > 1.5 || s.chase.mode === 'wreck') done = true; }
+  if (s.tail) {
+    const d = dist2(player.x, player.z, t.x, t.z);
+    s.near = d < s.min ? s.near + dt : Math.max(0, s.near - dt); s.far = d > s.max ? s.far + dt : 0;
+    if (s.near > 2.5) return endJob(false, 'The driver spotted you'); if (s.far > 7) return endJob(false, 'You lost the truck');
+    if (s.tail.mode === 'wreck') return endJob(false, 'The truck was destroyed'); if (s.tail.gone) done = true;
+  } else if (s.chase) { if (s.chase.gone) return endJob(false, s.failText); if (player.car === s.chase || s.chase.stopT > 1.5 || s.chase.mode === 'wreck') done = true; }
   else if (s.car) { if (player.car === s.car) { done = true; crime(2, true); } }
   else if (dist2(player.x, player.z, t.x, t.z) < (s.r || 5) && (!s.needCar || player.car === s.needCar) && (!s.needVehicle || player.car) && (!s.foot || !player.car)) {
     if (s.hold) { s.prog += dt; if (s.fx) s.fx(); done = s.prog >= s.hold; } else done = true;
@@ -1383,7 +1467,7 @@ function startRimba() {
       ...O.saws.map((s, i) => ({ pos: s, r: 3.4, hold: 2.2, foot: true, text: `Confiscate chainsaw ${i + 1}/3${onFoot}.`, act: () => { s.g.visible = false; sfx.pick(); } }))] };
   } else if (k === 3) {
     if (player.car === logTruck) exitCar(true);
-    placeCar(logTruck, CAMP.x, CAMP.z + 36, 0, 'convoy'); logTruck.gone = false; logTruck.stopT = 0;
+    placeCar(logTruck, CAMP.x, CAMP.z + 36, 0, 'convoy'); logTruck.cruise = 12.5; logTruck.gone = false; logTruck.stopT = 0;
     logTruck.wp.push([CAMP.x - 1, RZ - 22], [CAMP.x + 16, RZ - LANE], [-H - 12, RZ - LANE], [roadC(5) - 10, RZ - LANE], [roadC(5) + LANE, RZ + 12], [roadC(5) + LANE, roadC(8) - 10], [roadC(5) - 8, roadC(8) + LANE], [GARAGE.x + 4, roadC(8) + LANE]);
     m = { title: 'HADANG TRUK KAYU', reward: 900000, fail: () => { if (player.car !== logTruck) hideCar(logTruck); },
       steps: [{ chase: logTruck, failText: 'The illegal logs reached the harbour', text: 'A log truck with no papers is heading for Pelabuhan Karang. Block its path or climb in and take it.', act: () => { if (logTruck.mode === 'convoy') logTruck.mode = 'parked'; } },
@@ -1418,6 +1502,87 @@ function updateRimba(dt) {
     if (!player.car && d < 2.5 && !state.dead) hurt(dt * 22);
   }
   if (O.saws.some(s => s.g.visible)) { rimba.sawT -= dt; const d = dist2(px, pz, CAMP.x, CAMP.z); if (rimba.sawT <= 0 && d < 190) { rimba.sawT = mr(0.8, 2.4); sfx.saw(clamp(1 - d / 190, 0.04, 1)); } }
+}
+
+/* ------------------------- Buru Kayu and Buru Koruptor: follow the logs, then follow the money (Muara Kayu) */
+{
+  const O = muaraObj, grp = (x, z) => { const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g); return g; };
+  O.stacks.forEach((s, i) => { const g = grp(s.sx, s.sz); part(g, L(i % 2 ? 0x35c46a : 0xe0312e), 0.9, 0.9, 0.9, 0, 2.3, 0, SPH); part(g, L(0xf5f5f5), 0.5, 0.34, 0.05, (s.x - s.sx) * 0.35, 0.9, (s.z - s.sz) * 0.35); g.visible = false; s.g = g; s.legal = !!(i % 2); });
+  O.blade = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.05, 24), new THREE.MeshStandardMaterial({ color: 0xc4c8cf, metalness: 1, roughness: 0.3 })); O.blade.rotation.z = Math.PI / 2; O.blade.position.set(680, 1.5, 190); scene.add(O.blade);
+  for (const x of [676, 704]) { const g = board(x, -177, 0, ['DISITA NEGARA', 'Aset hasil tindak pidana', 'Dilarang masuk'], '#b01818', '#ffffff', 4.6, 2.3); g.visible = false; O.seals.push({ x, z: -174, g }); }
+  O.clerk = makePerson(0x2e4057, 0x2b2d42, 0xd9a066, 1); O.regent = makePerson(0xff7a00, 0x2b2d42, 0xc68642, 2);
+}
+const putPerson = (m, x, z, h = 0) => { m.g.position.set(x, groundY(x, z), z); m.g.rotation.set(0, h, 0); m.g.visible = true; };
+putPerson(muaraObj.clerk, DIN.x, DIN.z + 1.5, Math.PI); putPerson(muaraObj.regent, BUP.x, BUP.z - 1.5, 0); muaraObj.regent.g.visible = false;
+const E_ = Math.PI / 2;
+function flee(car, x, z, h, cruise, wps) { if (player.car === car) exitCar(true); placeCar(car, x, z, h, 'convoy'); car.cruise = cruise; car.gone = false; car.stopT = 0; car.wp.push(...wps); if (car.rider) car.rider.visible = true; }
+const park = car => { if (car.mode === 'convoy') car.mode = 'parked'; };
+function buildKayu(k, lvl) {
+  const O = muaraObj, onFoot = ' (on foot)';
+  if (k === 0) return { title: 'JEJAK TRUK', reward: 700000, fail: () => { if (player.car !== logTruck) hideCar(logTruck); },
+    steps: [{ pos: { x: roadC(0) + 12, z: RZ + 13 }, r: 6, text: 'A truck is hauling logs out of the forest. Wait for it at the west gate of the city.',
+        act: () => flee(logTruck, -H - 30, RZ - LANE, E_, 12.5, [[roadC(9) - 12, RZ - LANE], [roadC(9) - LANE, RZ - 12], [roadC(9) - LANE, EZ + 8], [roadC(9) + 10, EZ - LANE], [548, EZ - LANE], [560 + LANE, EZ + 10], [560 + LANE, 138], [574, 150 - LANE], [648, 150 - LANE]]) },
+      { tail: logTruck, min: 9, max: 85, text: 'Tail the truck and see where the logs go. Stay back, but do not lose it.', act: () => park(logTruck) }] };
+  if (k === 1) { O.stacks.forEach(s => s.g.visible = false);
+    return { title: 'CEK BARCODE', reward: 500000, steps: O.stacks.map((s, i) => ({ pos: s, r: 4, hold: 2.5, foot: true, text: `Scan log stack ${i + 1}/4 for barcode tags${onFoot}. Red means no tag: illegal.`, act: () => { s.g.visible = true; s.legal ? sfx.pick() : sfx.fail(); } })) }; }
+  if (k === 2) { O.sawOn = true;
+    return { title: 'GEREBEK SAWMILL', reward: 900000, fail: () => { if (player.car !== blackCar) hideCar(blackCar); },
+      steps: [{ pos: SAWOFF, r: 4, hold: 3, foot: true, text: `Seize the ledger in the sawmill office${onFoot}.`, act: () => sfx.pick() },
+        { pos: SAW, r: 4.5, hold: 3, foot: true, text: `Shut down the saw line${onFoot}.`, act: () => { O.sawOn = false; sfx.door();
+          flee(blackCar, 660, 150 + LANE, -E_, 16 + lvl, [[568, 150 + LANE], [560 - LANE, 140], [560 - LANE, EZ + 10], [546, EZ + LANE], [roadC(6) + 12, EZ + LANE], [roadC(6) + LANE, EZ + 12], [roadC(6) + LANE, roadC(8) - 10], [roadC(6) - 8, roadC(8) + LANE], [GARAGE.x + 6, roadC(8) + LANE]]); } },
+        { chase: blackCar, failText: 'The timber boss reached his boat', text: 'The cukong is running for the harbour in a black sedan. Block him or ram him to a stop!', act: () => park(blackCar) }] }; }
+  return { title: 'TAHAN TONGKANG', reward: 800000, steps: O.bollards.map((b, i) => ({ pos: b, r: 4, hold: 3, foot: true, time: i ? 0 : Math.max(70, 120 - lvl * 10), text: `The barge is about to sail. Seal mooring line ${i + 1}/3${onFoot}.`, act: () => sfx.door() })) };
+}
+function buildKorup(k, lvl) {
+  const O = muaraObj, onFoot = ' (on foot)';
+  if (k === 0) { O.escort = null; putPerson(O.clerk, DIN.x, DIN.z + 1.5, Math.PI);
+    return { title: 'LINDUNGI PELAPOR', reward: 600000, fail: () => { O.escort = null; putPerson(O.clerk, DIN.x, DIN.z + 1.5, Math.PI); },
+      steps: [{ pos: DIN, r: 4, text: 'A clerk at Dinas Kehutanan wants to report forged logging permits. Meet her.', act: () => { O.escort = O.clerk; sfx.pick(); } },
+        { pos: KYARD, r: 6, needVehicle: true, time: Math.max(60, 100 - lvl * 10), text: 'Drive her to the commission office before the cukong finds out (any vehicle).', act: () => { O.escort = null; putPerson(O.clerk, KOM.x + 6, KOM.z + 9, Math.PI); } }] }; }
+  if (k === 1) return { title: 'JEJAK UANG', reward: 700000, steps: [
+    { pos: DIN, r: 4, hold: 3, foot: true, text: `Copy the forged permit file at Dinas Kehutanan${onFoot}.`, act: () => sfx.pick() },
+    { pos: BANK, r: 4, hold: 3, foot: true, text: `Pull the transfer records at Bank Kirana${onFoot}.`, act: () => sfx.pick() },
+    { pos: SAWOFF, r: 4, hold: 3, foot: true, text: `Photograph the payment ledger at the sawmill office${onFoot}.`, act: () => sfx.pick() }] };
+  if (k === 2) return { title: 'OPERASI TANGKAP TANGAN', reward: 1000000, fail: () => { if (player.car !== blackCar) hideCar(blackCar); },
+    steps: [{ pos: STAKE, r: 5, hold: 6, text: 'Stake out the restaurant car park and wait for the envelope to change hands.',
+        act: () => { sfx.star(); flee(blackCar, 630, 74, -E_, 16 + lvl, [[572, 74], [560 - LANE, 62], [560 - LANE, EZ + 10], [546, EZ + LANE], [roadC(7) + 12, EZ + LANE], [roadC(7) - LANE, EZ - 10], [roadC(7) - LANE, roadC(0) + 14]]); } },
+      { chase: blackCar, failText: 'The courier got away with the cash', text: 'Now! The courier is driving off with the bribe. Stop the black sedan!', act: () => park(blackCar) }] };
+  if (k === 3) { O.seals.forEach(s => s.g.visible = false); if (player.car === superCar) exitCar(true); placeCar(superCar, VCAR.x, VCAR.z, 0, 'parked');
+    return { title: 'SITA ASET', reward: 900000, fail: () => { if (player.car !== superCar) hideCar(superCar); },
+      steps: [...O.seals.map((s, i) => ({ pos: s, r: 4.5, hold: 2.5, foot: true, text: `Seizure board ${i + 1}/2 at the cukong's villa${onFoot}.`, act: () => { s.g.visible = true; sfx.land(); } })),
+        { pos: VCAR, r: 5, needCar: superCar, text: 'Get into the supercar bought with bribe money.' },
+        { pos: KYARD, r: 6, needCar: superCar, text: 'Deliver it to the commission office for the state auction. No scratches!' }] }; }
+  O.escort = null; putPerson(O.regent, BUP.x, BUP.z - 1.5, 0);
+  return { title: 'ANTAR KE TIPIKOR', reward: 1200000, fail: () => { O.escort = null; O.regent.g.visible = false; },
+    steps: [{ pos: BUP, r: 4.5, hold: 3, foot: true, text: `The regent who sold the permits is at Kantor Bupati. Arrest him${onFoot}.`, act: () => { O.escort = O.regent; sfx.star(); } },
+      { pos: COURT, r: 6, needVehicle: true, time: Math.max(70, 110 - lvl * 10), text: 'Take him to the Tipikor court (any vehicle).', act: () => { O.escort = null; putPerson(O.regent, COURT.x + 4, COURT.z + 3, Math.PI); } }] };
+}
+const CAMPS = [
+  { key: 'kayu', pos: GAK, color: 0xffa23a, css: '#ffa23a', n: 4, stage: 0, cd: 0, build: buildKayu, finale: 'JARINGAN KAYU TERBONGKAR!', facts: [
+    'Illegal logs are often laundered: mixed with legal timber at a sawmill and sold on with borrowed documents.',
+    'Legal logs in Indonesia carry a barcode tag registered in the online SIPUHH system, so each one can be traced back to its felling site.',
+    'Forestry investigators (Gakkum) can add money-laundering charges to forestry charges, to reach the financiers and not only the men with chainsaws.',
+    'Much illegal timber leaves by sea. Shipments of merbau from Papua have been seized in containers at major ports.'] },
+  { key: 'korup', pos: KOM, color: 0xff5a7a, css: '#ff5a7a', n: 5, stage: 0, cd: 0, build: buildKorup, finale: 'KORUPTOR TERTANGKAP!', facts: [
+    'Witnesses and whistleblowers in Indonesia can ask for protection from LPSK, the Witness and Victim Protection Agency.',
+    'Bribes for forestry and plantation permits are a recurring pattern: governors and regents have gone to prison for them.',
+    'An OTT (operasi tangkap tangan) is a sting: investigators move in at the moment the bribe changes hands.',
+    'Under the money-laundering law (TPPU), houses, cars and land bought with crime proceeds can be seized and auctioned for the state.',
+    'Corruption cases go to special Tipikor courts. Detainees of the anti-graft commission are led in wearing orange vests.'] }];
+for (const k of CAMPS) { k.marker = makeMarker(k.color, 3); k.marker.position.set(k.pos.x, 0, k.pos.z); k.marker.visible = true; }
+function startCamp(k) {
+  const i = k.stage % k.n, lvl = Math.floor(k.stage / k.n);
+  jobMarker.visible = false; sfx.pick();
+  for (const c of [logTruck, blackCar, superCar]) if (c.mode !== 'idle' && player.car !== c) hideCar(c);
+  const m = k.build(i, lvl); m.camp = k; m.reward += lvl * 100000; m.step = 0; m.t = null; job.m = m; enterStep();
+  banner(m.title, k.facts[i], k.css, 9);
+}
+function updateCamps(dt) {
+  const O = muaraObj;
+  for (const k of CAMPS) { k.marker.visible = !job.m; k.marker.scale.copy(jobMarker.scale); }
+  if (O.escort) { const g = O.escort.g; g.visible = !player.car; g.position.set(player.x - Math.cos(player.h) * 0.9 - Math.sin(player.h) * 0.5, player.y, player.z + Math.sin(player.h) * 0.9 - Math.cos(player.h) * 0.5); g.rotation.y = player.h; }
+  if (player.x < BOUND - 200) return;
+  if (O.sawOn) { O.blade.rotation.x += dt * 30; rimba.sawT -= dt; const d = dist2(player.x, player.z, SAW.x, SAW.z); if (rimba.sawT <= 0 && d < 150) { rimba.sawT = mr(0.5, 1.3); sfx.saw(clamp(1 - d / 150, 0.04, 0.8)); } }
 }
 
 /* -------------------------------------------------------------- wanted/cops */
@@ -1466,7 +1631,7 @@ function die(text, color) {
   if (state.dead) return;
   state.dead = { t: 0, type: text }; banner(text, text === 'TEWAS' ? 'Wasted - patched up at the hospital' : 'Busted - the police took a fine', color, 3.2);
   el.fade.style.opacity = 0.85; sfx.fail();
-  if (job.m) { const m = job.m; job.m = null; objMarker.visible = false; job.wait = 5; if (missionCar.mode !== 'idle' && player.car !== missionCar) hideCar(missionCar); if (m.fail) m.fail(); if (m.rimba) rimba.cd = 5; }
+  if (job.m) { const m = job.m; job.m = null; objMarker.visible = false; job.wait = 5; if (missionCar.mode !== 'idle' && player.car !== missionCar) hideCar(missionCar); if (m.fail) m.fail(); if (m.rimba) rimba.cd = 5; if (m.camp) m.camp.cd = 5; }
 }
 function respawn() {
   const hosp = state.dead.type === 'TEWAS', b = hosp ? blockAt(6, 6) : blockAt(2, 2);
@@ -1589,7 +1754,7 @@ function aiDrive(c, dt) {
 }
 function convoyDrive(c, dt) {      // the log truck: follows its waypoints, brakes for anything in its path
   let tx = c.x, tz = c.z, want = 0;
-  if (c.wp.length) { [tx, tz] = c.wp[0]; if (dist2(c.x, c.z, tx, tz) < 6) { c.wp.shift(); if (c.wp.length) [tx, tz] = c.wp[0]; else c.gone = true; } want = 12.5; }
+  if (c.wp.length) { [tx, tz] = c.wp[0]; if (dist2(c.x, c.z, tx, tz) < 6) { c.wp.shift(); if (c.wp.length) [tx, tz] = c.wp[0]; else c.gone = true; } want = c.cruise || 12.5; }
   const fx = Math.sin(c.h), fz = Math.cos(c.h), err = wrapA(Math.atan2(tx - c.x, tz - c.z) - c.h), steer = clamp(err * 2.5, -1, 1), look = 8 + c.speed;
   if (Math.abs(err) > 0.35) want = Math.min(want, 5);
   let blocked = false;
@@ -1599,6 +1764,7 @@ function convoyDrive(c, dt) {      // the log truck: follows its waypoints, brak
     const f = dx * fx + dz * fz; if (f > 2 && f < look + 3 && Math.abs(dx * fz - dz * fx) < 1.6 + o.spec.cr * 0.7) blocked = true;
   }
   if (!player.car) { const dx = player.x - c.x, dz = player.z - c.z, f = dx * fx + dz * fz; if (f > 2 && f < look + 3 && Math.abs(dx * fz - dz * fx) < 1.9) blocked = true; }
+  if (c.ignoreT > 0) { c.ignoreT -= dt; blocked = false; } else if (blocked) { c.blockT += dt; if (c.blockT > 4) { c.blockT = 0; c.ignoreT = 2.5; } } else c.blockT = Math.max(0, c.blockT - dt);   // do not sit in a traffic jam for ever
   if (blocked || c.burnT > 0) want = 0;
   c.stopT = c.speed < 1 && dist2(c.x, c.z, player.x, player.z) < 16 ? (c.stopT || 0) + dt : 0;
   stepCar(c, c.vF < want - 0.5 ? 0.8 : 0, steer, c.vF > want + 1.5 ? 1 : 0, false, dt); c.steer = steer;
@@ -1818,7 +1984,7 @@ function audioInfo() {
   }
   const thr = c && !state.dead && c.burnT <= 0 && (keys.KeyW || keys.ArrowUp || keys.KeyS || keys.ArrowDown) ? 1 : 0;
   return { paused: state.paused, inCar: !!c, silent: !!(c && c.spec.noEngine), bike: !!(c && (c.spec.bike || c.spec.pitchHi)), speed: c ? c.speed : 0, max: c ? c.spec.max : 30, thr, slip: c ? (c.slip || 0) + (keys.Space && c.speed > 6 ? 6 : 0) : 0,
-    horn: !!(c && keys.KeyH && !state.paused && !c.spec.bell), sirenDist: sd, nearDist: nd, nearSpeed: ns, night: state.nightF, shore: player.x < -H && Math.abs(player.z) < RIMBA.z1 ? Math.min(player.x - RIMBA.x0, RIMBA.z1 - Math.abs(player.z)) : BOUND - Math.max(Math.abs(player.x), Math.abs(player.z)) };
+    horn: !!(c && keys.KeyH && !state.paused && !c.spec.bell), sirenDist: sd, nearDist: nd, nearSpeed: ns, night: state.nightF, shore: player.x > H && Math.abs(player.z) < MUARA.z1 ? Math.min(MUARA.x1 - player.x, MUARA.z1 - Math.abs(player.z)) : player.x < -H && Math.abs(player.z) < RIMBA.z1 ? Math.min(player.x - RIMBA.x0, RIMBA.z1 - Math.abs(player.z)) : BOUND - Math.max(Math.abs(player.x), Math.abs(player.z)) };
 }
 function updateMisc(dt) {
   for (const t of tokens) {
@@ -1846,7 +2012,7 @@ function updateMisc(dt) {
 }
 function update(dt) {
   state.t += dt;
-  updateCars(dt); updatePlayer(dt); updatePeds(dt); updateWanted(dt); updateJob(dt); updateRimba(dt); updateMisc(dt);
+  updateCars(dt); updatePlayer(dt); updatePeds(dt); updateWanted(dt); updateJob(dt); updateRimba(dt); updateCamps(dt); updateMisc(dt);
   state.tick += dt; if (state.tick > 1) { state.tick = 0; housekeeping(); }
 }
 
@@ -1927,4 +2093,4 @@ function frame(now) {
 updateHUD();
 requestAnimationFrame(frame);
 window.__game = { state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
-  rimba, rimbaObj, startRimba, logTruck, POST, YARD, CAMP, zoneName, downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };
+  rimba, rimbaObj, startRimba, CAMPS, muaraObj, blackCar, superCar, logTruck, POST, YARD, CAMP, zoneName, downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };

@@ -31,6 +31,9 @@ Open `index.html` in a desktop browser (double-click works, no server needed) an
 - **Hutan Lindung Rimba Kirana**: a protected rainforest and peat swamp west of the city (follow the dirt road out of the west side,
   or the lime dot on the minimap), with a ranger post, a customary-forest village, an illegal logging camp, an illegal oil-palm
   estate and burnt peat
+- **Muara Kayu**: a timber town east of the city (take the road out of the east side) with a sawmill, log pond, timber quay
+  and barge, plus the government quarter Praja Kirana: regent's office, forestry office, bank, the anti-graft commission,
+  the Tipikor court and a timber boss's villa
 - Districts: Segitiga Emas (towers), Ruko Raya (shophouses), Kampung Melati (tiled-roof houses),
   Pasar Lama (market), Pelabuhan Karang (harbour), Pantai Jingga (beach), Alun-Alun Kirana (central square)
 - Landmarks: the alun-alun monument, a mosque, the jetty and a volcano across the strait
@@ -53,6 +56,30 @@ but each is modelled on real forest-protection work in Indonesia today.
 | Segel Kebun Sawit | Put up seizure boards and seal the excavator | Oil palm planted inside the state forest zone; the Satgas PKH task force (2025) reclaims such estates |
 | Evakuasi Orangutan | Carry a stranded orangutan to the rescue crate | All three orangutan species are critically endangered |
 | Tanam Kembali | Fetch seedlings from the village nursery and replant burnt peat | Customary forest (hutan adat) was recognised as not state forest by the Constitutional Court in 2012 |
+
+## Buru Kayu and Buru Koruptor
+
+Two case files in Muara Kayu: follow the logs, then follow the money. All names and people are fictional;
+the methods are modelled on how such cases are worked in Indonesia.
+
+**Buru Kayu** (orange beam at Pos Gakkum, the forestry law-enforcement post)
+
+| Case | What you do | Background |
+| --- | --- | --- |
+| Jejak Truk | Tail a log truck from the city's west gate to its destination without being seen | Illegal logs are laundered through sawmills with borrowed documents |
+| Cek Barcode | Scan four log stacks for barcode tags | Legal logs carry barcodes registered in the SIPUHH system |
+| Gerebek Sawmill | Seize the ledger, stop the saw, then stop the fleeing boss | Investigators pursue financiers with money-laundering charges |
+| Tahan Tongkang | Seal three mooring lines before the barge sails | Much illegal timber leaves by sea |
+
+**Buru Koruptor** (red beam at the Komisi Antirasuah office)
+
+| Case | What you do | Background |
+| --- | --- | --- |
+| Lindungi Pelapor | Drive a whistleblower to the commission against the clock | Witness protection by LPSK |
+| Jejak Uang | Collect evidence at the forestry office, the bank and the sawmill | Permit bribery is a recurring pattern in forestry cases |
+| Operasi Tangkap Tangan | Stake out a hand-over, then stop the courier's car | OTT sting operations |
+| Sita Aset | Seal the villa and deliver the seized supercar | Asset seizure under the money-laundering law (TPPU) |
+| Antar ke Tipikor | Arrest the regent and drive him to court | Special corruption (Tipikor) courts; the orange detainee vest |
 
 ## Vehicles and physics
 
