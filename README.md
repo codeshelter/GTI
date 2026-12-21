@@ -108,3 +108,17 @@ Source lives in `src/game.js` and `src/template.html`; the build inlines everyth
 ## Live radio
 
 Besides the built-in game radio, the pause menu lists real Indonesian stations fetched from the public Radio Browser directory, and lets you add any stream address yourself (saved in your browser). Live streams need internet access and only play when the game is opened from `index.html` or your own web host, not inside sandboxed previews.
+
+## Climbing, hiding and flying
+
+- **Climb**: hold `Space` against any building wall, tree or post to climb it (hold `Shift` to climb faster). You can walk on roofs.
+  To get back down, step off the edge and hold `C` to climb down — a long free fall hurts or kills.
+- **Hide**: press `C` on foot beside a building to duck inside. If no police car saw you go in, the wanted level drains twice as fast and you cannot be arrested. `F` or `C` to come out.
+  Sitting high in a forest tree works the same way.
+- **Helicopter** (`Space` up, `C` down, `W`/`S` forward/back, `A`/`D` turn): parked on the helipads at the south-beach airstrip, the ranger post and Muara Kayu. It can land on roofs.
+- **Plane** (`W` throttle, `Space` climb once fast enough, `C` descend, `A`/`D` turn): parked on the airstrip on the south beach. You must land before you can get out.
+
+## Retro radio
+
+Two more built-in synthesised stations: **Tempo Doeloe 78.5** (keroncong-flavoured oldies with vinyl crackle) and **Arcade 8-bit 90.9** (chiptune).
+The live radio list also carries ten retro presets (oldies, 80s, dangdut, chiptune) taken from the community-run [Radio Browser](https://www.radio-browser.info/) directory, in addition to the top Indonesian stations it fetches from there. Live streams need the game to be opened from a normal web page or file; they do not play inside the Claude artifact viewer.

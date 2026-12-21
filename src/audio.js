@@ -141,6 +141,31 @@ export function createAudio() {
         if (Math.random() < 0.3) nz(t + Math.random() * d, 0.012, 0.05, 'highpass', 3000);
       } };
     })(),
+    (() => {   // TEMPO DOELOE - keroncong-flavoured oldies: plucked cak and cuk, walking bass, flute, vinyl crackle
+      const ch = [[60, 64, 67], [60, 64, 67], [65, 69, 72], [65, 69, 72], [67, 71, 74, 77], [67, 71, 74, 77], [60, 64, 67], [67, 71, 74]], mel = melody(1945, [72, 74, 76, 77, 79, 81, 83, 84, 86], 16, 0.3, 3);
+      return { name: 'Tempo Doeloe 78.5', bpm: 92, play(s, t, d) {
+        const bar = Math.floor(s / 16), c = ch[bar % 8], q = s % 16;
+        if (q % 4 === 0) voice(t, mf(c[(q / 4) % c.length] - 24), d * 2.6, 0.3, 'sine', { hold: 0.15, lp: 500 });
+        if (q % 4 === 2) for (const n of c) voice(t + 0.012 * (n % 3), mf(n), d * 0.8, 0.05, 'triangle', { hold: 0.1, lp: 2600 });
+        if (q % 2 === 1) voice(t, mf(c[(q >> 1) % c.length] + 12), d * 0.7, 0.045, 'triangle', { hold: 0.08 });
+        if (q % 8 === 6) voice(t, mf(c[1] + 12), d * 0.6, 0.04, 'triangle', { hold: 0.08 });
+        if (q === 0 && bar % 2 === 0) voice(t, mf(c[0] - 12), d * 14, 0.05, 'sawtooth', { a: 0.3, lp: 700, vib: 0.004, hold: 0.8 });
+        if (bar % 8 >= 2 && q % 2 === 0) { const n = mel[Math.floor(s / 2) % mel.length]; if (n > 0) { voice(t, mf(n), d * 2.8, 0.11, 'sine', { vib: 0.01, a: 0.05, hold: 0.7, send: 0.25 }); voice(t, mf(n) * 2, d * 2.4, 0.015, 'sine', { a: 0.05 }); } }
+        if (Math.random() < 0.5) nz(t + Math.random() * d, 0.008, 0.06, 'highpass', 2500);
+      } };
+    })(),
+    (() => {   // ARCADE 8-BIT - chiptune: square-wave arpeggios, triangle bass, noise drums
+      const ch = [[57, 60, 64], [53, 57, 60], [55, 59, 62], [52, 55, 59], [57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]], mel = melody(1986, [69, 72, 74, 76, 79, 81, 84, 86, 88], 16, 0.25, 4);
+      return { name: 'Arcade 8-bit 90.9', bpm: 148, play(s, t, d) {
+        const bar = Math.floor(s / 16), c = ch[bar % 8], q = s % 16, sec = Math.floor(bar / 8) % 3;
+        voice(t, mf(c[q % 3] + (q % 6 > 2 ? 12 : 0)), d * 0.9, 0.035, 'square', { hold: 0.9 });
+        if (q % 2 === 0) voice(t, mf(c[0] - 24 + (q % 8 === 6 ? 7 : 0)), d * 1.7, 0.22, 'triangle', { hold: 0.9 });
+        if (q % 4 === 0) voice(t, 160, 0.09, 0.3, 'triangle', { to: 45, hold: 0.05 });
+        if (q % 8 === 4) nz(t, 0.11, 0.16, 'highpass', 1800); if (q % 2 === 1) nz(t, 0.025, 0.06, 'highpass', 7000);
+        if (sec >= 1) { const n = mel[s % mel.length]; if (n > 0 && q % 2 === 0) voice(t, mf(n), d * 1.8, 0.07, 'square', { vib: 0.012, hold: 0.85 }); }
+        if (sec === 2 && q % 4 === 3) voice(t, mf(c[2] + 24), d * 0.5, 0.03, 'square', { to: mf(c[2] + 36), hold: 0.9 });
+      } };
+    })(),
   ];
   function schedule() {
     if (!AC || station < 0 || AC.state !== 'running') return;
@@ -181,8 +206,15 @@ export function createAudio() {
   const live = { list: [], idx: 0, el: null, on: false, loaded: false, msg: '' };
   let onChange = () => {};
   const custom = () => { try { return JSON.parse(localStorage.getItem('nk_radio') || '[]'); } catch (e) { return []; } };
+  // Built-in presets taken from the community-run Radio Browser directory (radio-browser.info), so the list is never empty.
+  const PRESETS = [['Retro · Radio Manggarai 88 (ID oldies)', 'https://radiomanggarai88.online/listen/rm88/radio.mp3'], ['Retro · Suara Soneta (ID dangdut)', 'https://a2.siar.us//listen//suarasoneta//radio.mp3'],
+    ['Retro · Mettaswara Java (ID)', 'https://mettaswara.com:8700//java'], ['Retro · Heart 80s', 'https://media-ssl.musicradio.com/Heart80sMP3'], ['Retro · Gold (oldies)', 'https://media-ssl.musicradio.com/GoldMP3'],
+    ['Retro · Classic Vinyl HD', 'https://icecast.walmradio.com:8443/classic'], ['Retro · Retro Radio (HU)', 'https://icast.connectmedia.hu/5001/live.mp3'], ['Retro · Lofi Chiptune Radio', 'https://a5.asurahosting.com:8150/radio.mp3'],
+    ['Retro · 24/7 Chiptune Radio', 'https://radio.zelerk.com/listen/chiptune/stream.mp3'], ['Retro · Gamesboro Game Music', 'https://radio.gamesboro.org/listen/gamesboro_radio/radio.mp3']];
   function loadLive() {
-    if (live.loaded) return; live.loaded = true; live.list = custom(); onChange();
+    if (live.loaded) return; live.loaded = true; live.list = custom();
+    for (const [name, url] of PRESETS) if (!live.list.some(q => q.url === url)) live.list.push({ name, url });
+    onChange();
     fetch('https://de1.api.radio-browser.info/json/stations/search?countrycode=ID&hidebroken=true&is_https=true&order=clickcount&reverse=true&limit=30')
       .then(r => r.json()).then(a => {
         const seen = new Set(live.list.map(s => s.url));

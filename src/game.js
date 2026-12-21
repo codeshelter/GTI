@@ -482,7 +482,7 @@ function board(x, z, ry, lines, bg, fg, w = 5.2, h = 2.5) {
   const tc = new THREE.Color();
   inst(trunk, new THREE.MeshStandardMaterial({ color: 0x6a523a, roughness: 1 }), trees, setT);
   inst(mergeGeometries([c1, c2]), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }), trees, setT, it => tc.setHSL(0.30 + it[4] * 0.07, 0.5, 0.2 + it[4] * 0.1).clone());
-  for (const t of trees) addCollider(t[0], t[1], 0.9, 0.9, 12).prop = true;
+  for (const t of trees) { const b = addCollider(t[0], t[1], 0.9, 0.9, Math.round(11.5 * t[2] * (0.85 + t[4] * 0.5))); b.prop = true; b.tree = true; }
   // illegal logging camp: stumps, felled logs, a tarp shelter
   const stumps = [], logG = (x, y, z, len, r, ry) => { const g = new THREE.CylinderGeometry(r, r, len, 9); g.rotateZ(E); g.rotateY(ry); g.translate(x, y, z); addGeo(g, '#8b5e3c'); };
   for (let k = 0; k < 46; k++) { const a = f(0, 6.28), d = f(9, 40), x = CAMP.x + Math.sin(a) * d, z = CAMP.z + Math.cos(a) * d; if (Math.abs(x - CAMP.x) > 7 || z < CAMP.z) stumps.push([x, z, f(0.7, 1.3)]); }
@@ -615,6 +615,15 @@ const muaraObj = { stacks: [], bollards: [], seals: [], blade: null, sawOn: true
   board(H + 14, EZ - 11, E, ['MUARA KAYU', 'Praja Kirana · Pelabuhan Kayu'], '#2b2d42', '#ffffff');
 }
 
+// south-beach airstrip and helipads
+{
+  const flat = (x0, x1, z0, z1, col, y = 0.03) => { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, y, (z0 + z1) / 2); addGeo(g, col, 'dirt'); };
+  flat(46, 346, H + 17.5, H + 30.5, '#3a3c42'); for (let x = 56; x < 338; x += 16) flat(x, x + 7, H + 23.8, H + 24.2, '#f2f2f2', 0.045);
+  for (const [x, z] of [[-70, H + 24], [POST.x + 26, RZ + 11], [668, 26]]) { flat(x - 6, x + 6, z - 6, z + 6, '#55575e', 0.045); flat(x - 5.4, x + 5.4, z - 5.4, z - 4.9, '#f2c230', 0.055); flat(x - 5.4, x + 5.4, z + 4.9, z + 5.4, '#f2c230', 0.055); flat(x - 5.4, x - 4.9, z - 5.4, z + 5.4, '#f2c230', 0.055); flat(x + 4.9, x + 5.4, z - 5.4, z + 5.4, '#f2c230', 0.055);
+    flat(x - 2, x - 1.3, z - 2.4, z + 2.4, '#ffffff', 0.055); flat(x + 1.3, x + 2, z - 2.4, z + 2.4, '#ffffff', 0.055); flat(x - 1.3, x + 1.3, z - 0.35, z + 0.35, '#ffffff', 0.055); }
+  addBox(40, 0, H + 33, 0.12, 5, 0.12, '#d9d9d9'); addBox(40.9, 4.3, H + 33, 1.8, 0.5, 0.5, '#e8552d');
+}
+
 // merge the static world
 const plainMat = new THREE.MeshStandardMaterial({ vertexColors: true });
 for (const name in batches) {
@@ -647,9 +656,23 @@ function zoneName(x, z) {
 
 /* ------------------------------------------------------- collision helpers */
 const hitOut = { nx: 0, nz: 0, impact: 0 };
-function collideCircle(o, px, pz, r, vel) {      // pushes object o so circle (px,pz) leaves all boxes; returns impact speed
+function surfaceAt(x, z, y) {      // what a foot or a skid at height y would stand on: the ground, or a roof / treetop / post below it
+  let g = groundY(x, z);
+  for (const b of cells[cellIndex(x, z)]) { const m = b.prop ? 0.5 : 0.05, t = b.h + 0.15; if (b.h < 90 && t > g && t <= y + 0.6 && x > b.minX - m && x < b.maxX + m && z > b.minZ - m && z < b.maxZ + m) g = t; }
+  return g;
+}
+function wallNear(x, z, y, reach, eps = 0.6) {  // something taller than the player right beside them
+  let best = null, bd = reach;
+  for (const b of cells[cellIndex(x, z)]) {
+    if (b.h + 0.15 <= y + eps) continue;
+    const d = Math.hypot(x - clamp(x, b.minX, b.maxX), z - clamp(z, b.minZ, b.maxZ)); if (d < bd) { bd = d; best = b; }
+  }
+  return best;
+}
+function collideCircle(o, px, pz, r, vel, y) {      // pushes object o so circle (px,pz) leaves all boxes; returns impact speed
   let impact = 0;
   for (const b of cells[cellIndex(px, pz)]) {
+    if (y !== undefined && b.h + 0.15 <= y + 0.6) continue;      // already above it
     const qx = clamp(px, b.minX, b.maxX), qz = clamp(pz, b.minZ, b.maxZ);
     let dx = px - qx, dz = pz - qz; const d2 = dx * dx + dz * dz;
     if (d2 >= r * r) continue;
@@ -735,6 +758,8 @@ const SPECS = {
   bemo: { name: 'Bemo', era: '1960-an', w: 1.4, l: 3.1, max: 21, acc: 6.5, grip: 6.5, turn: 2.2, hp: 80, trad: true, pitchHi: true },
   bentor: { name: 'Bentor', era: 'masa kini', w: 1.3, l: 3.2, max: 22, acc: 8, grip: 7, turn: 2.2, hp: 70, trad: true, pitchHi: true },
   perahu: { name: 'Perahu Ketinting', era: 'perahu nelayan', w: 1.5, l: 6.5, max: 19, acc: 7, grip: 1.8, turn: 1.5, hp: 150, trad: true, boat: true, pitchHi: true },
+  heli: { name: 'Helikopter', w: 2.2, l: 7, max: 46, acc: 15, grip: 3, turn: 1.7, hp: 160, trad: true, air: 'heli' },
+  pesawat: { name: 'Pesawat Perintis', w: 2.4, l: 8, max: 62, acc: 12, grip: 6, turn: 1.6, hp: 140, trad: true, air: 'plane' },
   truk: { name: 'Truk Kayu', w: 2.3, l: 7.2, max: 24, acc: 6, grip: 7, turn: 1.7, hp: 260, trad: true },
   motor: { name: 'Motor Bebek', w: 0.7, l: 1.9, max: 48, acc: 17, grip: 8, turn: 2.7, hp: 50, bike: true },
 };
@@ -872,6 +897,15 @@ function buildTrad(key) {
     K.to = 'fixed'; K.b(1.06, 0.08, 4.7, 0, 0.6, 0, '#5a4630').b(1.25, 0.08, 0.3, 0, 0.66, 1.2, '#7a5433').b(1.25, 0.08, 0.3, 0, 0.66, -0.4, '#7a5433').b(0.4, 0.42, 0.55, 0, 0.9, -2.8, '#3a3a3a').b(0.06, 0.06, 2.6, 0, 0.55, -4.3, '#9aa0a6', 0.12);
     for (const sx of [-1, 1]) K.p(0.14, 5.2, 0.14, sx * 1.7, 0.22, 0.2, '#d9c07a', HP); for (const z of [1.7, -1.3]) K.b(3.5, 0.07, 0.1, 0, 0.68, z, '#d9c07a');
     person(0, 0.6, -1.9, '#1e6fd9', 'caping');
+  } else if (key === 'heli') {
+    K.to = 'paint'; K.s(2.0, 2.0, 3.4, 0, 1.55, 0.5, W).b(0.42, 0.42, 3.8, 0, 1.85, -2.7, W).b(0.12, 1.4, 0.8, 0, 2.4, -4.4, W).b(1.3, 0.1, 0.5, 0, 2.0, -4.3, W).b(1.1, 0.5, 1.4, 0, 2.55, 0.3, W);
+    K.to = 'fixed'; K.s(1.75, 1.35, 1.7, 0, 1.68, 1.45, '#101820').c(0.09, 0.5, 0, 3.0, 0.3, dk).c(0.5, 0.06, 0.22, 2.4, -4.4, '#3a3a3a');
+    for (const sx of [-1, 1]) K.b(0.1, 0.1, 3.4, sx * 0.95, 0.08, 0.5, dk).b(0.07, 0.75, 0.07, sx * 0.85, 0.45, 1.3, dk, 0, 0, sx * 0.2).b(0.07, 0.75, 0.07, sx * 0.85, 0.45, -0.3, dk, 0, 0, sx * 0.2);
+  } else if (key === 'pesawat') {
+    K.to = 'paint'; K.p(1.35, 7.4, 1.35, 0, 1.45, 0, W, HP).b(10.4, 0.14, 1.5, 0, 2.15, 0.7, W).b(3.6, 0.1, 0.95, 0, 1.6, -3.3, W).b(0.12, 1.35, 1.1, 0, 2.2, -3.3, W);
+    K.to = 'fixed'; K.b(1.12, 0.5, 1.3, 0, 1.92, 1.35, '#101820').c(0.3, 0.5, 0, 1.45, 3.75, '#9aa0a6', 0.12);
+    for (const sx of [-1, 1]) K.b(0.07, 1.0, 0.07, sx * 0.85, 0.85, 0.9, dk, 0, 0, sx * 0.5).b(0.06, 0.95, 0.06, sx * 1.6, 1.75, 0.7, '#9aa0a6', 0, 0, sx * 0.9);
+    K.wheel(1.1, 0.9, 0.32, 0, 'car').wheel(-1.1, 0.9, 0.32, 0, 'car').wheel(0, -3.2, 0.18, 1, 'moto');
   } else if (key === 'truk') {
     K.to = 'paint'; K.b(2.2, 1.55, 1.7, 0, 1.6, 2.55, W).b(2.1, 0.5, 0.5, 0, 0.95, 3.3, W);
     K.to = 'fixed'; K.b(1.9, 0.3, 7.0, 0, 0.78, 0, dk).b(2.25, 0.12, 5.0, 0, 0.98, -1.0, '#4a3a2a').b(2.0, 0.62, 0.06, 0, 1.95, 3.41, '#101820').b(2.2, 0.16, 0.2, 0, 0.6, 3.6, '#3a3a3a')
@@ -894,7 +928,7 @@ function buildTrad(key) {
   K.wheels.forEach(w => { w[1] -= zc; }); K.legs.forEach(l => { l[2] -= zc; });
   sp.l = zMax - zMin; if (!sp.bike) sp.offs = [sp.l / 2 - sp.w / 2 - 0.05, -(sp.l / 2 - sp.w / 2 - 0.05)];
   const m = list => list.length ? mergeGeometries(list) : null;
-  return { paint: m(K.lists.paint), fixed: m(K.lists.fixed), rider: m(K.lists.rider), wheels: K.wheels, legs: K.legs };
+  return { paint: m(K.lists.paint), fixed: m(K.lists.fixed), rider: m(K.lists.rider), wheels: K.wheels, legs: K.legs, zc };
 }
 const tradLib = {};
 function addWheels(c, list) {
@@ -915,6 +949,11 @@ function makeCarMesh(c) {
     if (T.rider) c.rider = add(T.rider, kitMat, true, 'rider');
     if (T.legs.length) c.legs = T.legs.map(([x, y, z, len, th, col]) => { const l = new THREE.Group(); l.position.set(x, y, z); part(l, L(col), th, len, th, 0, -len / 2, 0, CAP); part(l, L(0x2a2420), th * 1.05, 0.1, th * 1.05, 0, -len + 0.05, 0, CYL); ch.add(l); return l; });
     addWheels(c, T.wheels);
+    if (s.air) {      // main rotor / propeller: the one part that keeps turning
+      const r = new THREE.Group(), bm = L(0x1c1c1f); c.rotor = r; ch.add(r);
+      if (s.air === 'heli') { r.position.set(0, 3.28, 0.3 - T.zc); part(r, bm, 9.6, 0.05, 0.3, 0, 0, 0); part(r, bm, 0.3, 0.05, 9.6, 0, 0, 0); }
+      else { r.position.set(0, 1.45, 3.98 - T.zc); part(r, bm, 2.3, 0.2, 0.05, 0, 0, 0); part(r, bm, 0.2, 2.3, 0.05, 0, 0, 0); }
+    }
   } else if (s.bike) {
     c.body = part(ch, bodyMat(c.color), 0.4, 0.4, 1.2, 0, 0.72, -0.1, CAP); c.body.name = 'body';
     const fr = part(ch, bodyMat(c.color), 0.36, 0.62, 0.16, 0, 0.9, 0.55, CAP); c.paint.push(c.body, fr);
@@ -1012,6 +1051,15 @@ const tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(0, 0, 0, 'YXZ');
 function spring(c, k, target, stiff, damp, dt) { const v = k + 'V'; c[v] = (c[v] || 0) + ((target - (c[k] || 0)) * stiff - (c[v] || 0) * damp) * dt; c[k] = (c[k] || 0) + c[v] * dt; }
 function animateCar(c, dt, d) {
   const s = c.spec;
+  if (s.air) {
+    const fly = c.mode === 'player' && !state.dead; c.spool = lerp(c.spool || 0, fly ? 1 : 0, Math.min(1, dt * (fly ? 1.5 : 0.5)));
+    if (s.air === 'heli') c.rotor.rotation.y += dt * 34 * c.spool; else c.rotor.rotation.z += dt * 40 * c.spool;
+    const up = c.ay > surfaceAt(c.x, c.z, c.ay) + 0.1 ? 1 : 0;
+    c.chassis.rotation.x = lerp(c.chassis.rotation.x, up * (s.air === 'heli' ? c.vF * 0.007 : -c.vy * 0.045), Math.min(1, dt * 4));
+    c.chassis.rotation.z = lerp(c.chassis.rotation.z, up * -c.steer * (s.air === 'heli' ? 0.16 : 0.5), Math.min(1, dt * 4));
+    for (const w of c.wheels) w.rotation.x += c.vF * dt / w.userData.r * (up ? 0 : 1);
+    return;
+  }
   c.g.rotation.z = s.bike ? -clamp(c.steer * c.vF * 0.02, -0.55, 0.55) : 0;
   if (d > 150 || dt <= 0) return;
   const acc = clamp((c.vF - (c.pvF === undefined ? c.vF : c.pvF)) / dt, -40, 40); c.pvF = c.vF;
@@ -1067,7 +1115,7 @@ function makeCar(type, color, role) {
 }
 function placeCar(c, x, z, h, mode) {
   c.x = x; c.z = z; c.h = h; c.vx = c.vz = 0; c.vF = c.speed = 0; c.mode = mode; c.hp = c.spec.hp; c.burnT = 0; c.wp.length = 0;
-  c.blockT = c.ignoreT = c.stuckT = c.revT = 0; c.abandoned = false; c.broken = false; c.sunk = false; c.sinkT = 0; c.doorT = 0; c.holdT = 0; c.g.visible = true; c.fire.visible = false;
+  c.blockT = c.ignoreT = c.stuckT = c.revT = 0; c.abandoned = false; c.broken = false; c.sunk = false; c.sinkT = 0; c.ay = groundY(x, z); c.vy = 0; c.doorT = 0; c.holdT = 0; c.g.visible = true; c.fire.visible = false;
   c.g.traverse(m => { if (m.isMesh && m !== c.fire) m.material = m.userData.mat; });
   if (c.rider) c.rider.visible = mode === 'traffic' || mode === 'chase';
   c.y = groundY(x, z); c.g.position.set(x, c.y, z); c.g.rotation.y = h;
@@ -1184,6 +1232,7 @@ addParked('motor', roadC(4) - 7.1, roadC(4) + P / 2 - 2, Math.PI);
 for (const k of [0, 1]) setPaint(addParked('motor', POST.x - 3 + k * 2.2, RZ + 19.5, Math.PI), 0x2f6b3a);   // ranger trail bikes
 [['sedan', 438, 6, 0], ['motor', 444, 6, 0], ['sedan', 592, 88, Math.PI / 2], ['sedan', 444, -128, Math.PI / 2], ['motor', 590, -18, 0], ['sedan', 612, -20, Math.PI / 2], ['angkot', 500, -170, Math.PI / 2], ['sedan', 655, 164, Math.PI / 2], ['motor', 478, 90, 0]].forEach(([t, x, z, h]) => addParked(t, x, z, h));   // Muara Kayu
 [[7.6, JETTY - 9, 0], [-7.6, JETTY - 24, Math.PI], [60, -BOUND - 8, Math.PI / 2], [300, BOUND + 8, Math.PI / 2], [RIMBA.x0 - 9, 24, 0], [-600, RIMBA.z0 - 8, Math.PI / 2], [813, 44, 0], [470, MUARA.z1 + 8, Math.PI / 2]].forEach(([x, z, h]) => addParked('perahu', x, z, h));   // boats
+[['heli', -70, H + 24, 0], ['pesawat', 64, H + 24, Math.PI / 2], ['heli', POST.x + 26, RZ + 11, 0], ['heli', 668, 26, 0]].forEach(([t, x, z, h]) => setPaint(addParked(t, x, z, h), t === 'heli' ? 0xf2f2f2 : 0xe8552d));   // aircraft
 [['becak', 12], ['onthel', 18], ['bentor', 24], ['bemo', 30], ['delman', 38], ['pedati', 47]].forEach(([t, z]) => addParked(t, roadC(4) + 6.7, roadC(4) + z, 0));   // heritage line-up beside the alun-alun
 for (let k = 0; k < 16; k++) {
   const i = Math.floor(rr(0, N + 1)), j = Math.floor(rr(0, N)), vert = rng() < 0.5, s = rng() < 0.5 ? 1 : -1, t = roadC(j) + rr(20, 56);
@@ -1333,15 +1382,17 @@ function updateHUD() {
   el.clock.textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + ' WIB';
   el.zone.textContent = zoneName(player.x, player.z);
   el.speed.innerHTML = c ? Math.round(c.speed * 3.6) + '<small>km/j</small>' : '';
-  el.carname.textContent = c ? c.spec.name + (c.spec.era ? ' · ' + c.spec.era : '') : (state.autoRun ? 'RUN ON [X]' : '');
+  el.carname.textContent = c ? c.spec.name + (c.spec.air ? ' · ' + Math.round(c.ay - groundY(c.x, c.z)) + ' m' : c.spec.era ? ' · ' + c.spec.era : '') : (state.autoRun ? 'RUN ON [X]' : '');
   el.tokens.textContent = `◆ ${state.tokens}/${tokens.length}  ·  jobs ${state.jobs}  ·  rimba ${rimba.stage}  ·  kayu ${CAMPS[0].stage}  ·  korupsi ${CAMPS[1].stage}`;
   el.radio.textContent = '♪ ' + audio.stationName() + '  [R next · T game/live]';
   el.job.innerHTML = job.m ? `<span style="color:#ffd23f">${job.m.title}</span><br>${job.m.steps[job.m.step].text}${stepNote()}` : 'Follow the <span style="color:#35e0ff">blue beam</span> to pick up a job. <span style="color:#5dff8a">Green</span> is the respray garage. <span style="color:#9dff5a">Lime</span>: forest ranger post, out west. <span style="color:#ffa23a">Orange</span> and <span style="color:#ff5a7a">red</span>: timber and corruption cases, out east.';
   el.timer.textContent = job.m && job.m.t != null ? Math.max(0, Math.ceil(job.m.t)) + ' s' : '';
   let pr = '';
   if (!state.dead) {
-    if (c) { if (c.burnT > 0) pr = 'It is going to blow! Press <b>F</b> to bail out'; }
-    else { const n = nearestCar(); if (n) pr = `Press <b>F</b> to ${n.mode === 'traffic' ? 'take' : 'get on'} the ${n.spec.name}`; }
+    if (c) { if (c.burnT > 0) pr = 'It is going to blow! Press <b>F</b> to bail out'; else if (c.spec.air) pr = c.spec.air === 'heli' ? '<b>Space</b> up · <b>C</b> down · <b>W S</b> forward / back · <b>A D</b> turn' : '<b>W</b> throttle · <b>Space</b> climb (needs speed) · <b>C</b> descend · <b>A D</b> turn'; }
+    else if (state.hidden) pr = 'Hiding inside. Press <b>C</b> to come out';
+    else { const n = nearestCar(), w = player.wall; if (n) pr = `Press <b>F</b> to ${n.mode === 'traffic' ? 'take' : 'get on'} the ${n.spec.name}`; else if (player.y > 3 && !player.air && !player.climbing) pr = 'Way down: step off the edge and hold <b>C</b> to climb down';
+      else if (w && w.h < 90 && !player.climbing) pr = 'Hold <b>Space</b> to climb' + (!w.prop && w.h >= 3 && player.y < 0.5 ? ' · <b>C</b> to hide inside' : ''); }
   }
   el.prompt.innerHTML = pr; el.prompt.style.display = pr ? 'block' : 'none';
 }
@@ -1632,17 +1683,28 @@ function updateWanted(dt) {
     if (c && spawnOnRoad(c, 'chase', 110, 210)) { c.wp.length = 0; c.temp = true; }
     state.copSpawnCD = 3;
   }
-  if (near < 80) state.evadeT = 0; else state.evadeT += dt;
+  const perch = !player.car && player.y > 6 && surfaceAt(player.x, player.z, player.y) > 6 && cells[cellIndex(player.x, player.z)].some(b => b.tree && Math.abs(player.x - (b.minX + b.maxX) / 2) < 1.2 && Math.abs(player.z - (b.minZ + b.maxZ) / 2) < 1.2);
+  const unseen = (state.hidden && !state.hidden.seen) || perch || (player.car && player.car.spec.air && player.car.ay > 30);
+  if (near < 80 && !unseen) state.evadeT = 0; else state.evadeT += dt * (unseen ? 2 : 1);
   if (state.evadeT > 9 + state.wanted * 2) {
     state.wanted = 0; banner('LOLOS!', 'You lost the police', '#7dffb0', 2.5); sfx.clear();
     for (const c of cars) if (c.mode === 'chase') toTraffic(c);
   }
   const slow = player.car ? player.car.speed < 2.5 : true;
-  if (near < (player.car ? 7.5 : 5.5) && slow && !state.dead) { state.bustT += dt; if (state.bustT > 2.2) die('DITANGKAP', '#4dc3ff'); }
+  if (near < (player.car ? 7.5 : 5.5) && slow && !state.dead && player.y < 3 && !(state.hidden && !state.hidden.seen)) { state.bustT += dt; if (state.bustT > 2.2) die('DITANGKAP', '#4dc3ff'); }
   else state.bustT = Math.max(0, state.bustT - dt * 0.5);
+}
+function toggleHide() {
+  if (state.hidden) { state.hidden = null; player.mesh.g.visible = true; sfx.door(); return; }
+  if (player.car || state.dead || player.entering || player.y > groundY(player.x, player.z) + 0.3) return;
+  const b = wallNear(player.x, player.z, player.y, 1.4); if (!b || b.prop || b.h < 3) return;
+  let near = 1e9; for (const c of cars) if (c.mode === 'chase') near = Math.min(near, dist2(c.x, c.z, player.x, player.z));
+  state.hidden = { seen: near < 28 }; sfx.door();
+  banner('', state.hidden.seen ? 'They saw you go in! Hiding will not help now.' : state.wanted ? 'Hidden inside. Stay put until they give up.' : 'Hidden inside.', state.hidden.seen ? '#ff4d6d' : '#9fe8ff', 2.5);
 }
 function die(text, color) {
   if (state.dead) return;
+  if (state.hidden) { state.hidden = null; player.mesh.g.visible = true; }
   state.dead = { t: 0, type: text }; banner(text, text === 'TEWAS' ? 'Wasted - patched up at the hospital' : 'Busted - the police took a fine', color, 3.2);
   el.fade.style.opacity = 0.85; sfx.fail();
   if (job.m) { const m = job.m; job.m = null; objMarker.visible = false; job.wait = 5; if (missionCar.mode !== 'idle' && player.car !== missionCar) hideCar(missionCar); if (m.fail) m.fail(); if (m.rimba) rimba.cd = 5; if (m.camp) m.camp.cd = 5; }
@@ -1675,7 +1737,7 @@ function nearestCar() {
   let best = null, bd = 3.6;
   for (const c of cars) {
     if (c.mode === 'idle' || c.mode === 'wreck' || c.mode === 'player') continue;      // every working vehicle can be taken
-    if (c.burnT > 0 || c.speed > 14) continue;
+    if (c.burnT > 0 || c.speed > 14 || Math.abs(c.y - player.y) > 2.2) continue;
     const d = dist2(c.x, c.z, player.x, player.z) - (c.spec.bike ? 0 : 0.8); if (d < bd) { bd = d; best = c; }
   }
   return best;
@@ -1705,11 +1767,12 @@ function enterCar(c) {
 function exitCar(force) {
   const c = player.car; if (!c) return;
   if (!force && c.speed > 9) { banner('', 'Slow down before jumping out', '#fff', 1.2); return; }
+  if (!force && c.spec.air && c.ay > surfaceAt(c.x, c.z, c.ay) + 1.2) { banner('', 'Land first', '#fff', 1.2); return; }
   const fx = Math.sin(c.h), fz = Math.cos(c.h), side = c.spec.bike ? 1.3 : c.spec.w / 2 + 0.95, da = doorAnchor(c);
   c.doorT = 0.75;
   const opts = [[da[0] - c.x, da[1] - c.z], [-fz * side, fx * side], [fz * side, -fx * side], [-fx * 3.6, -fz * 3.6], [fx * 3.6, fz * 3.6]];
   let o = opts.find(q => pointFree(c.x + q[0], c.z + q[1], 0.45)) || opts[0];
-  player.x = c.x + o[0]; player.z = c.z + o[1]; player.y = groundY(player.x, player.z); player.h = c.h; player.vy = 0;
+  player.x = c.x + o[0]; player.z = c.z + o[1]; player.y = c.spec.air ? c.ay : groundY(player.x, player.z); player.h = c.h; player.vy = 0;
   player.car = null; player.mesh.g.visible = true; if (c.rider) c.rider.visible = false;
   if (c.mode === 'player') { c.mode = 'parked'; c.abandoned = true; }
   camDist = 6; sfx.door();
@@ -1767,6 +1830,35 @@ function aiDrive(c, dt) {
   }
   stepCar(c, thr, steer, brake, false, dt); c.steer = steer;
 }
+function flyStep(c, dt) {      // helicopter and plane, arcade style
+  const s = c.spec, fwd = keys.KeyW || keys.ArrowUp ? 1 : 0, back = keys.KeyS || keys.ArrowDown ? 1 : 0, alive = !state.dead && c.burnT <= 0;
+  const st = alive ? (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0) : 0, up = alive && keys.Space ? 1 : 0, dn = alive && keys.KeyC ? 1 : 0;
+  c.steer = lerp(c.steer, st, Math.min(1, dt * 6));
+  const floor0 = surfaceAt(c.x, c.z, c.ay), air = c.ay > floor0 + 0.05;
+  let fx = Math.sin(c.h), fz = Math.cos(c.h), vF = c.vx * fx + c.vz * fz, vS = c.vx * fz - c.vz * fx;
+  if (s.air === 'heli') {
+    c.h += c.steer * s.turn * dt * (air ? 1 : 0.25);
+    fx = Math.sin(c.h); fz = Math.cos(c.h);
+    if (air && alive) vF += (fwd - back) * s.acc * dt * Math.max(0, 1 - Math.abs(vF) / s.max);
+    vF *= Math.exp(-(air ? 0.5 : 6) * dt); vS *= Math.exp(-(air ? 2.5 : 8) * dt);
+    c.vy = alive ? lerp(c.vy, (up - dn * 0.6) * 10, Math.min(1, dt * 2.5)) : c.vy - 14 * dt;
+  } else {
+    const lift = vF > 23;
+    c.h += c.steer * (air ? 0.85 : s.turn * clamp(vF / 6, -1, 1) / (1 + Math.abs(vF) / 12)) * dt;
+    fx = Math.sin(c.h); fz = Math.cos(c.h);
+    if (alive && fwd) vF += s.acc * dt * Math.max(0, 1 - vF / s.max);
+    if (back) vF -= (air ? 6 : 22) * dt * Math.sign(vF || 1) * (Math.abs(vF) > 0.3 ? 1 : 0);
+    vF *= Math.exp(-(air ? 0.06 : 0.3) * dt); vS *= Math.exp(-5 * dt);
+    c.vy = !alive ? c.vy - 14 * dt : lift ? lerp(c.vy, air || up ? (up - dn * 0.7) * 9 : 0, Math.min(1, dt * 2.2)) : air ? c.vy - 9 * dt : 0;
+  }
+  c.vx = fx * vF + fz * vS; c.vz = fz * vF - fx * vS; c.vF = vF;
+  c.x += c.vx * dt; c.z += c.vz * dt;
+  let imp = collideCircle(c, c.x, c.z, 1.5, true, c.ay); clampBounds(c, 1.5, true);
+  const floor = surfaceAt(c.x, c.z, c.ay), ny = Math.min(320, c.ay + c.vy * dt);
+  if (ny <= floor) { if (c.vy < -7) imp = Math.max(imp, (-c.vy - 7) * 3 + 4); c.ay = floor; c.vy = Math.max(0, c.vy); } else c.ay = ny;
+  c.speed = Math.hypot(c.vx, c.vz); c.slip = 0;
+  return imp;
+}
 function convoyDrive(c, dt) {      // the log truck: follows its waypoints, brakes for anything in its path
   let tx = c.x, tz = c.z, want = 0;
   if (c.wp.length) { [tx, tz] = c.wp[0]; if (dist2(c.x, c.z, tx, tz) < 6) { c.wp.shift(); if (c.wp.length) [tx, tz] = c.wp[0]; else c.gone = true; } want = c.cruise || 12.5; }
@@ -1795,20 +1887,23 @@ function updateCars(dt) {
       const st = state.dead ? 0 : (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0);
       c.steer = lerp(c.steer, st, Math.min(1, dt * 7));
       const n = c.speed > 24 ? 3 : 1; c.preImp = 0;
-      for (let k = 1; k < n; k++) { stepCar(c, thr, c.steer, brake, !!keys.Space, dt / n); c.preImp = Math.max(c.preImp, carWorldCollide(c)); }
-      stepCar(c, thr, c.steer, brake, !!keys.Space, dt / n);
+      if (c.spec.air) c.preImp = flyStep(c, dt);
+      else { for (let k = 1; k < n; k++) { stepCar(c, thr, c.steer, brake, !!keys.Space, dt / n); c.preImp = Math.max(c.preImp, carWorldCollide(c)); }
+        stepCar(c, thr, c.steer, brake, !!keys.Space, dt / n); }
     } else if (c.mode === 'traffic' || c.mode === 'chase') aiDrive(c, dt);
     else if (c.mode === 'convoy') convoyDrive(c, dt);
+    else if (c.spec.air && c.ay > surfaceAt(c.x, c.z, c.ay) + 0.05) { c.vy -= 14 * dt; c.x += c.vx * dt; c.z += c.vz * dt; const f = surfaceAt(c.x, c.z, c.ay); c.ay += c.vy * dt; if (c.ay <= f) { c.ay = f; if (c.vy < -8 && c.mode !== 'wreck') { c.hp = 0; damageCar(c, 999); c.burnT = Math.min(c.burnT || 0.3, 0.3); } c.vy = 0; c.vx = c.vz = 0; } }      // nobody at the controls: it falls
     else if (c.speed > 0.02) stepCar(c, 0, 0, c.mode === 'wreck' ? 0.6 : 0.25, false, dt);
     else { c.vx = c.vz = 0; c.speed = 0; }
-    const imp = Math.max(carWorldCollide(c), c.mode === 'player' ? c.preImp || 0 : 0);
+    const flying = c.spec.air && (c.mode === 'player' || c.ay > groundY(c.x, c.z) + 0.3);
+    const imp = flying ? (c.mode === 'player' ? c.preImp || 0 : 0) : Math.max(carWorldCollide(c), c.mode === 'player' ? c.preImp || 0 : 0);
     if (imp > 4) {
       damageCar(c, (imp - 4) * 2.6);
       if (imp > 7 && dist2(c.x, c.z, player.x, player.z) < 60) sparks(c.x + Math.sin(c.h) * 1.8, c.z + Math.cos(c.h) * 1.8, 5);
       if (c.mode === 'player') { sfx.crash(imp); if (c.spec.bike && imp > 10) thrownOff(imp); else if (imp > 17) hurt((imp - 17) * 1.6); }
     }
     if (c.spec.boat) { if (isLand(c.x, c.z, 1.2)) { c.x = ox; c.z = oz; c.vx *= -0.2; c.vz *= -0.2; } }      // boats stay afloat
-    else if (!isLand(c.x, c.z)) {                                                                       // anything else drowns
+    else if (!isLand(c.x, c.z) && !(c.spec.air && c.ay > SEA + 0.6)) {                                  // anything else drowns
       const k = Math.exp(-2.2 * dt); c.vx *= k; c.vz *= k; c.sinkT = (c.sinkT || 0) + dt;
       if (!c.sunk && c.sinkT > 1.8) { c.sunk = true; c.burnT = 0; c.fire.visible = false; if (player.car === c) { exitCar(true); banner('', 'The engine drowned. Swim for it!', '#9fe8ff', 2.5); } c.mode = 'wreck'; }
     } else if (!c.sunk) c.sinkT = 0;
@@ -1819,7 +1914,7 @@ function updateCars(dt) {
     const A = cars[a]; if (A.mode === 'idle') continue;
     for (let b = a + 1; b < cars.length; b++) {
       const B = cars[b]; if (B.mode === 'idle') continue;
-      const dx = A.x - B.x, dz = A.z - B.z; if (dx * dx + dz * dz > 30) continue;
+      const dx = A.x - B.x, dz = A.z - B.z; if (dx * dx + dz * dz > 30 || Math.abs(A.y - B.y) > 2.2) continue;
       carPairCollide(A, B);
     }
   }
@@ -1828,7 +1923,7 @@ function updateCars(dt) {
     if (c.mode === 'idle') continue;
     const d = dist2(c.x, c.z, player.x, player.z);
     c.g.visible = d < 330;
-    c.y = lerp(c.y, groundY(c.x, c.z) + (c.spec.boat ? 0.1 + Math.sin(state.t * 1.7 + c.x) * 0.05 : c.sinkT > 0 ? -Math.min(1.3, c.sinkT * 0.7) : 0), Math.min(1, dt * (c.sinkT > 0 ? 3 : 12)));
+    if (c.spec.air && !(c.sinkT > 0)) c.y = c.ay; else c.y = lerp(c.y, groundY(c.x, c.z) + (c.spec.boat ? 0.1 + Math.sin(state.t * 1.7 + c.x) * 0.05 : c.sinkT > 0 ? -Math.min(1.3, c.sinkT * 0.7) : 0), Math.min(1, dt * (c.sinkT > 0 ? 3 : 12)));
     c.g.position.set(c.x, c.y, c.z); c.g.rotation.y = c.h;
     animateCar(c, dt, d);
     if (c.spec.animal && c.speed > 0.5 && d < 35 && c.mode !== 'wreck') { c.clopT = (c.clopT || 0) - c.speed * dt; if (c.clopT <= 0) { c.clopT = 1.1; sfx.clop(1 - d / 35); } }
@@ -1892,6 +1987,7 @@ function updatePeds(dt) {
 function updatePlayer(dt) {
   const c = player.car;
   if (c) { player.x = c.x; player.z = c.z; player.y = c.y; player.h = c.h; return; }
+  if (state.hidden) { player.mesh.g.visible = false; return; }
   if (player.entering) {
     const e = player.entering; e.t -= dt;
     const ok = !state.dead && e.c.mode !== 'idle' && e.c.mode !== 'wreck' && dist2(e.c.x, e.c.z, player.x, player.z) < 4.5;
@@ -1908,14 +2004,22 @@ function updatePlayer(dt) {
   if (ml > 0) { mx /= ml; mz /= ml; player.h += wrapA(Math.atan2(mx, mz) - player.h) * Math.min(1, dt * 12); const ph = player.phase; player.phase += dt * sp * 2.4; if (Math.floor(ph / Math.PI) !== Math.floor(player.phase / Math.PI) && !player.air && !wet) sfx.step(sp > 5); }
   player.x += (mx * sp + player.kx) * dt; player.z += (mz * sp + player.kz) * dt;
   const kd = Math.exp(-4 * dt); player.kx *= kd; player.kz *= kd;
-  const gy = isLand(player.x, player.z) ? groundY(player.x, player.z) : SEA - 0.4;      // swimming: body lies in the water
-  if (player.y <= gy + 0.001 && player.vy <= 0) { if (player.air) { player.air = false; sfx.land(); } player.y = gy; player.vy = 0; if (keys.Space && !state.dead && !wet) player.vy = 6.2; }
-  else { player.vy -= 18 * dt; player.air = true; }
-  player.y = Math.max(gy, player.y + player.vy * dt);
-  collideCircle(player, player.x, player.z, 0.42, false); clampBounds(player, 0.5, true);
+  const gy = isLand(player.x, player.z) ? surfaceAt(player.x, player.z, player.y) : SEA - 0.4;      // swimming: body lies in the water
+  const wall = !wet && !state.dead ? wallNear(player.x, player.z, player.y, 0.8, 0.02) : null; player.wall = wall;
+  if (wall && wall.h < 90 && keys.Space) {      // hold Space against a wall, tree or post to climb it
+    const top = wall.h + 0.15; player.climbing = true; player.vy = 0; player.air = false; player.y = Math.min(top, player.y + (run ? 5.5 : 3.4) * dt); player.phase += dt * 9;
+    if (player.y >= top - 0.01) { const m = Math.min(0.5, (wall.maxX - wall.minX) / 2, (wall.maxZ - wall.minZ) / 2); player.x = clamp(player.x, wall.minX + m, wall.maxX - m); player.z = clamp(player.z, wall.minZ + m, wall.maxZ - m); player.y = top; sfx.land(); }
+  } else {
+    player.climbing = false;
+    if (player.y <= gy + 0.001 && player.vy <= 0) { if (player.air) { player.air = false; sfx.land(); if (player.vy < -15 && !wet) hurt((-player.vy - 15) * 7); } player.y = gy; player.vy = 0; if (keys.Space && !state.dead && !wet) player.vy = 6.2; }
+    else { player.vy -= 18 * dt; player.air = true; if (keys.KeyC && wall && !wet) player.vy = Math.max(player.vy, -4.5);      // hold C beside a wall to climb down
+      if (player.y + player.vy * dt <= gy) { if (player.vy < -15 && !wet) hurt((-player.vy - 15) * 7); } }
+    player.y = Math.max(gy, player.y + player.vy * dt);
+  }
+  collideCircle(player, player.x, player.z, 0.42, false, player.y); clampBounds(player, 0.5, true);
   for (const k of cars) {
     if (k.mode === 'idle') continue;
-    const dx = player.x - k.x, dz = player.z - k.z; if (Math.abs(dx) > 5 || Math.abs(dz) > 5) continue;
+    const dx = player.x - k.x, dz = player.z - k.z; if (Math.abs(dx) > 5 || Math.abs(dz) > 5 || Math.abs(player.y - k.y) > 2.4) continue;
     const fx = Math.sin(k.h), fz = Math.cos(k.h);
     for (const o of k.spec.offs) {
       const qx = player.x - (k.x + fx * o), qz = player.z - (k.z + fz * o), q = Math.hypot(qx, qz) || 0.01, r = k.spec.cr + 0.4;
@@ -1926,7 +2030,7 @@ function updatePlayer(dt) {
   }
   const g = player.mesh.g; g.position.set(player.x, player.y, player.z); g.rotation.y = player.h;
   g.rotation.x = state.dead ? Math.min(Math.PI / 2, state.dead.t * 5) : wet && player.y < SEA ? 1.3 : 0;
-  animPerson(player.mesh, player.phase, ml > 0 ? (sp > 5 || wet ? 0.95 : 0.55) : wet ? 0.25 : 0);
+  animPerson(player.mesh, player.phase, player.climbing ? 0.8 : ml > 0 ? (sp > 5 || wet ? 0.95 : 0.55) : wet ? 0.25 : 0);
 }
 const camT = new THREE.Vector3();
 function updateCamera(dt) {
@@ -1935,7 +2039,7 @@ function updateCamera(dt) {
   if (keys.KeyQ) { camYaw += dt * 2.2; mouseIdle = 0; } if (keys.KeyE) { camYaw -= dt * 2.2; mouseIdle = 0; }
   if (c && mouseIdle > 1.2 && c.speed > 1.5) camYaw += wrapA(c.h + (c.vF < -2 ? Math.PI : 0) - camYaw) * Math.min(1, dt * 3.2);
   camT.set(player.x, player.y + (c ? 1.5 : 1.55), player.z);
-  const want = c ? (c.spec.bike ? 6.5 : 8.5) + c.speed * 0.07 : 5.6;
+  const want = c ? (c.spec.air ? 15 : c.spec.bike ? 6.5 : 8.5) + c.speed * 0.07 : 5.6;
   const cp = Math.cos(camPitch), lx = Math.sin(camYaw) * cp, ly = -Math.sin(camPitch), lz = Math.cos(camYaw) * cp;
   let free = want;
   for (let k = 1; k <= 12; k++) {
@@ -2003,7 +2107,7 @@ function audioInfo() {
     if (d < nd && k.speed > 2) { nd = d; ns = k.speed; }
   }
   const thr = c && !state.dead && c.burnT <= 0 && (keys.KeyW || keys.ArrowUp || keys.KeyS || keys.ArrowDown) ? 1 : 0;
-  return { paused: state.paused, inCar: !!c, silent: !!(c && c.spec.noEngine), bike: !!(c && (c.spec.bike || c.spec.pitchHi)), speed: c ? c.speed : 0, max: c ? c.spec.max : 30, thr, slip: c && !c.spec.boat ? (c.slip || 0) + (keys.Space && c.speed > 6 ? 6 : 0) : 0,
+  return { paused: state.paused, inCar: !!c, silent: !!(c && c.spec.noEngine), bike: !!(c && (c.spec.bike || c.spec.pitchHi)), speed: c ? (c.spec.air ? Math.max(c.speed, 16 + (c.spool || 0) * 10) : c.speed) : 0, max: c ? c.spec.max : 30, thr, slip: c && !c.spec.boat ? (c.slip || 0) + (keys.Space && c.speed > 6 ? 6 : 0) : 0,
     horn: !!(c && keys.KeyH && !state.paused && !c.spec.bell), sirenDist: sd, nearDist: nd, nearSpeed: ns, night: state.nightF, shore: player.x > H && Math.abs(player.z) < MUARA.z1 ? Math.min(MUARA.x1 - player.x, MUARA.z1 - Math.abs(player.z)) : player.x < -H && Math.abs(player.z) < RIMBA.z1 ? Math.min(player.x - RIMBA.x0, RIMBA.z1 - Math.abs(player.z)) : BOUND - Math.max(Math.abs(player.x), Math.abs(player.z)) };
 }
 function updateMisc(dt) {
@@ -2043,6 +2147,8 @@ window.addEventListener('keydown', e => {
   if (e.repeat) return;
   keys[e.code] = true;
   if (!state.started || state.paused) return;
+  if (e.code === 'KeyC' && !player.car) toggleHide();
+  if (e.code === 'KeyF' && state.hidden) return toggleHide();
   if (e.code === 'KeyF' && !state.dead && !player.entering) { if (player.car) exitCar(false); else { const c = nearestCar(); if (c) tryEnter(c); } }
   if (e.code === 'KeyH' && player.car && player.car.spec.bell) sfx.bell();
   if (e.code === 'KeyM') audio.toggleMute();
@@ -2113,4 +2219,4 @@ function frame(now) {
 updateHUD();
 requestAnimationFrame(frame);
 window.__game = { state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
-  isLand, rimba, rimbaObj, startRimba, CAMPS, muaraObj, blackCar, superCar, logTruck, POST, YARD, CAMP, zoneName, downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };
+  isLand, surfaceAt, toggleHide, isLand2: isLand, rimba, rimbaObj, startRimba, CAMPS, muaraObj, blackCar, superCar, logTruck, POST, YARD, CAMP, zoneName, downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };
