@@ -130,3 +130,27 @@ North of the island, across the **Jembatan Thamrin** bridge (drive straight nort
 Limits: building heights are real only where the map records floors (about 100 buildings); the rest are estimated from footprint size. There is no traffic, pedestrians, police or missions in this district yet.
 
 **Data and licence.** `src/jakarta.js` is generated from the [Overture Maps](https://overturemaps.org/) release 2026-12-16.0, whose streets and most buildings come from **© OpenStreetMap contributors** ([ODbL 1.0](https://opendatacommons.org/licenses/odbl/)); some building footprints come from Google Open Buildings (CC BY 4.0) and Microsoft ML Buildings (ODbL). The derived data file is shared under the same ODbL terms.
+
+## Skills
+
+Press `U` to open the upgrade panel and spend cash (number keys or click) on seven skills, five levels each: **Stamina** (run speed), **Climbing**, **Swimming**, **Health** (+20 max health per level, faster recovery), **Driving** (cars, bikes, boats), **Piloting** (aircraft) and **Stealth** (police lose your trail sooner). Each level costs Rp 200.000 more than the last. Skills are kept in the browser's local storage where that is available.
+
+## Nusantara — the Indonesian archipelago
+
+About 1.5 km south of the island lies **all of Indonesia in its real outline**: 38 provinces from Aceh to Papua Selatan at 1 m = 1.5 km (about 3.4 km wide in the game). Fly from the south-beach airstrip or sail from the jetty. The HUD names the province you are over, 31 towns stand at their real coordinates, volcanoes and Puncak Jaya can be climbed, and forest is thick where rainforest still stands. Every mission post has a helicopter, a boat, a car and a motorbike.
+
+One mission per island group, each built on a real, current problem there:
+
+| Island group | Post | Mission | Problem |
+| --- | --- | --- | --- |
+| Sumatra | Medan | Banjir Bandang Sumatra | The floods and landslides of late November 2025 in Aceh, North and West Sumatra: fly relief to cut-off districts |
+| Java | Semarang | Banjir Rob Pantura | Land subsidence and tidal flooding on the north coast: Demak, Pekalongan, North Jakarta's sea wall |
+| Kalimantan | Balikpapan | Lubang Tambang | Abandoned coal pits and illegal mining in Bukit Soeharto beside the new capital |
+| Sulawesi | Kendari | Laut Merah Nikel | Nickel-mining runoff at Morowali, Pomalaa and Kabaena: collect water samples |
+| Papua | Jayapura | Penerbangan Perintis | Highland districts with no road: fly medicine and food to Wamena, Dekai and Agats |
+| Bali & Nusa Tenggara | Denpasar | Sampah dan Kemarau | Monsoon plastic on Kuta beach, an overfull landfill, and drought on Sumba and Timor |
+| Maluku | Ambon | Jaga Laut Arafura | Blast fishing and unlicensed trawlers in the Banda and Arafura seas |
+
+The mission texts are written from general knowledge of these issues and have not been checked against sources for this project; treat figures in them as approximate.
+
+**Data and licence.** `src/nusantara.js` holds province outlines generated from the Overture Maps release 2026-12-16.0 (divisions), built on **© OpenStreetMap contributors** data, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/). `tools/` has the scripts that fetch and convert the map data.
