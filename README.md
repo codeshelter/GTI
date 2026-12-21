@@ -122,3 +122,11 @@ Besides the built-in game radio, the pause menu lists real Indonesian stations f
 
 Two more built-in synthesised stations: **Tempo Doeloe 78.5** (keroncong-flavoured oldies with vinyl crackle) and **Arcade 8-bit 90.9** (chiptune).
 The live radio list also carries ten retro presets (oldies, 80s, dangdut, chiptune) taken from the community-run [Radio Browser](https://www.radio-browser.info/) directory, in addition to the top Indonesian stations it fetches from there. Live streams need the game to be opened from a normal web page or file; they do not play inside the Claude artifact viewer.
+
+## Jakarta Pusat — a real map
+
+North of the island, across the **Jembatan Thamrin** bridge (drive straight north up the central avenue, or go by boat, helicopter or plane), lies a 1.44 km square of **real central Jakarta at true scale**: Monas and its park, Masjid Istiqlal, the Cathedral, Istana Merdeka, Gambir station, the Ciliwung, and the streets around Medan Merdeka. It has 888 street and footpath segments, 858 building footprints, parks and water. The HUD shows the real street or building you are at, every building can be climbed or landed on, and vehicles are parked along the streets with a helicopter beside Monas.
+
+Limits: building heights are real only where the map records floors (about 100 buildings); the rest are estimated from footprint size. There is no traffic, pedestrians, police or missions in this district yet.
+
+**Data and licence.** `src/jakarta.js` is generated from the [Overture Maps](https://overturemaps.org/) release 2026-12-16.0, whose streets and most buildings come from **© OpenStreetMap contributors** ([ODbL 1.0](https://opendatacommons.org/licenses/odbl/)); some building footprints come from Google Open Buildings (CC BY 4.0) and Microsoft ML Buildings (ODbL). The derived data file is shared under the same ODbL terms.

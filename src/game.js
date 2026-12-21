@@ -8,14 +8,18 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { createAudio } from './audio.js';
+import JK from './jakarta.js';
 
 /* ------------------------------------------------------------------ helpers */
 const N = 9, P = 76, RW = 16, H = N * P / 2, LANE = 3.6, BOUND = H + 8 + 30, JETTY = H + 68;
 const roadC = i => -H + i * P;
 const MUARA = { x0: BOUND, x1: BOUND + 420, z0: -260, z1: 260 };       // timber town and government quarter joined to the east shore
 const RIMBA = { x0: -BOUND - 500, x1: -BOUND, z0: -310, z1: 310 };      // protected forest joined to the west shore
-const WORLD = 1250, SEA = -0.45;      // open water all around; the world ends in a wide circle
+const JKT = { x: 527, z: -1270, hx: JK.hx, hz: JK.hz, x0: 527 - JK.hx, x1: 527 + JK.hx, z0: -1270 - JK.hz, z1: -1270 + JK.hz };      // Jakarta Pusat, built from real map data, across the strait to the north
+const BRX = roadC(4);      // the bridge leaves the city on its central avenue and lands on Jalan M.H. Thamrin
+const WORLD = 1800, WCX = 200, WCZ = -600, SEA = -0.45;      // open water all around; the world ends in a wide circle
 const isLand = (x, z, m = 0) => (Math.abs(x) <= BOUND + 4 + m && Math.abs(z) <= BOUND + 4 + m) || (Math.abs(x) <= 4.4 + m && z > 0 && z <= JETTY + 6 + m)
+  || (z < 0 && Math.abs(x - JKT.x) <= JKT.hx + 2 + m && Math.abs(z - JKT.z) <= JKT.hz + 2 + m) || (Math.abs(x - BRX) <= 15 + m && z <= -BOUND && z >= JKT.z1 - m)
   || (x < 0 && x >= RIMBA.x0 - 5 - m && Math.abs(z) <= RIMBA.z1 + 3 + m) || (x > 0 && x <= MUARA.x1 + 5 + m && Math.abs(z) <= MUARA.z1 + 3 + m);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -115,9 +119,11 @@ function addBox(x, y, z, w, h, d, col, name = 'plain') {
 }
 function addGeo(g, col, name = 'plain') { pushGeo(name, colorize(g, C(col))); }
 
-const cells = Array.from({ length: N * N }, () => []);
+const JC = 40, JN = Math.ceil(2 * JKT.hx / JC);      // Jakarta has its own, finer collider grid after the city's
+const cells = Array.from({ length: N * N + JN * JN }, () => []);
 const allColliders = [];
 function cellIndex(x, z) {
+  if (z < JKT.z1 + 2 && z > JKT.z0 - 2 && x > JKT.x0 - 2 && x < JKT.x1 + 2) return N * N + clamp(Math.floor((x - JKT.x0) / JC), 0, JN - 1) + clamp(Math.floor((z - JKT.z0) / JC), 0, JN - 1) * JN;
   const i = clamp(Math.floor((x + H) / P), 0, N - 1), j = clamp(Math.floor((z + H) / P), 0, N - 1);
   return i + j * N;
 }
@@ -367,9 +373,9 @@ const seaMat = (() => {      // tileable wave normal map built from summed sines
 const volcanoMat = new THREE.MeshBasicMaterial({ color: 0x6f86a8, fog: false });
 {
   const v = new THREE.Mesh(new THREE.CylinderGeometry(70, 620, 430, 28, 1, true), volcanoMat);
-  v.position.set(-1500, 205, -1300); scene.add(v);
+  v.position.set(-2500, 205, -2300); scene.add(v);
   const v2 = new THREE.Mesh(new THREE.CylinderGeometry(40, 380, 210, 20, 1, true), volcanoMat);
-  v2.position.set(-850, 100, -1750); scene.add(v2);
+  v2.position.set(-1500, 100, -3100); scene.add(v2);
 }
 
 // instanced street furniture
@@ -624,6 +630,100 @@ const muaraObj = { stacks: [], bollards: [], seals: [], blade: null, sawOn: true
   addBox(40, 0, H + 33, 0.12, 5, 0.12, '#d9d9d9'); addBox(40.9, 4.3, H + 33, 1.8, 0.5, 0.5, '#e8552d');
 }
 
+/* ---------------------------------------------------- Jakarta Pusat (real map) */
+// Streets, buildings, parks and water around Monas come from OpenStreetMap (via Overture Maps), at true scale: 1.44 km square.
+const jLabel = new Array(JN * JN).fill(''), jPark = [], jSpots = {}, jMap = document.createElement('canvas');
+{
+  const jr = mulberry32(1527), ox = JKT.x, oz = JKT.z, V2 = THREE.Vector2;
+  const ring = a => { const p = []; for (let i = 0; i < a.length; i += 2) p.push(new V2(ox + a[i] / 10, oz + a[i + 1] / 10)); return p; };
+  const jAdd = b => { const i0 = clamp(Math.floor((b.minX - 4 - JKT.x0) / JC), 0, JN - 1), i1 = clamp(Math.floor((b.maxX + 4 - JKT.x0) / JC), 0, JN - 1), j0 = clamp(Math.floor((b.minZ - 4 - JKT.z0) / JC), 0, JN - 1), j1 = clamp(Math.floor((b.maxZ + 4 - JKT.z0) / JC), 0, JN - 1);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) cells[N * N + i + j * JN].push(b); return b; };
+  const L = {}, tri = (k, a, b, c, cl) => { const l = L[k] || (L[k] = { p: [], c: [] }); if ((b.y - a.y) * (c.x - a.x) - (b.x - a.x) * (c.y - a.y) < 0) [b, c] = [c, b]; l.p.push(a.x, 0.02, a.y, b.x, 0.02, b.y, c.x, 0.02, c.y); for (let q = 0; q < 3; q++) l.c.push(cl.r, cl.g, cl.b); };
+  const flat = (k, pts, cl) => { for (const f of THREE.ShapeUtils.triangulateShape(pts, [])) tri(k, pts[f[0]], pts[f[1]], pts[f[2]], cl); };
+  const ribbon = (k, pts, w, cl) => { const n = pts.length, A = [], B = [];
+    for (let i = 0; i < n; i++) { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)]; let dx = b.x - a.x, dz = b.y - a.y; const l = Math.hypot(dx, dz) || 1; dx *= w / 2 / l; dz *= w / 2 / l; A.push(new V2(pts[i].x - dz, pts[i].y + dx)); B.push(new V2(pts[i].x + dz, pts[i].y - dx)); }
+    for (let i = 0; i < n - 1; i++) { tri(k, A[i], B[i], B[i + 1], cl); tri(k, A[i], B[i + 1], A[i + 1], cl); } };
+  // minimap layer
+  jMap.width = jMap.height = 760; const mc = jMap.getContext('2d'), ms = 760 / (2 * JKT.hx), mpath = (pts, close) => { mc.beginPath(); pts.forEach((p, i) => mc[i ? 'lineTo' : 'moveTo']((p.x - JKT.x0) * ms, (p.y - JKT.z0) * ms)); if (close) mc.closePath(); };
+  mc.fillStyle = '#b9b5a4'; mc.fillRect(0, 0, 760, 760);
+  // ground slab and bridge
+  addBox(ox, -2, oz, 2 * JKT.hx + 6, 2, 2 * JKT.hz + 6, '#b3ae9c');
+  { const z0 = JKT.z1, z1 = -BOUND + 2, zc = (z0 + z1) / 2, len = z1 - z0; addBox(BRX, -0.7, zc, 30, 0.7, len, '#3b3d42');
+    for (const s of [-1, 1]) { addBox(BRX + s * 14.6, 0, zc, 0.5, 1.1, len, '#d8d4c8'); addCollider(BRX + s * 14.6, zc, 0.5, len, 1.1); }
+    for (let z = z0 + 14; z < z1; z += 28) addBox(BRX, -7, z, 24, 6.3, 3, '#8f8b82');
+    for (let z = z0 + 6; z < z1 - 4; z += 12) { const g = new THREE.PlaneGeometry(0.3, 5); g.rotateX(-Math.PI / 2); g.translate(BRX, 0.03, z); addGeo(g, '#e8e8e0', 'dirt'); }
+    const ap = new THREE.PlaneGeometry(16, BOUND - H - 6); ap.rotateX(-Math.PI / 2); ap.translate(BRX, 0.03, -(BOUND + H + 6) / 2); addGeo(ap, '#3b3d42', 'dirt'); }
+  // parks, plazas, water
+  const GC = [C('#5f9a48'), C('#79ad55'), C('#c9c2ad')], parks = [];
+  for (const [k, , a] of JK.green) { const pts = ring(a); if (pts.length < 3) continue; flat(k === 2 ? 'g2' : 'g', pts, GC[k]); mpath(pts, true); mc.fillStyle = ['#5f9a48', '#79ad55', '#c9c2ad'][k]; mc.fill(); if (k === 0) parks.push(pts); }
+  for (const a of JK.water) { const pts = ring(a); if (pts.length < 3) continue; flat('w', pts, C('#2f7f95')); mpath(pts, true); mc.fillStyle = '#2f7f95'; mc.fill(); }
+  for (const [w, a] of JK.rivers) { const pts = ring(a); ribbon('w', pts, w, C('#3d7f86')); mpath(pts); mc.strokeStyle = '#2f7f95'; mc.lineWidth = w * ms; mc.stroke(); }
+  // streets
+  const WID = { primary: 15, secondary: 11, tertiary: 9, residential: 6.5, unclassified: 6.5, living_street: 5, service: 4, pedestrian: 5, footway: 2.2, path: 2, unknown: 4 }, foot = { footway: 1, path: 1, pedestrian: 1 };
+  const rpts = Array.from({ length: JN * JN }, () => []), named = [], jc = (x, z) => clamp(Math.floor((x - JKT.x0) / JC), 0, JN - 1) + clamp(Math.floor((z - JKT.z0) / JC), 0, JN - 1) * JN;
+  const asph = C('#3b3d42'), asph2 = C('#46484d'), pav = C('#cfc8b4'); let rk = 0;
+  for (const [cls, name, a] of JK.roads) { const pts = ring(a), w = WID[cls]; ribbon(foot[cls] ? 'p' : 'r', pts, w, foot[cls] ? pav : cls === 'service' ? asph2 : asph);
+    mpath(pts); mc.strokeStyle = foot[cls] ? '#d8d2c0' : '#3a3c42'; mc.lineWidth = Math.max(1, w * ms); mc.stroke();
+    for (let i = 0; i < pts.length - 1; i++) { const a0 = pts[i], b0 = pts[i + 1], l = a0.distanceTo(b0), n = Math.max(1, Math.ceil(l / 3));
+      for (let q = 0; q <= n; q++) { const x = lerp(a0.x, b0.x, q / n), z = lerp(a0.y, b0.y, q / n); rpts[jc(x, z)].push(x, z, w / 2); if (name && q % 4 === 0) named.push([x, z, name]); }
+      if (!foot[cls] && cls !== 'primary' && cls !== 'service' && l > 34 && rk++ % 3 === 0) { const dx = (b0.x - a0.x) / l, dz = (b0.y - a0.y) / l, o = w / 2 - 1.25; jPark.push([(a0.x + b0.x) / 2 - dz * o, (a0.y + b0.y) / 2 + dx * o, Math.atan2(dx, dz)]); } } }
+  for (const a of JK.rails) { const pts = ring(a); ribbon('r', pts, 2.6, C('#5b4a3c')); }
+  const nearRoad = (x, z, pad) => { const ci = clamp(Math.floor((x - JKT.x0) / JC), 0, JN - 1), cj = clamp(Math.floor((z - JKT.z0) / JC), 0, JN - 1);
+    for (let j = Math.max(0, cj - 1); j <= Math.min(JN - 1, cj + 1); j++) for (let i = Math.max(0, ci - 1); i <= Math.min(JN - 1, ci + 1); i++) { const r = rpts[i + j * JN]; for (let q = 0; q < r.length; q += 3) if (Math.hypot(x - r[q], z - r[q + 1]) < r[q + 2] + pad) return true; } return false; };
+  const lay = (k, off) => { const l = L[k]; if (!l) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(l.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(l.c, 3));
+    const nn = new Float32Array(l.p.length); for (let i = 1; i < nn.length; i += 3) nn[i] = 1; g.setAttribute('normal', new THREE.BufferAttribute(nn, 3));
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: k === 'w' ? 0.25 : 0.95, polygonOffset: true, polygonOffsetFactor: -off, polygonOffsetUnits: -off })); m.receiveShadow = true; scene.add(m); };
+  lay('g', 1); lay('g2', 2); lay('w', 3); lay('p', 4); lay('r', 5);
+  // buildings: extruded real footprints with window bands; colliders are thin east-west strips so any shape works
+  const bp = [], bn = [], bc = [], put = (x, y, z, nx, ny, nz, cl) => { bp.push(x, y, z); bn.push(nx, ny, nz); bc.push(cl.r, cl.g, cl.b); };
+  const WALL = [['#e8e0d0', '#d9c7a8', '#cfd6d8', '#e6d3b8', '#c9b79c', '#f0ead8', '#dcd2c2'], ['#f4f4ee', '#eef0e6'], ['#efe7d2', '#e3dcc8', '#f2efe6'], ['#9fb4c4', '#b8c4cc', '#8fa3b5'], ['#b9bcc0'], ['#8c8f94']];
+  const TILE = ['#b5532f', '#a84a2c', '#c0623a', '#8f4a35', '#9c5a40'], labels = [], gl = C('#55667a'), gl3 = C('#3f6885');
+  for (const [h, kind, name, a] of JK.bld) {
+    let pts = ring(a); if (pts.length < 3) continue; if (THREE.ShapeUtils.area(pts) > 0) pts.reverse();
+    const area = Math.abs(THREE.ShapeUtils.area(pts)), wc = C(WALL[kind][Math.floor(jr() * WALL[kind].length)]);
+    const rc = C(kind === 1 ? '#2f8f6f' : kind === 2 ? '#9c4a35' : kind === 5 ? '#7d8388' : kind === 0 && area < 380 ? TILE[Math.floor(jr() * TILE.length)] : jr() < 0.5 ? '#a3a39b' : '#8d9094');
+    const nf = clamp(Math.round(h / 3.5), 1, 16), fh = h / nf, wcol = kind === 3 ? gl3 : gl; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length], dx = q.x - p.x, dz = q.y - p.y, l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l;
+      x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.y); z1 = Math.max(z1, p.y);
+      const quad = (ya, yb, cl) => { put(p.x, ya, p.y, nx, 0, nz, cl); put(q.x, ya, q.y, nx, 0, nz, cl); put(q.x, yb, q.y, nx, 0, nz, cl); put(p.x, ya, p.y, nx, 0, nz, cl); put(q.x, yb, q.y, nx, 0, nz, cl); put(p.x, yb, p.y, nx, 0, nz, cl); };
+      if (l < 2.4 || kind === 5) quad(0, h, wc); else for (let f = 0; f < nf; f++) { const y = f * fh; quad(y, y + fh * 0.32, wc); quad(y + fh * 0.32, y + fh * 0.82, wcol); quad(y + fh * 0.82, y + fh, wc); } }
+    for (const f of THREE.ShapeUtils.triangulateShape(pts, [])) { let [p, q, r] = [pts[f[0]], pts[f[1]], pts[f[2]]]; if ((q.y - p.y) * (r.x - p.x) - (q.x - p.x) * (r.y - p.y) < 0) [q, r] = [r, q]; put(p.x, h, p.y, 0, 1, 0, rc); put(q.x, h, q.y, 0, 1, 0, rc); put(r.x, h, r.y, 0, 1, 0, rc); }
+    const ns = Math.max(1, Math.round((z1 - z0) / clamp((z1 - z0) / 10, 2.5, 8))), st = (z1 - z0) / ns;
+    for (let s = 0; s < ns; s++) { const zc = z0 + (s + 0.5) * st, xs = [];
+      for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; if ((p.y > zc) !== (q.y > zc)) xs.push(p.x + (zc - p.y) / (q.y - p.y) * (q.x - p.x)); }
+      xs.sort((u, v) => u - v); for (let i = 0; i + 1 < xs.length; i += 2) if (xs[i + 1] - xs[i] > 0.4) jAdd({ minX: xs[i], maxX: xs[i + 1], minZ: zc - st / 2, maxZ: zc + st / 2, h }); }
+    mpath(pts, true); mc.fillStyle = name ? '#f2efe6' : '#d6d2c8'; mc.fill();
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    if (name && name.length > 4 && !/^[A-Z]?\d/.test(name)) labels.push([x0, x1, z0, z1, name]);
+    if (name === 'Monumen Nasional') { jSpots.monas = { x: cx, z: cz };      // the obelisk and its gilded flame
+      const sh = new THREE.CylinderGeometry(2.6, 5.4, 98, 4); sh.rotateY(Math.PI / 4); sh.translate(cx, h + 49, cz); addGeo(sh, '#ece7da');
+      const cup = new THREE.CylinderGeometry(9, 5.4, 4, 4); cup.rotateY(Math.PI / 4); cup.translate(cx, h + 99, cz); addGeo(cup, '#e3ddcd');
+      const fl = new THREE.ConeGeometry(3.4, 13, 10); fl.translate(cx, h + 107.5, cz); addGeo(fl, '#e8b923'); jAdd({ minX: cx - 4, maxX: cx + 4, minZ: cz - 4, maxZ: cz + 4, h: 120 }); }
+    if (name === 'Masjid Istiqlal') { jSpots.istiqlal = { x: cx, z: cz }; const d = new THREE.SphereGeometry(22, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2); d.translate(cx, h, cz); addGeo(d, '#f4f4ee');
+      const mn = new THREE.CylinderGeometry(1.6, 2.2, 66, 10); mn.translate(x1 - 6, 33, z1 - 6); addGeo(mn, '#eef0e6'); }
+    if (name === 'Katedral Jakarta') for (const s of [-1, 1]) { const sp = new THREE.ConeGeometry(2.6, 28, 8); sp.translate(cx + s * 5, h + 14, z1 - 5); addGeo(sp, '#d9d6cc'); }
+  }
+  { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(bn, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(bc, 3));
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })); m.castShadow = m.receiveShadow = true; scene.add(m); }
+  // what the HUD calls each spot: the named building you stand at, else the street
+  for (let j = 0; j < JN; j++) for (let i = 0; i < JN; i++) { const x = JKT.x0 + (i + 0.5) * JC, z = JKT.z0 + (j + 0.5) * JC; let best = '', bd = 30;
+    for (const [a0, a1, c0, c1, nm] of labels) { const d = Math.hypot(x - clamp(x, a0, a1), z - clamp(z, c0, c1)); if (d < bd) { bd = d; best = nm; } }
+    if (!best) { bd = 70; for (const [rx, rz, nm] of named) { const d = Math.hypot(x - rx, z - rz); if (d < bd) { bd = d; best = nm; } } }
+    jLabel[i + j * JN] = best.length > 38 ? best.slice(0, 36) + '…' : best; }
+  // park trees
+  const inPoly = (pts, x, z) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) if ((pts[i].y > z) !== (pts[j].y > z) && x < (pts[j].x - pts[i].x) * (z - pts[i].y) / (pts[j].y - pts[i].y) + pts[i].x) c = !c; return c; };
+  const trees = [];
+  for (const pts of parks) { const ar = Math.abs(THREE.ShapeUtils.area(pts)); if (ar < 300) continue; let a0 = 1e9, a1 = -1e9, c0 = 1e9, c1 = -1e9; for (const p of pts) { a0 = Math.min(a0, p.x); a1 = Math.max(a1, p.x); c0 = Math.min(c0, p.y); c1 = Math.max(c1, p.y); }
+    for (let n = Math.min(70, ar / 260), t = 0; n > 0 && t < 400; t++) { const x = a0 + jr() * (a1 - a0), z = c0 + jr() * (c1 - c0); if (!inPoly(pts, x, z) || nearRoad(x, z, 2.5) || surfaceAt(x, z, 200) > 1) continue; trees.push([x, z, 0.8 + jr() * 0.7, jr() * 6.3]); n--; } }
+  { const tk = new THREE.CylinderGeometry(0.22, 0.32, 3.4, 6); tk.translate(0, 1.7, 0); colorize(tk, C('#6b4f36')); const cr = new THREE.IcosahedronGeometry(2.5, 1); cr.scale(1, 0.85, 1); cr.translate(0, 5, 0); colorize(cr, C('#3f7f3a'));
+    const cr2 = new THREE.IcosahedronGeometry(1.7, 1); cr2.translate(1.1, 6.3, 0.4); colorize(cr2, C('#4f9442'));
+    const im = new THREE.InstancedMesh(mergeGeometries([tk, cr, cr2].map(g => g.toNonIndexed())), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), trees.length), d = new THREE.Object3D();
+    trees.forEach(([x, z, sc, ry], i) => { d.position.set(x, 0, z); d.scale.setScalar(sc); d.rotation.y = ry; d.updateMatrix(); im.setMatrixAt(i, d.matrix); const b = jAdd({ minX: x - 0.35, maxX: x + 0.35, minZ: z - 0.35, maxZ: z + 0.35, h: Math.round(7.2 * sc) }); b.prop = b.tree = true; });
+    im.castShadow = true; im.frustumCulled = false; scene.add(im); }
+  jSpots.trees = trees.length; jSpots.free = (x, z, r) => !nearRoad(x, z, r) && !cells[cellIndex(x, z)].some(b => x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r);
+  board(BRX + 17.5, JKT.z1 - 6, 0, ['JAKARTA PUSAT', 'peta asli · © OpenStreetMap'], '#1f6f3f', '#ffffff', 9, 3.2);
+}
+
 // merge the static world
 const plainMat = new THREE.MeshStandardMaterial({ vertexColors: true });
 for (const name in batches) {
@@ -633,6 +733,7 @@ for (const name in batches) {
 
 function zoneName(x, z) {
   if (!isLand(x, z)) return 'Selat Kirana';
+  if (z < -BOUND - 5) { if (z > JKT.z1 + 2) return 'Jembatan Thamrin'; const l = jLabel[cellIndex(x, z) - N * N]; return 'Jakarta Pusat' + (l ? ' · ' + l : ''); }
   if (x > BOUND) {
     if (x > 655 && z < -178) return 'Villa Cukong';
     if (x > 770 && z > 50 && z < 150) return 'Pelabuhan Kayu';
@@ -690,8 +791,9 @@ function collideCircle(o, px, pz, r, vel, y) {      // pushes object o so circle
   return impact;
 }
 function clampBounds(o, r, sea) {
-  const wd = Math.hypot(o.x, o.z); if (wd > WORLD) { o.x *= WORLD / wd; o.z *= WORLD / wd; }
+  const wd = Math.hypot(o.x - WCX, o.z - WCZ); if (wd > WORLD) { o.x = WCX + (o.x - WCX) * WORLD / wd; o.z = WCZ + (o.z - WCZ) * WORLD / wd; }
   if (sea) return;      // swimmers, boats and cars the player drives may leave the land
+  if (o.z < -BOUND - 2 && isLand(o.x, o.z, -r)) return;      // on the bridge or in Jakarta
   if (o.x < -BOUND) { o.x = Math.max(o.x, RIMBA.x0 + r); o.z = clamp(o.z, RIMBA.z0 + r, RIMBA.z1 - r); return; }
   if (o.x > BOUND) { o.x = Math.min(o.x, MUARA.x1 - r); o.z = clamp(o.z, MUARA.z0 + r, MUARA.z1 - r); return; }
   o.x = clamp(o.x, o.z > RIMBA.z0 + r && o.z < RIMBA.z1 - r ? -BOUND - 1 : -BOUND + r, o.z > MUARA.z0 + r && o.z < MUARA.z1 - r ? BOUND + 1 : BOUND - r);
@@ -1233,6 +1335,11 @@ for (const k of [0, 1]) setPaint(addParked('motor', POST.x - 3 + k * 2.2, RZ + 1
 [['sedan', 438, 6, 0], ['motor', 444, 6, 0], ['sedan', 592, 88, Math.PI / 2], ['sedan', 444, -128, Math.PI / 2], ['motor', 590, -18, 0], ['sedan', 612, -20, Math.PI / 2], ['angkot', 500, -170, Math.PI / 2], ['sedan', 655, 164, Math.PI / 2], ['motor', 478, 90, 0]].forEach(([t, x, z, h]) => addParked(t, x, z, h));   // Muara Kayu
 [[7.6, JETTY - 9, 0], [-7.6, JETTY - 24, Math.PI], [60, -BOUND - 8, Math.PI / 2], [300, BOUND + 8, Math.PI / 2], [RIMBA.x0 - 9, 24, 0], [-600, RIMBA.z0 - 8, Math.PI / 2], [813, 44, 0], [470, MUARA.z1 + 8, Math.PI / 2]].forEach(([x, z, h]) => addParked('perahu', x, z, h));   // boats
 [['heli', -70, H + 24, 0], ['pesawat', 64, H + 24, Math.PI / 2], ['heli', POST.x + 26, RZ + 11, 0], ['heli', 668, 26, 0]].forEach(([t, x, z, h]) => setPaint(addParked(t, x, z, h), t === 'heli' ? 0xf2f2f2 : 0xe8552d));   // aircraft
+{ const jr = mulberry32(88), T = ['sedan', 'sedan', 'motor', 'motor', 'angkot', 'taksi', 'bemo', 'becak', 'bentor', 'sport']; let n = 0;      // Jakarta: vehicles parked along the real streets, a helicopter by Monas, a boat at the bridge
+  for (const [x, z, h] of jPark) { if (n >= 42 || !cells[cellIndex(x, z)].every(b => x < b.minX - 2.6 || x > b.maxX + 2.6 || z < b.minZ - 2.6 || z > b.maxZ + 2.6)) continue; addParked(T[Math.floor(jr() * T.length)], x, z, h); n++; }
+  const m = jSpots.monas || { x: JKT.x, z: JKT.z }; let hp = null; for (let r = 40; r < 140 && !hp; r += 8) for (let a = 0; a < 6.28 && !hp; a += 0.4) { const x = m.x + Math.sin(a) * r, z = m.z + Math.cos(a) * r; if (jSpots.free(x, z, 7)) hp = [x, z]; }
+  if (hp) { setPaint(addParked('heli', hp[0], hp[1], 0), 0xf2f2f2); jSpots.heli = { x: hp[0], z: hp[1] }; }
+  addParked('perahu', BRX + 40, JKT.z1 + 10, Math.PI / 2); addParked('sedan', BRX + 9, JKT.z1 + 30, 0); }
 [['becak', 12], ['onthel', 18], ['bentor', 24], ['bemo', 30], ['delman', 38], ['pedati', 47]].forEach(([t, z]) => addParked(t, roadC(4) + 6.7, roadC(4) + z, 0));   // heritage line-up beside the alun-alun
 for (let k = 0; k < 16; k++) {
   const i = Math.floor(rr(0, N + 1)), j = Math.floor(rr(0, N)), vert = rng() < 0.5, s = rng() < 0.5 ? 1 : -1, t = roadC(j) + rr(20, 56);
@@ -1358,6 +1465,7 @@ function drawMap() {
   c.save(); c.beginPath(); c.arc(R, R, R, 0, 6.3); c.clip();
   c.fillStyle = '#1b6f8a'; c.fillRect(0, 0, 190, 190);
   c.translate(R, R); c.rotate(a); c.scale(zoom / MS, zoom / MS); c.drawImage(mapCv, -(player.x + MBX) * MS, -(player.z + MB) * MS);
+  c.fillStyle = '#3a3c42'; c.fillRect((BRX - 15 - player.x) * MS, (JKT.z1 - player.z) * MS, 30 * MS, (-BOUND - JKT.z1) * MS); c.drawImage(jMap, (JKT.x0 - player.x) * MS, (JKT.z0 - player.z) * MS, 2 * JKT.hx * MS, 2 * JKT.hz * MS);
   c.setTransform(1, 0, 0, 1, 0, 0);
   dot(tm(SPRAY.x, SPRAY.z, false), '#5dff8a', 4);
   for (const k of cars) if (k.mode === 'chase') dot(tm(k.x, k.z, false), (state.t * 4 | 0) % 2 ? '#ff3344' : '#3366ff', 4);
@@ -2218,5 +2326,5 @@ function frame(now) {
 }
 updateHUD();
 requestAnimationFrame(frame);
-window.__game = { state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
+window.__game = { wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
   isLand, surfaceAt, toggleHide, isLand2: isLand, rimba, rimbaObj, startRimba, CAMPS, muaraObj, blackCar, superCar, logTruck, POST, YARD, CAMP, zoneName, downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };
