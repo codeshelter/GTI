@@ -13,7 +13,7 @@ Open `index.html` in a desktop browser (double-click works, no server needed) an
 | Mouse (or Q / E, arrows) | Look around |
 | Shift | Sprint |
 | Space | Jump / handbrake |
-| F | Walk to the door and get in / get out of any vehicle |
+| F | Get in or out of any working vehicle: cars, bikes, carts, trucks, police cars, boats |
 | R | Next radio station |
 | T | Switch between game radio and live streams |
 | X | Toggle always-run |
@@ -34,6 +34,8 @@ Open `index.html` in a desktop browser (double-click works, no server needed) an
 - **Muara Kayu**: a timber town east of the city (take the road out of the east side) with a sawmill, log pond, timber quay
   and barge, plus the government quarter Praja Kirana: regent's office, forestry office, bank, the anti-graft commission,
   the Tipikor court and a timber boss's villa
+- **Open sea (Selat Kirana)**: no invisible walls around the islands. Swim off any beach or take a long-tail fishing boat
+  (perahu ketinting) from the jetty, the beaches, the forest coast or the timber quay. Cars driven into the water sink
 - Districts: Segitiga Emas (towers), Ruko Raya (shophouses), Kampung Melati (tiled-roof houses),
   Pasar Lama (market), Pelabuhan Karang (harbour), Pantai Jingga (beach), Alun-Alun Kirana (central square)
 - Landmarks: the alun-alun monument, a mosque, the jetty and a volcano across the strait
