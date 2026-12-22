@@ -1569,7 +1569,7 @@ function updateHUD() {
   el.clock.textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + ' WIB';
   el.zone.textContent = zoneName(player.x, player.z);
   el.speed.innerHTML = c ? Math.round(c.speed * 3.6) + '<small>km/j</small>' : '';
-  el.carname.textContent = c ? c.spec.name + (c.spec.air ? ' · ' + Math.round(c.ay - groundY(c.x, c.z)) + ' m' : c.spec.era ? ' · ' + c.spec.era : '') : (state.autoRun ? 'RUN ON [X]' : '');
+  el.carname.textContent = c ? c.spec.name + (c.spec.air ? ' · ' + Math.round(c.ay - groundY(c.x, c.z)) + ' m' : c.spec.era ? ' · ' + c.spec.era : '') : (state.autoRun ? 'RUN MODE ON · X = walk' : 'WALK · hold Shift or press X to run');
   el.tokens.textContent = `◆ ${state.tokens}/${tokens.length}  ·  jobs ${state.jobs}  ·  rimba ${rimba.stage}  ·  kayu ${CAMPS[0].stage}  ·  korupsi ${CAMPS[1].stage}`;
   el.radio.textContent = '♪ ' + audio.stationName() + '  [R next · T game/live]';
   el.job.innerHTML = job.m ? `<span style="color:#ffd23f">${job.m.title}</span><br>${job.m.steps[job.m.step].text}${stepNote()}` : 'Follow the <span style="color:#35e0ff">blue beam</span> to pick up a job. <span style="color:#5dff8a">Green</span> is the respray garage. <span style="color:#9dff5a">Lime</span>: forest ranger post, out west. <span style="color:#ffa23a">Orange</span> and <span style="color:#ff5a7a">red</span>: timber and corruption cases, out east. Seven island missions wait in <b>Nusantara</b>, far south by air or sea. <b>U</b>: upgrades. Expose the corrupt and they will come for you.';
