@@ -134,6 +134,11 @@ function addGeo(g, col, name = 'plain') { pushGeo(name, colorize(g, C(col))); }
 
 const JC = 40, JN = Math.ceil(2 * JKT.hx / JC);      // Jakarta has its own, finer collider grid after the city's
 const NC = 40, NNX = Math.ceil((NU.x1 - NU.x0) / NC), NNZ = Math.ceil((NU.z1 - NU.z0) / NC), NB = N * N + JN * JN;      // and a third grid for Nusantara
+function chunkInst(im, items, size) {      // split one big instanced mesh into map squares, so only the ones in view are drawn
+  const groups = new Map(), M = new THREE.Matrix4();
+  items.forEach((it, i) => { const k = Math.floor(it[0] / size) + ',' + Math.floor(it[1] / size); (groups.get(k) || groups.set(k, []).get(k)).push(i); });
+  for (const idx of groups.values()) { const m = new THREE.InstancedMesh(im.geometry, im.material, idx.length); idx.forEach((i, k) => { im.getMatrixAt(i, M); m.setMatrixAt(k, M); }); m.castShadow = true; m.computeBoundingSphere(); scene.add(m); }
+}
 const cells = Array.from({ length: NB + NNX * NNZ }, () => []);
 const nAdd = b => { const i0 = clamp(Math.floor((b.minX - 4 - NU.x0) / NC), 0, NNX - 1), i1 = clamp(Math.floor((b.maxX + 4 - NU.x0) / NC), 0, NNX - 1), j0 = clamp(Math.floor((b.minZ - 4 - NU.z0) / NC), 0, NNZ - 1), j1 = clamp(Math.floor((b.maxZ + 4 - NU.z0) / NC), 0, NNZ - 1);
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) cells[NB + i + j * NNX].push(b); return b; };
@@ -736,7 +741,7 @@ const jLabel = new Array(JN * JN).fill(''), jPark = [], jSpots = {}, jMap = docu
     const cr2 = new THREE.IcosahedronGeometry(1.7, 1); cr2.translate(1.1, 6.3, 0.4); colorize(cr2, C('#4f9442'));
     const im = new THREE.InstancedMesh(mergeGeometries([tk, cr, cr2].map(g => g.toNonIndexed())), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), trees.length), d = new THREE.Object3D();
     trees.forEach(([x, z, sc, ry], i) => { d.position.set(x, 0, z); d.scale.setScalar(sc); d.rotation.y = ry; d.updateMatrix(); im.setMatrixAt(i, d.matrix); const b = jAdd({ minX: x - 0.35, maxX: x + 0.35, minZ: z - 0.35, maxZ: z + 0.35, h: Math.round(7.2 * sc) }); b.prop = b.tree = true; });
-    im.castShadow = true; im.frustumCulled = false; scene.add(im); }
+    chunkInst(im, trees, 160); }
   jSpots.trees = trees.length; jSpots.free = (x, z, r) => !nearRoad(x, z, r) && !cells[cellIndex(x, z)].some(b => x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r);
   board(BRX + 17.5, JKT.z1 - 6, 0, ['JAKARTA PUSAT', 'peta asli · © OpenStreetMap'], '#1f6f3f', '#ffffff', 9, 3.2);
 }
@@ -777,7 +782,7 @@ const nuSites = {}, nuHubs = [], nuFleet = [];
   { const tk = new THREE.CylinderGeometry(0.2, 0.3, 3, 6); tk.translate(0, 1.5, 0); colorize(tk, C('#5e4a36')); const cr = new THREE.IcosahedronGeometry(2.3, 1); cr.scale(1, 0.9, 1); cr.translate(0, 4.6, 0); colorize(cr, C('#2f6f33')); const cr2 = new THREE.IcosahedronGeometry(1.5, 1); cr2.translate(0.9, 5.9, 0.3); colorize(cr2, C('#3f8a3c'));
     const im = new THREE.InstancedMesh(mergeGeometries([tk, cr, cr2].map(g => g.toNonIndexed())), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), trees.length), d = new THREE.Object3D();
     trees.forEach(([x, z, sc, ry], i) => { d.position.set(x, 0, z); d.scale.setScalar(sc); d.rotation.y = ry; d.updateMatrix(); im.setMatrixAt(i, d.matrix); const b = nAdd({ minX: x - 0.3, maxX: x + 0.3, minZ: z - 0.3, maxZ: z + 0.3, h: Math.round(6.8 * sc) }); b.prop = b.tree = true; });
-    im.castShadow = true; im.frustumCulled = false; scene.add(im); }
+    chunkInst(im, trees, 160); }
   // mission sites: a few tents, crates or a marker pole so there is something to find
   const camp = (c, col) => { for (const [dx, dz] of [[2.2, 0], [-1.6, 1.8]]) { const g = new THREE.ConeGeometry(1.2, 1.5, 4); g.rotateY(Math.PI / 4); g.translate(c.x + dx, 0.75, c.z + dz); addGeo(g, col); } addBox(c.x - 1.9, 0, c.z - 1.6, 0.9, 0.7, 0.9, '#a07a4a'); addBox(c.x, 0, c.z + 2.6, 0.12, 2.6, 0.12, '#dddddd'); addBox(c.x + 0.45, 2, c.z + 2.6, 0.8, 0.5, 0.05, '#d7263d'); addBox(c.x + 0.45, 1.5, c.z + 2.6, 0.8, 0.5, 0.05, '#ffffff'); return c; };
   const S = (key, lon, lat, col, sea) => { const c = spot(lon, lat, sea); if (!sea) camp(c, col || '#e8552d'); return (nuSites[key] = c); };
@@ -2471,5 +2476,5 @@ function frame(now) {
 }
 updateHUD();
 requestAnimationFrame(frame);
-window.__game = { setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
+window.__game = { scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
   isLand, surfaceAt, toggleHide, isLand2: isLand, rimba, rimbaObj, startRimba, CAMPS, muaraObj, blackCar, superCar, logTruck, POST, YARD, CAMP, zoneName, downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };
