@@ -170,3 +170,14 @@ This is fiction set on the invented island; it depicts no real government or per
 | 4 | Perang Kirana | Everything he has is on the streets. You do not fight: survive, then stand with the crowd as the real warrant is served |
 
 The player never attacks anyone; the campaign is won by surviving, publishing the evidence and bringing people out.
+
+## Interaction (`E`) and police rules
+
+Press `E` on foot when the prompt shows it (otherwise `E` still turns the camera):
+
+- **Residents**: talk to them; press `E` again to give Rp 10.000. Help up someone who has been knocked down. Each kind act adds a ♥; residents who like you make the police lose your trail a little sooner (up to +30%).
+- **Warung** (blue food carts around town, at the ranger post, in Muara Kayu and at the Jakarta bridge): a meal for Rp 15.000 restores 50 health.
+- **Hospital**: full health for Rp 50.000.
+- **Police station**: with one or two stars you can pay the fine (Rp 150.000 per star) and walk away. Three stars or more is too serious.
+
+The police come after you when you break a rule, and the screen says which one: hitting a pedestrian, taking someone's vehicle or a police car, ramming a police car, and, when a police car is within sight, driving over 100 km/h in town or crashing hard into traffic.

@@ -746,6 +746,18 @@ const jLabel = new Array(JN * JN).fill(''), jPark = [], jSpots = {}, jMap = docu
   board(BRX + 17.5, JKT.z1 - 6, 0, ['JAKARTA PUSAT', 'peta asli · © OpenStreetMap'], '#1f6f3f', '#ffffff', 9, 3.2);
 }
 
+/* --------------------------------------------------- things to interact with */
+const USE = [];      // { x, z, kind, label } - press E beside one
+{
+  const cart = (x, z, solid) => { addBox(x, 0.35, z, 1.7, 0.75, 0.95, '#2f7fd6'); addBox(x, 1.1, z, 1.7, 0.06, 0.95, '#e8e0d0'); for (const sx of [-0.8, 0.8]) addBox(x + sx, 1.1, z - 0.42, 0.06, 1.0, 0.06, '#8a6a45');
+    addBox(x, 2.1, z, 2.1, 0.08, 1.4, '#d7263d'); addBox(x, 1.75, z + 0.48, 1.6, 0.3, 0.04, '#ffd23f'); for (const sx of [-0.6, 0.6]) addBox(x + sx, 0, z, 0.12, 0.35, 0.5, '#222222');
+    if (solid) addCollider(x, z, 1.8, 1.0, 2.2).prop = true; USE.push({ x, z: z + 1.2, kind: 'warung', label: 'eat at the warung (Rp 15.000, +50 health)' }); };
+  for (const [i, j] of [[1, 1], [3, 2], [5, 5], [7, 4], [2, 7], [4, 3], [6, 7], [0, 4], [8, 2], [4, 6]]) { const b = blockAt(i, j); let ok = null; for (let t = 8; t < 52 && !ok; t += 4) if (pointFree(b.x0 + 2.2, b.z0 + t, 1.7) && pointFree(b.x0 + 2.2, b.z0 + t + 1.2, 1)) ok = [b.x0 + 2.2, b.z0 + t]; if (ok) cart(ok[0], ok[1], true); }
+  cart(POST.x - 9, POST.z + 3, true); cart(GAK.x + 7, GAK.z + 6, true); cart(BRX + 9, JKT.z1 - 14, false);
+  const rs = blocks.find(b => b.type === 'rs'), pol = blocks.find(b => b.type === 'polisi');
+  USE.push({ x: rs.cx, z: rs.cz + 15.5, kind: 'rs', label: 'get treated at the hospital (Rp 50.000, full health)' }, { x: pol.cx, z: pol.cz + 10.5, kind: 'polisi', label: 'pay your fine at the police station' });
+}
+
 /* ------------------------------------------------- Nusantara (real outlines) */
 const nuSites = {}, nuHubs = [], nuFleet = [];
 {
@@ -1391,7 +1403,7 @@ function carPairCollide(a, b) {
 /* ------------------------------------------------------------------- state */
 const player = { x: roadC(4) - RW / 2 - 1.5, y: 0.15, z: roadC(4) + P / 2, h: Math.PI / 2, vy: 0, kx: 0, kz: 0, hp: 100, car: null, phase: 0, mesh: makePerson(0x18b3a4, 0x23263a, 0xc68642, 3) };
 const state = { started: false, paused: true, time: 15.2, cash: 50000, hunt: 0, ambushT: 0, wanted: 0, evadeT: 0, bustT: 0, crimeCD: 0, copSpawnCD: 0,
-  dead: null, tokens: 0, jobs: 0, autoRun: false, hq: true, lit: 0, bannerT: 0, tick: 0, t: 0, sprayCD: 0, nightF: 0 };
+  dead: null, tokens: 0, jobs: 0, rep: 0, autoRun: false, hq: true, lit: 0, bannerT: 0, tick: 0, t: 0, sprayCD: 0, nightF: 0 };
 const keys = {};
 player.mesh.g.rotation.order = 'YXZ';
 let camYaw = Math.PI / 2, camPitch = 0.28, camDist = 6, mouseIdle = 9;
@@ -1570,7 +1582,7 @@ function updateHUD() {
   el.zone.textContent = zoneName(player.x, player.z);
   el.speed.innerHTML = c ? Math.round(c.speed * 3.6) + '<small>km/j</small>' : '';
   el.carname.textContent = c ? c.spec.name + (c.spec.air ? ' · ' + Math.round(c.ay - groundY(c.x, c.z)) + ' m' : c.spec.era ? ' · ' + c.spec.era : '') : (state.autoRun ? 'RUN MODE ON · X = walk' : 'WALK · hold Shift or press X to run');
-  el.tokens.textContent = `◆ ${state.tokens}/${tokens.length}  ·  jobs ${state.jobs}  ·  rimba ${rimba.stage}  ·  kayu ${CAMPS[0].stage}  ·  korupsi ${CAMPS[1].stage}`;
+  el.tokens.textContent = `◆ ${state.tokens}/${tokens.length}  ·  jobs ${state.jobs}  ·  rimba ${rimba.stage}  ·  kayu ${CAMPS[0].stage}  ·  korupsi ${CAMPS[1].stage}  ·  ♥ ${state.rep}`;
   el.radio.textContent = '♪ ' + audio.stationName() + '  [R next · T game/live]';
   el.job.innerHTML = job.m ? `<span style="color:#ffd23f">${job.m.title}</span><br>${job.m.steps[job.m.step].text}${stepNote()}` : 'Follow the <span style="color:#35e0ff">blue beam</span> to pick up a job. <span style="color:#5dff8a">Green</span> is the respray garage. <span style="color:#9dff5a">Lime</span>: forest ranger post, out west. <span style="color:#ffa23a">Orange</span> and <span style="color:#ff5a7a">red</span>: timber and corruption cases, out east. Seven island missions wait in <b>Nusantara</b>, far south by air or sea. <b>U</b>: upgrades. Expose the corrupt and they will come for you.';
   el.timer.textContent = job.m && job.m.t != null ? Math.max(0, Math.ceil(job.m.t)) + ' s' : '';
@@ -1578,7 +1590,7 @@ function updateHUD() {
   if (!state.dead) {
     if (c) { if (c.burnT > 0) pr = 'It is going to blow! Press <b>F</b> to bail out'; else if (c.spec.air) pr = c.spec.air === 'heli' ? '<b>Space</b> up · <b>C</b> down · <b>W S</b> forward / back · <b>A D</b> turn' : '<b>W</b> throttle · <b>Space</b> climb (needs speed) · <b>C</b> descend · <b>A D</b> turn'; }
     else if (state.hidden) pr = 'Hiding inside. Press <b>C</b> to come out';
-    else { const n = nearestCar(), w = player.wall; if (n) pr = `Press <b>F</b> to ${n.mode === 'traffic' ? 'take' : 'get on'} the ${n.spec.name}`; else if (player.y > 3 && !player.air && !player.climbing) pr = 'Way down: step off the edge and hold <b>C</b> to climb down';
+    else { const n = nearestCar(), w = player.wall, u = useTarget(); if (u) pr = `Press <b>E</b> to ${u.label}` + (n ? ` · <b>F</b> ${n.spec.name}` : ''); else if (n) pr = `Press <b>F</b> to ${n.mode === 'traffic' ? 'take' : 'get on'} the ${n.spec.name}`; else if (player.y > 3 && !player.air && !player.climbing) pr = 'Way down: step off the edge and hold <b>C</b> to climb down';
       else if (w && w.h < 90 && !player.climbing) pr = 'Hold <b>Space</b> to climb' + (!w.prop && w.h >= 3 && player.y < 0.5 ? ' · <b>C</b> to hide inside' : ''); }
   }
   el.prompt.innerHTML = pr; el.prompt.style.display = pr ? 'block' : 'none';
@@ -1883,6 +1895,31 @@ function updateCamps(dt) {
 }
 
 /* -------------------------------------------------------------- wanted/cops */
+const TALK = ['Selamat siang! Hot today, isn\'t it?', 'Careful on the road, the angkot drivers never look.', 'The warung on the corner does the best nasi goreng.', 'They say the regent\'s friends own half of Muara Kayu.', 'My cousin is a ranger out west. The peat fires get worse every dry season.',
+  'Have you been to Jakarta? Just follow the avenue north over the bridge.', 'If the police chase you, do not run forever. Hide, or pay your fine at the station.', 'A becak is slow, but nobody ever crashed one at 100 km/h.', 'From the south beach you can fly to all of Nusantara.', 'Mind the speed in town. The police fine anyone over 100.'];
+function useTarget() {      // what E would act on right now
+  if (player.car || state.dead || state.hidden) return null; let best = null, bd = 3;
+  for (const p of peds) { if (!p.m.g.visible) continue; const d = dist2(p.x, p.z, player.x, player.z); if (d < bd) { bd = d; best = { ped: p, label: p.st === 'down' ? 'help them up' : p.talk > 0 ? 'give Rp 10.000' : 'talk' }; } }
+  for (const u of USE) { const d = dist2(u.x, u.z, player.x, player.z); if (d < Math.min(bd, 2.6)) { bd = d; best = u; } }
+  return best;
+}
+function interact() {
+  const t = useTarget(); if (!t) return;
+  const pay = n => { if (state.cash < n) { banner('', 'Not enough money', '#ff6b81', 2); sfx.fail(); return false; } state.cash -= n; return true; };
+  if (t.ped) { const p = t.ped;
+    if (p.st === 'down') { p.st = 'walk'; p.y = groundY(p.x, p.z); p.flee = 0; p.talk = 3; p.m.g.rotation.set(0, 0, 0); state.rep++; banner('', '"Terima kasih..." You helped them up.  ♥ ' + state.rep, '#7dffb0', 2.5); sfx.pick(); }
+    else if (p.talk > 0) { if (pay(10000)) { state.rep++; p.talk = 3; banner('', '"Terima kasih banyak!"  ♥ ' + state.rep, '#7dffb0', 2.5); sfx.pick(); } }
+    else if (p.flee > 0) banner('', 'They are too scared to talk.', '#fff', 2);
+    else { p.talk = 5; banner('', '"' + TALK[Math.floor(Math.random() * TALK.length)] + '"  ·  E again: give Rp 10.000', '#fff', 5); sfx.pick(); }
+  } else if (t.kind === 'warung') { if (player.hp >= maxHp()) banner('', 'You are not hungry.', '#fff', 2); else if (pay(15000)) { player.hp = Math.min(maxHp(), player.hp + 50); banner('', 'Nasi goreng, es teh. Enak!  +50', '#7dffb0', 2.5); sfx.pick(); } }
+  else if (t.kind === 'rs') { if (player.hp >= maxHp()) banner('', 'The nurse says you are fine.', '#fff', 2); else if (pay(50000)) { player.hp = maxHp(); banner('', 'Patched up at the hospital.', '#7dffb0', 2.5); sfx.pick(); } }
+  else if (t.kind === 'polisi') { if (!state.wanted) banner('', 'Nothing against your name.', '#fff', 2); else if (state.hunt) banner('', 'These are not real police. Paying will not help.', '#ff6b81', 3); else if (state.wanted > 2) banner('', 'Too serious for a fine. Lose them first.', '#ff6b81', 3);
+    else if (pay(150000 * state.wanted)) { state.wanted = 0; state.evadeT = 0; for (const c of cars) if (c.mode === 'chase') toTraffic(c); banner('DENDA DIBAYAR', 'Fine paid. You are free to go.', '#7dffb0', 3); sfx.clear(); } }
+}
+function copSees(r = 60) { for (const c of cars) if (c.spec.key === 'polisi' && c.mode !== 'idle' && c.mode !== 'wreck' && c !== player.car && dist2(c.x, c.z, player.x, player.z) < r) return true; return false; }
+function offence(why, n, floor) {      // a broken rule: tell the player why the police are coming
+  const before = state.wanted; crime(n, floor); if (state.wanted > before && !state.hunt) banner('', 'PELANGGARAN · ' + why, '#4dc3ff', 3);
+}
 function crime(n, floor) {
   const before = state.wanted;
   state.wanted = floor ? Math.max(state.wanted, n) : Math.min(5, state.wanted + n); state.evadeT = 0;
@@ -1894,7 +1931,8 @@ function onCarImpact(a, b, v) {
   if (pc === a || pc === b) {
     const o = pc === a ? b : a;
     if (v > 3) { sfx.crash(v); if (v > 6) sparks((a.x + b.x) / 2, (a.z + b.z) / 2, 6); }
-    if (v > 7 && o.spec.key === 'polisi' && state.crimeCD <= 0) { crime(1); state.crimeCD = 4; }
+    if (v > 7 && o.spec.key === 'polisi' && state.crimeCD <= 0) { offence('Ramming a police car', 1); state.crimeCD = 4; }
+    else if (v > 8 && o.spec.key !== 'polisi' && o.mode === 'traffic' && state.crimeCD <= 0 && copSees()) { offence('Tabrak lari: you hit another vehicle', 1); state.crimeCD = 6; }
     if (pc.spec.bike && v > 9) thrownOff(v); else if (v > 16) hurt((v - 16) * 1.5);
   }
 }
@@ -1925,6 +1963,7 @@ function updateWanted(dt) {
     if (state.ambushT <= 0) { setHunt(0); banner('MEREKA MUNDUR', 'They gave up, for now.', '#7dffb0', 3); sfx.clear(); }
   }
   if (state.hunt && state.wanted < state.hunt) state.wanted = state.hunt;
+  { const c = player.car; if (c && !c.spec.air && !c.spec.boat && c.speed > 27.8 && state.crimeCD <= 0 && state.wanted < 2 && Math.abs(c.x) < BOUND && Math.abs(c.z) < BOUND && copSees(55)) { offence('Ngebut: over 100 km/h in town', 1); state.crimeCD = 12; } }
   let near = 1e9, n = 0;
   for (const c of cars) {
     if (c.spec.key !== 'polisi' || c.mode === 'idle' || c.mode === 'wreck') continue;
@@ -1940,7 +1979,7 @@ function updateWanted(dt) {
   }
   const perch = !player.car && player.y > 6 && surfaceAt(player.x, player.z, player.y) > 6 && cells[cellIndex(player.x, player.z)].some(b => b.tree && Math.abs(player.x - (b.minX + b.maxX) / 2) < 1.2 && Math.abs(player.z - (b.minZ + b.maxZ) / 2) < 1.2);
   const unseen = (state.hidden && !state.hidden.seen) || perch || (player.car && player.car.spec.air && player.car.ay > 30);
-  if (near < 80 && !unseen) state.evadeT = 0; else state.evadeT += dt * (unseen ? 2 : 1) * (1 + 0.25 * skill.siluman);
+  if (near < 80 && !unseen) state.evadeT = 0; else state.evadeT += dt * (unseen ? 2 : 1) * (1 + 0.25 * skill.siluman) * (1 + Math.min(10, state.rep) * 0.03);
   if (state.hunt) state.evadeT = Math.min(state.evadeT, 5);
   if (state.evadeT > 9 + state.wanted * 2) {
     state.wanted = 0; banner('LOLOS!', 'You lost the police', '#7dffb0', 2.5); sfx.clear();
@@ -2014,7 +2053,7 @@ function enterCar(c) {
     p.b = blocks[cellIndex(c.x, c.z)]; p.st = 'walk'; p.flee = 8; p.y = groundY(c.x, c.z); p.m.g.rotation.set(0, 0, 0);
     p.x = c.x + Math.cos(c.h) * 1.8; p.z = c.z - Math.sin(c.h) * 1.8;
     let bk = 0, bd = 1e9; for (let k = 0; k < 4; k++) { const q = pedCorner(p, k), d = dist2(q[0], q[1], p.x, p.z); if (d < bd) { bd = d; bk = k; } } p.k = bk;
-    if (c.spec.key === 'polisi') crime(2); else if (state.wanted < 2) crime(1);
+    if (c.spec.key === 'polisi') offence('Stealing a police car', 2); else if (state.wanted < 2) offence('Taking someone\'s vehicle', 1);
   }
   if (c.mode === 'chase') crime(2);
   c.mode = 'player'; c.abandoned = false; player.car = c; player.mesh.g.visible = false; if (c.rider) c.rider.visible = true;
@@ -2213,6 +2252,7 @@ function updatePeds(dt) {
       if (p.t > 9 && dist2(p.x, p.z, player.x, player.z) > 30 || p.t > 25) spawnPed(p, 110);
       continue;
     }
+    if (p.talk > 0) { p.talk -= dt; p.h += wrapA(Math.atan2(player.x - p.x, player.z - p.z) - p.h) * Math.min(1, dt * 8); animPerson(p.m, 0, 0); p.m.g.position.set(p.x, p.y, p.z); p.m.g.rotation.y = p.h; if (p.flee > 0 || dist2(p.x, p.z, player.x, player.z) > 6) p.talk = 0; continue; }
     const tgt = pedCorner(p, p.k), dx = tgt[0] - p.x, dz = tgt[1] - p.z, d = Math.hypot(dx, dz);
     if (p.flee > 0) p.flee -= dt;
     const sp = p.flee > 0 ? 5.5 : p.sp;
@@ -2231,7 +2271,7 @@ function updatePeds(dt) {
         if (q >= r) continue;
         if (c.speed > 4.5) {
           knockPed(p, c.vx * 0.9, c.vz * 0.9);
-          if (c === player.car) { crime(1); sfx.crash(12); }
+          if (c === player.car) { offence('Hitting a pedestrian', 1); sfx.crash(12); }
         } else { p.x += qx / (q || 1) * (r - q); p.z += qz / (q || 1) * (r - q); if (c === player.car) p.flee = 4; }
         break;
       }
@@ -2292,7 +2332,7 @@ const camT = new THREE.Vector3();
 function updateCamera(dt) {
   const c = player.car; mouseIdle += dt;
   if (keys.ArrowLeft && !c) camYaw += dt * 2.2; if (keys.ArrowRight && !c) camYaw -= dt * 2.2;
-  if (keys.KeyQ) { camYaw += dt * 2.2; mouseIdle = 0; } if (keys.KeyE) { camYaw -= dt * 2.2; mouseIdle = 0; }
+  if (keys.KeyQ) { camYaw += dt * 2.2; mouseIdle = 0; } if (keys.KeyE && !useTarget()) { camYaw -= dt * 2.2; mouseIdle = 0; }
   if (c && mouseIdle > 1.2 && c.speed > 1.5) camYaw += wrapA(c.h + (c.vF < -2 ? Math.PI : 0) - camYaw) * Math.min(1, dt * 3.2);
   camT.set(player.x, player.y + (c ? 1.5 : 1.55), player.z);
   const want = c ? (c.spec.air ? 15 : c.spec.bike ? 6.5 : 8.5) + c.speed * 0.07 : 5.6;
@@ -2407,6 +2447,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyF' && state.hidden) return toggleHide();
   if (e.code === 'KeyF' && !state.dead && !player.entering) { if (player.car) exitCar(false); else { const c = nearestCar(); if (c) tryEnter(c); } }
   if (e.code === 'KeyH' && player.car && player.car.spec.bell) sfx.bell();
+  if (e.code === 'KeyE') interact();
   if (e.code === 'KeyU') toggleSkills();
   if (skillEl.style.display !== 'none' && /^Digit[1-7]$/.test(e.code)) buySkill(SKILLS[+e.code[5] - 1][0]);
   if (e.code === 'KeyM') audio.toggleMute();
@@ -2476,5 +2517,5 @@ function frame(now) {
 }
 updateHUD();
 requestAnimationFrame(frame);
-window.__game = { scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
+window.__game = { USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
   isLand, surfaceAt, toggleHide, isLand2: isLand, rimba, rimbaObj, startRimba, CAMPS, muaraObj, blackCar, superCar, logTruck, POST, YARD, CAMP, zoneName, downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };
