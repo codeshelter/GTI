@@ -154,3 +154,19 @@ One mission per island group, each built on a real, current problem there:
 The mission texts are written from general knowledge of these issues and have not been checked against sources for this project; treat figures in them as approximate.
 
 **Data and licence.** `src/nusantara.js` holds province outlines generated from the Overture Maps release 2026-12-16.0 (divisions), built on **© OpenStreetMap contributors** data, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/). `tools/` has the scripts that fetch and convert the map data.
+
+## Darurat Kirana — when the exposed strike back
+
+This is fiction set on the invented island; it depicts no real government or person.
+
+- **Retaliation.** After a timber or corruption case there is an even chance the network sends hired men after you: black cars hunt you for 50 seconds and cannot be shaken off the usual way. Hide (`C`), climb, swim, fly or outrun them. If they catch you, you are "disappeared" (`DILENYAPKAN`) and wake up back at the hospital.
+- **The emergency campaign.** Once you have closed your first corruption case, a red marker appears at the people's post on Alun-Alun Kirana:
+
+| # | Mission | What happens |
+| --- | --- | --- |
+| 1 | Fitnah | The exposed regent declares an emergency and signs a false warrant. Escape the city to the customary village in the forest |
+| 2 | Siarkan Bukti | Upload the evidence from the ranger post while they close in, then carry the originals across the island to the commission |
+| 3 | Rakyat Bergerak | Call the market traders and the kampung to the square, on foot, while hunted |
+| 4 | Perang Kirana | Everything he has is on the streets. You do not fight: survive, then stand with the crowd as the real warrant is served |
+
+The player never attacks anyone; the campaign is won by surviving, publishing the evidence and bringing people out.

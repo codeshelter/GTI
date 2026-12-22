@@ -1385,7 +1385,7 @@ function carPairCollide(a, b) {
 
 /* ------------------------------------------------------------------- state */
 const player = { x: roadC(4) - RW / 2 - 1.5, y: 0.15, z: roadC(4) + P / 2, h: Math.PI / 2, vy: 0, kx: 0, kz: 0, hp: 100, car: null, phase: 0, mesh: makePerson(0x18b3a4, 0x23263a, 0xc68642, 3) };
-const state = { started: false, paused: true, time: 15.2, cash: 50000, wanted: 0, evadeT: 0, bustT: 0, crimeCD: 0, copSpawnCD: 0,
+const state = { started: false, paused: true, time: 15.2, cash: 50000, hunt: 0, ambushT: 0, wanted: 0, evadeT: 0, bustT: 0, crimeCD: 0, copSpawnCD: 0,
   dead: null, tokens: 0, jobs: 0, autoRun: false, hq: true, lit: 0, bannerT: 0, tick: 0, t: 0, sprayCD: 0, nightF: 0 };
 const keys = {};
 player.mesh.g.rotation.order = 'YXZ';
@@ -1544,7 +1544,7 @@ function drawMap() {
   dot(tm(SPRAY.x, SPRAY.z, false), '#5dff8a', 4);
   for (const k of cars) if (k.mode === 'chase') dot(tm(k.x, k.z, false), (state.t * 4 | 0) % 2 ? '#ff3344' : '#3366ff', 4);
   if (job.spot && !job.m) dot(tm(job.spot.x, job.spot.z, true), '#35e0ff', 6);
-  if (!job.m) { dot(tm(POST.x, POST.z, true), '#9dff5a', 5); for (const k of CAMPS) dot(tm(k.pos.x, k.pos.z, !k.nus || player.z > 1500), k.css, 5); }
+  if (!job.m) { dot(tm(POST.x, POST.z, true), '#9dff5a', 5); for (const k of CAMPS) if (!(k.lock && k.lock())) dot(tm(k.pos.x, k.pos.z, !k.nus || player.z > 1500), k.css, 5); }
   if (job.m) { const t = jobTarget(); if (t) dot(tm(t.x, t.z, true), '#ffd23f', 6); }
   const n = tm(player.x, player.z - 1000, true); c.fillStyle = '#fff'; c.font = 'bold 13px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('U', n[0], n[1]);
   const h = player.car ? player.car.h : player.h, fx = Math.sin(h), fz = Math.cos(h), dx = fx * ca - fz * sa, dy = fx * sa + fz * ca;
@@ -1567,7 +1567,7 @@ function updateHUD() {
   el.carname.textContent = c ? c.spec.name + (c.spec.air ? ' · ' + Math.round(c.ay - groundY(c.x, c.z)) + ' m' : c.spec.era ? ' · ' + c.spec.era : '') : (state.autoRun ? 'RUN ON [X]' : '');
   el.tokens.textContent = `◆ ${state.tokens}/${tokens.length}  ·  jobs ${state.jobs}  ·  rimba ${rimba.stage}  ·  kayu ${CAMPS[0].stage}  ·  korupsi ${CAMPS[1].stage}`;
   el.radio.textContent = '♪ ' + audio.stationName() + '  [R next · T game/live]';
-  el.job.innerHTML = job.m ? `<span style="color:#ffd23f">${job.m.title}</span><br>${job.m.steps[job.m.step].text}${stepNote()}` : 'Follow the <span style="color:#35e0ff">blue beam</span> to pick up a job. <span style="color:#5dff8a">Green</span> is the respray garage. <span style="color:#9dff5a">Lime</span>: forest ranger post, out west. <span style="color:#ffa23a">Orange</span> and <span style="color:#ff5a7a">red</span>: timber and corruption cases, out east. Seven island missions wait in <b>Nusantara</b>, far south by air or sea. <b>U</b>: upgrades.';
+  el.job.innerHTML = job.m ? `<span style="color:#ffd23f">${job.m.title}</span><br>${job.m.steps[job.m.step].text}${stepNote()}` : 'Follow the <span style="color:#35e0ff">blue beam</span> to pick up a job. <span style="color:#5dff8a">Green</span> is the respray garage. <span style="color:#9dff5a">Lime</span>: forest ranger post, out west. <span style="color:#ffa23a">Orange</span> and <span style="color:#ff5a7a">red</span>: timber and corruption cases, out east. Seven island missions wait in <b>Nusantara</b>, far south by air or sea. <b>U</b>: upgrades. Expose the corrupt and they will come for you.';
   el.timer.textContent = job.m && job.m.t != null ? Math.max(0, Math.ceil(job.m.t)) + ' s' : '';
   let pr = '';
   if (!state.dead) {
@@ -1615,7 +1615,7 @@ function startJob() {
   }
   job.m.step = 0; job.m.t = null; enterStep();
 }
-function enterStep() { const s = job.m.steps[job.m.step]; if (s.time) job.m.t = s.time; s.prog = 0; s.near = s.far = 0; }
+function enterStep() { const s = job.m.steps[job.m.step]; state.ambushT = 0; setHunt(s.hunt); if (s.time) job.m.t = s.time; s.prog = 0; s.near = s.far = 0; }
 function jobTarget() { const s = job.m.steps[job.m.step]; return s.car || s.chase || s.tail || s.pos; }
 function stepNote() {
   const s = job.m.steps[job.m.step];
@@ -1625,7 +1625,8 @@ function stepNote() {
   return '';
 }
 function endJob(ok, why) {
-  const m = job.m; job.m = null; objMarker.visible = false; job.wait = 4;
+  const m = job.m; job.m = null; objMarker.visible = false; job.wait = 4; setHunt(0);
+  if (ok && m.camp && !m.camp.nus && !m.camp.war && Math.random() < 0.5) state.ambushT = 58;
   if (ok) {
     state.cash += m.reward; sfx.pass();
     if (m.rimba) { rimba.stage++; banner(rimba.stage % 7 ? 'MISI BERES!' : 'RIMBA TERJAGA!', (rimba.stage % 7 ? 'Report back to the ranger post for the next patrol.  +' : 'The forest is safe, for now. The patrols never end.  +') + rupiah(m.reward), '#9dff5a', 5); }
@@ -1639,7 +1640,7 @@ function updateJob(dt) {
   if (!job.m) {
     rimba.cd -= dt;
     if (rimba.cd <= 0 && !state.dead && dist2(player.x, player.z, POST.x, POST.z) < 4.5) return startRimba();
-    for (const k of CAMPS) { k.cd -= dt; if (k.cd <= 0 && !state.dead && dist2(player.x, player.z, k.pos.x, k.pos.z) < 4.5) return startCamp(k); }
+    for (const k of CAMPS) { k.cd -= dt; if (k.cd <= 0 && !state.dead && !(k.lock && k.lock()) && dist2(player.x, player.z, k.pos.x, k.pos.z) < 4.5) return startCamp(k); }
     if (job.wait > 0) { job.wait -= dt; if (job.wait <= 0) newJobSpot(); return; }
     if (job.spot && !state.dead && dist2(player.x, player.z, job.spot.x, job.spot.z) < 4.5) startJob();
     return;
@@ -1837,6 +1838,29 @@ const CAMPS = [
     mk('maluku', 'hMal', 0x6f8cff, '#8fa6ff', 'JAGA LAUT ARAFURA', 950000, 'LAUT TERJAGA!', 'The Banda and Arafura seas are among Indonesia\'s richest fishing grounds and a target for illegal, unreported fishing; blast fishing with home-made bombs also destroys the reefs that small-scale fishers in Maluku depend on.', () => [
       st('seram', 'A boat is blast-fishing on the reef north of Ambon, off Seram. Go alongside and inspect it: take a boat or a helicopter.', { r: 10, hold: 4 }), st('banda', 'An unlicensed trawler is working the Banda Sea to the south-east. Inspect it.', { r: 10, hold: 4 }), st('aru', 'Last one: a trawler with no papers off the Aru islands in the Arafura Sea, far to the east.', { r: 10, hold: 4 })]));
 }
+
+/* ----------- Darurat Kirana: what happens when the exposed turn the state's power on the one who exposed them (fiction) */
+{
+  const near = (x, z) => { for (let r = 0; r < 30; r += 2) for (let a = 0; a < 6.28; a += 0.7) { const px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r; if (pointFree(px, pz, 1.5)) return { x: px, z: pz }; } return { x, z }; };
+  const blk = t => blocks.find(b => b.type === t), al = blk('alun'), posko = near(al.x0 + 3, al.z0 + 3), corner = t => { const b = blk(t); return near(b.x0 - 3, b.z0 - 3); };
+  CAMPS.push({ key: 'perang', war: true, pos: posko, color: 0xff3b4f, css: '#ff3b4f', n: 4, stage: 0, cd: 0, finale: 'RAKYAT MENANG!', lock: () => CAMPS[1].stage < 1, facts: [
+    'Turning the law on critics is an old tactic: whistleblowers and activists get hit with defamation suits or invented charges. Indonesia\'s 2009 Environment Law has an anti-SLAPP article meant to shield people who defend the environment.',
+    'Evidence that only one person holds can be made to vanish along with that person. Evidence that thousands have seen cannot.',
+    'In 1998, peaceful mass protest by students and ordinary citizens ended 32 years of authoritarian rule in Indonesia. It is remembered as Reformasi.',
+    'No office is above the law. Abusing public authority for private gain is itself a crime under Indonesia\'s anti-corruption law.'],
+    build: (i, lvl) => i === 0 ? { title: 'FITNAH', reward: 900000, steps: [
+        { pos: ADAT, r: 9, hunt: 3, text: 'The regent you exposed has declared an emergency and signed a false warrant with your name on it. His men are coming. Get out of the city to the customary village in the western forest, which will shelter you.' }] }
+      : i === 1 ? { title: 'SIARKAN BUKTI', reward: 1000000, steps: [
+        { pos: { x: POST.x, z: POST.z + 6 }, r: 7, hold: 15, hunt: 3, text: 'They want you gone before the files get out. Upload the evidence from the ranger post radio link: stay there until it is sent.' },
+        { pos: KYARD, r: 7, hunt: 4, text: 'It is out. Now put the originals in the commission\'s hands in Muara Kayu, across the whole island. They will try to stop you on the road.' }] }
+      : i === 2 ? { title: 'RAKYAT BERGERAK', reward: 1000000, steps: [
+        { pos: corner('pasar'), r: 6, hold: 4, foot: true, hunt: 3, text: 'People have seen the files. Speak to the traders at Pasar Lama (on foot): ask them to come to the square.' },
+        { pos: corner('masjid'), r: 6, hold: 4, foot: true, hunt: 3, text: 'Now the neighbourhood of Kampung Melati (on foot).' },
+        { pos: posko, r: 6, hold: 5, foot: true, hunt: 4, text: 'Back to the people\'s post at Alun-Alun Kirana (on foot). The square is filling up.' }] }
+      : { title: 'PERANG KIRANA', reward: 2000000, steps: [
+        { pos: posko, r: 1e6, hold: Math.min(90, 60 + lvl * 10), hunt: 5, text: 'The regent has ordered everything he has onto the streets to make you disappear. Do not fight them: survive. Hide (C), climb, swim, fly, keep moving.' },
+        { pos: BUP, r: 8, hold: 6, foot: true, hunt: 4, text: 'The crowd has surrounded the regent\'s office in Praja Kirana and his men are deserting. Go there and stand with the investigators as they serve the real warrant (on foot).' }] } });
+}
 for (const k of CAMPS) { k.marker = makeMarker(k.color, 3); k.marker.position.set(k.pos.x, 0, k.pos.z); k.marker.visible = true; }
 function startCamp(k) {
   const i = k.stage % k.n, lvl = Math.floor(k.stage / k.n);
@@ -1847,7 +1871,7 @@ function startCamp(k) {
 }
 function updateCamps(dt) {
   const O = muaraObj;
-  for (const k of CAMPS) { k.marker.visible = !job.m; k.marker.scale.copy(jobMarker.scale); }
+  for (const k of CAMPS) { k.marker.visible = !job.m && !(k.lock && k.lock()); k.marker.scale.copy(jobMarker.scale); }
   if (O.escort) { const g = O.escort.g; g.visible = !player.car; g.position.set(player.x - Math.cos(player.h) * 0.9 - Math.sin(player.h) * 0.5, player.y, player.z + Math.sin(player.h) * 0.9 - Math.cos(player.h) * 0.5); g.rotation.y = player.h; }
   if (player.x < BOUND - 200) return;
   if (O.sawOn) { O.blade.rotation.x += dt * 30; rimba.sawT -= dt; const d = dist2(player.x, player.z, SAW.x, SAW.z); if (rimba.sawT <= 0 && d < 150) { rimba.sawT = mr(0.5, 1.3); sfx.saw(clamp(1 - d / 150, 0.04, 0.8)); } }
@@ -1883,8 +1907,19 @@ function toggleSkills(on = skillEl.style.display === 'none') { skillEl.style.dis
 skillEl.addEventListener('click', e => { const r = e.target.closest('[data-k]'); if (r) buySkill(r.dataset.k); });
 function hurt(n) { if (!state.dead) player.hp -= n; }
 function thrownOff(v) { const c = player.car; exitCar(true); hurt(v * 1.6); player.kx = c.vx * 0.5; player.kz = c.vz * 0.5; player.vy = 4; }
+function setHunt(n) {      // the corrupt network's hired men: black cars that will not give up while the hunt lasts
+  n = n || 0; if (!!n !== !!state.hunt) for (const c of cars) if (c.spec.key === 'polisi') setPaint(c, n ? 0x15171c : 0xf2f2f2);
+  if (!n && state.hunt) { state.wanted = 0; state.evadeT = 0; for (const c of cars) if (c.mode === 'chase') toTraffic(c); }
+  state.hunt = n;
+}
 function updateWanted(dt) {
   state.crimeCD -= dt; state.copSpawnCD -= dt;
+  if (state.ambushT > 0 && !job.m && !state.dead) {      // retaliation after a case: they come for you
+    state.ambushT -= dt;
+    if (!state.hunt && state.ambushT < 50) { setHunt(2); banner('SERANGAN BALIK', 'The network you exposed has sent hired men after you. Hide (C), climb or outrun them for 50 seconds.', '#ff3b4f', 6); sfx.star(); }
+    if (state.ambushT <= 0) { setHunt(0); banner('MEREKA MUNDUR', 'They gave up, for now.', '#7dffb0', 3); sfx.clear(); }
+  }
+  if (state.hunt && state.wanted < state.hunt) state.wanted = state.hunt;
   let near = 1e9, n = 0;
   for (const c of cars) {
     if (c.spec.key !== 'polisi' || c.mode === 'idle' || c.mode === 'wreck') continue;
@@ -1901,12 +1936,13 @@ function updateWanted(dt) {
   const perch = !player.car && player.y > 6 && surfaceAt(player.x, player.z, player.y) > 6 && cells[cellIndex(player.x, player.z)].some(b => b.tree && Math.abs(player.x - (b.minX + b.maxX) / 2) < 1.2 && Math.abs(player.z - (b.minZ + b.maxZ) / 2) < 1.2);
   const unseen = (state.hidden && !state.hidden.seen) || perch || (player.car && player.car.spec.air && player.car.ay > 30);
   if (near < 80 && !unseen) state.evadeT = 0; else state.evadeT += dt * (unseen ? 2 : 1) * (1 + 0.25 * skill.siluman);
+  if (state.hunt) state.evadeT = Math.min(state.evadeT, 5);
   if (state.evadeT > 9 + state.wanted * 2) {
     state.wanted = 0; banner('LOLOS!', 'You lost the police', '#7dffb0', 2.5); sfx.clear();
     for (const c of cars) if (c.mode === 'chase') toTraffic(c);
   }
   const slow = player.car ? player.car.speed < 2.5 : true;
-  if (near < (player.car ? 7.5 : 5.5) && slow && !state.dead && player.y < 3 && !(state.hidden && !state.hidden.seen)) { state.bustT += dt; if (state.bustT > 2.2) die('DITANGKAP', '#4dc3ff'); }
+  if (near < (player.car ? 7.5 : 5.5) && slow && !state.dead && player.y < 3 && !(state.hidden && !state.hidden.seen)) { state.bustT += dt; if (state.bustT > 2.2) die(state.hunt ? 'DILENYAPKAN' : 'DITANGKAP', state.hunt ? '#ff3b4f' : '#4dc3ff'); }
   else state.bustT = Math.max(0, state.bustT - dt * 0.5);
 }
 function toggleHide() {
@@ -1920,8 +1956,8 @@ function toggleHide() {
 function die(text, color) {
   if (state.dead) return;
   if (state.hidden) { state.hidden = null; player.mesh.g.visible = true; }
-  state.dead = { t: 0, type: text }; banner(text, text === 'TEWAS' ? 'Wasted - patched up at the hospital' : 'Busted - the police took a fine', color, 3.2);
-  el.fade.style.opacity = 0.85; sfx.fail();
+  state.dead = { t: 0, type: text }; banner(text, text === 'TEWAS' ? 'Wasted - patched up at the hospital' : text === 'DILENYAPKAN' ? 'They made you disappear. Friends got you out: try again.' : 'Busted - the police took a fine', color, 3.2);
+  el.fade.style.opacity = 0.85; sfx.fail(); state.ambushT = 0; setHunt(0);
   if (job.m) { const m = job.m; job.m = null; objMarker.visible = false; job.wait = 5; if (missionCar.mode !== 'idle' && player.car !== missionCar) hideCar(missionCar); if (m.fail) m.fail(); if (m.rimba) rimba.cd = 5; if (m.camp) m.camp.cd = 5; }
 }
 function respawn() {
@@ -2435,5 +2471,5 @@ function frame(now) {
 }
 updateHUD();
 requestAnimationFrame(frame);
-window.__game = { NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
+window.__game = { setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
   isLand, surfaceAt, toggleHide, isLand2: isLand, rimba, rimbaObj, startRimba, CAMPS, muaraObj, blackCar, superCar, logTruck, POST, YARD, CAMP, zoneName, downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };
