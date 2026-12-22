@@ -2256,7 +2256,7 @@ function updatePlayer(dt) {
     const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
     mx = fx * f - fz * s; mz = fz * f + fx * s;
   }
-  const wet = !isLand(player.x, player.z), ml = Math.hypot(mx, mz), run = (keys.ShiftLeft || keys.ShiftRight) !== state.autoRun, sp = wet ? (run ? 4.6 : 2.8) * (1 + 0.15 * skill.renang) : (run ? 8.6 : 4.2) * (1 + 0.07 * skill.lari);
+  const wet = !isLand(player.x, player.z), ml = Math.hypot(mx, mz), run = !!(keys.ShiftLeft || keys.ShiftRight) !== state.autoRun, sp = wet ? (run ? 4.6 : 2.8) * (1 + 0.15 * skill.renang) : (run ? 8.6 : 4.2) * (1 + 0.07 * skill.lari);
   if (ml > 0) { mx /= ml; mz /= ml; player.h += wrapA(Math.atan2(mx, mz) - player.h) * Math.min(1, dt * 12); const ph = player.phase; player.phase += dt * sp * 2.4; if (Math.floor(ph / Math.PI) !== Math.floor(player.phase / Math.PI) && !player.air && !wet) sfx.step(sp > 5); }
   player.x += (mx * sp + player.kx) * dt; player.z += (mz * sp + player.kz) * dt;
   const kd = Math.exp(-4 * dt); player.kx *= kd; player.kz *= kd;
