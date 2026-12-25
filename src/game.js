@@ -1402,7 +1402,7 @@ function carPairCollide(a, b) {
 
 /* ------------------------------------------------------------------- state */
 const player = { x: roadC(4) - RW / 2 - 1.5, y: 0.15, z: roadC(4) + P / 2, h: Math.PI / 2, vy: 0, kx: 0, kz: 0, hp: 100, car: null, phase: 0, mesh: makePerson(0x18b3a4, 0x23263a, 0xc68642, 3) };
-const state = { started: false, paused: true, time: 15.2, cash: 50000, hunt: 0, ambushT: 0, wanted: 0, evadeT: 0, bustT: 0, crimeCD: 0, copSpawnCD: 0,
+const state = { started: false, paused: true, time: 15.2, cash: 50000, hunt: 0, ambushT: 0, anger: 35, tax: 0.05, taxT: 150, taxPaid: 0, newsT: 60, unrest: 0, wanted: 0, evadeT: 0, bustT: 0, crimeCD: 0, copSpawnCD: 0,
   dead: null, tokens: 0, jobs: 0, rep: 0, autoRun: false, hq: true, lit: 0, bannerT: 0, tick: 0, t: 0, sprayCD: 0, nightF: 0 };
 const keys = {};
 player.mesh.g.rotation.order = 'YXZ';
@@ -1582,9 +1582,9 @@ function updateHUD() {
   el.zone.textContent = zoneName(player.x, player.z);
   el.speed.innerHTML = c ? Math.round(c.speed * 3.6) + '<small>km/j</small>' : '';
   el.carname.textContent = c ? c.spec.name + (c.spec.air ? ' · ' + Math.round(c.ay - groundY(c.x, c.z)) + ' m' : c.spec.era ? ' · ' + c.spec.era : '') : (state.autoRun ? 'RUN MODE ON · X = walk' : 'WALK · hold Shift or press X to run');
-  el.tokens.textContent = `◆ ${state.tokens}/${tokens.length}  ·  jobs ${state.jobs}  ·  rimba ${rimba.stage}  ·  kayu ${CAMPS[0].stage}  ·  korupsi ${CAMPS[1].stage}  ·  ♥ ${state.rep}`;
+  el.tokens.textContent = `◆ ${state.tokens}/${tokens.length}  ·  jobs ${state.jobs}  ·  rimba ${rimba.stage}  ·  kayu ${CAMPS[0].stage}  ·  korupsi ${CAMPS[1].stage}  ·  ♥ ${state.rep}  ·  amarah ${Math.round(state.anger)}%  ·  pajak ${(state.tax * 100).toFixed(1)}%`;
   el.radio.textContent = '♪ ' + audio.stationName() + '  [R next · T game/live]';
-  el.job.innerHTML = job.m ? `<span style="color:#ffd23f">${job.m.title}</span><br>${job.m.steps[job.m.step].text}${stepNote()}` : 'Follow the <span style="color:#35e0ff">blue beam</span> to pick up a job. <span style="color:#5dff8a">Green</span> is the respray garage. <span style="color:#9dff5a">Lime</span>: forest ranger post, out west. <span style="color:#ffa23a">Orange</span> and <span style="color:#ff5a7a">red</span>: timber and corruption cases, out east. Seven island missions wait in <b>Nusantara</b>, far south by air or sea. <b>U</b>: upgrades. Expose the corrupt and they will come for you.';
+  el.job.innerHTML = job.m ? `<span style="color:#ffd23f">${job.m.title}</span><br>${job.m.steps[job.m.step].text}${stepNote()}` : 'Follow the <span style="color:#35e0ff">blue beam</span> to pick up a job. <span style="color:#5dff8a">Green</span> is the respray garage. <span style="color:#9dff5a">Lime</span>: forest ranger post, out west. <span style="color:#ffa23a">Orange</span> and <span style="color:#ff5a7a">red</span>: timber and corruption cases, out east. Seven island missions wait in <b>Nusantara</b>, far south by air or sea. <b>U</b>: upgrades. <b>P</b>: world map. Expose the corrupt and they will come for you.';
   el.timer.textContent = job.m && job.m.t != null ? Math.max(0, Math.ceil(job.m.t)) + ' s' : '';
   let pr = '';
   if (!state.dead) {
@@ -1645,7 +1645,7 @@ function endJob(ok, why) {
   const m = job.m; job.m = null; objMarker.visible = false; job.wait = 4; setHunt(0);
   if (ok && m.camp && !m.camp.nus && !m.camp.war && Math.random() < 0.5) state.ambushT = 58;
   if (ok) {
-    state.cash += m.reward; sfx.pass();
+    state.cash += m.reward; sfx.pass(); calm(m.camp && m.camp.key === 'suara' ? 22 : m.camp && !m.camp.nus ? 12 : 5); if (m.camp && m.camp.key === 'suara') state.tax = Math.max(0.01, state.tax - 0.007);
     if (m.rimba) { rimba.stage++; banner(rimba.stage % 7 ? 'MISI BERES!' : 'RIMBA TERJAGA!', (rimba.stage % 7 ? 'Report back to the ranger post for the next patrol.  +' : 'The forest is safe, for now. The patrols never end.  +') + rupiah(m.reward), '#9dff5a', 5); }
     else if (m.camp) { const k = m.camp; k.stage++; banner(k.stage % k.n ? 'KASUS BERES!' : k.finale, (k.stage % k.n ? 'Report back for the next case.  +' : 'The whole network is exposed, for now.  +') + rupiah(m.reward), k.css, 5); }
     else { state.jobs++; banner('JOB BERES!', '+' + rupiah(m.reward), '#7dffb0'); }
@@ -1878,6 +1878,70 @@ const CAMPS = [
         { pos: posko, r: 1e6, hold: Math.min(90, 60 + lvl * 10), hunt: 5, text: 'The regent has ordered everything he has onto the streets to make you disappear. Do not fight them: survive. Hide (C), climb, swim, fly, keep moving.' },
         { pos: BUP, r: 8, hold: 6, foot: true, hunt: 4, text: 'The crowd has surrounded the regent\'s office in Praja Kirana and his men are deserting. Go there and stand with the investigators as they serve the real warrant (on foot).' }] } });
 }
+
+/* ------- Suara Rakyat: prices, taxes that give nothing back, a council that pays itself first. Fiction, built on real patterns. */
+const rakyat = { tyres: [], crowd: [], posko: null };
+{
+  const near = (x, z) => { for (let r = 0; r < 30; r += 2) for (let a = 0; a < 6.28; a += 0.7) { const px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r; if (pointFree(px, pz, 1.5)) return { x: px, z: pz }; } return { x, z }; };
+  const blk = (t, n = 0) => blocks.filter(b => b.type === t)[n] || blocks[(n * 7 + 12) % blocks.length], corner = (t, n) => { const b = blk(t, n); return near(b.x0 - 3, b.z0 - 3); };
+  const hub = near(blockAt(3, 5).x0 - 3, blockAt(3, 5).z0 + 30), posko = CAMPS.find(k => k.key === 'perang').pos, K1 = corner('kampung', 0), K2 = corner('kampung', 1), K3 = corner('kampung', 2), PAS = corner('pasar'), MAS = corner('masjid'), PEL = corner('pelabuhan'), PRK = corner('parkir', 1);
+  const pol = blocks.find(b => b.type === 'polisi'), rs = blocks.find(b => b.type === 'rs'), POL = { x: pol.cx, z: pol.cz + 13 }, RS = { x: rs.cx, z: rs.cz + 16 }, BRG = { x: BRX, z: -BOUND + 8 };
+  rakyat.posko = posko; const F = ' (on foot)';
+  CAMPS.push({ key: 'suara', name: 'Suara Rakyat', pos: hub, color: 0xffb347, css: '#ffb347', n: 6, stage: 0, cd: 0, finale: 'RAKYAT BERDAULAT!', facts: [
+    'When rice and cooking oil jump in price, Indonesian cities run "operasi pasar": subsidised staples sold straight from trucks. For poor households food is more than half of all spending.',
+    'In August 2025 a regency in Central Java raised land and building tax by up to 250%. Tens of thousands took to the streets, and the increase was cancelled.',
+    'In August 2025 a housing allowance of Rp 50 million a month for members of parliament, about ten times the Jakarta minimum wage, set off protests across Indonesia.',
+    'During those protests a motorcycle-taxi driver was run over and killed by a police armoured vehicle. Citizens drew up the "17+8 demands" for accountability and reform.',
+    'Under the banner "Indonesia Gelap" (Dark Indonesia), students marched in February 2025 against budget cuts to education and services. Fictitious and marked-up projects are a classic way public money disappears.',
+    'In August 2024 the "Peringatan Darurat" (Emergency Warning) protests stopped parliament from overriding a Constitutional Court ruling on election rules. Volunteers also photograph tally sheets at polling stations to guard the count.'],
+    build: (i, lvl) => i === 0 ? { title: 'BERAS MURAH', reward: 600000, steps: [
+        { pos: PEL, r: 7, hold: 3, time: Math.max(150, 260 - lvl * 20), text: 'Rice is up a third and wages are not. Load cheap rice from the cooperative at the harbour.' },
+        { pos: K1, r: 7, hold: 3, text: 'Sell it at cost in the first kampung.' }, { pos: K2, r: 7, hold: 3, text: 'Second kampung: the queue is already there.' }, { pos: K3, r: 7, hold: 3, text: 'Last stop. Nobody goes home with an empty bag today.' }] }
+      : i === 1 ? { title: 'PAJAK MENCEKIK', reward: 700000, steps: [
+        { pos: PAS, r: 6, hold: 3, foot: true, text: `The regent has raised land tax by 250% overnight. Collect signatures from the traders at Pasar Lama${F}.` },
+        { pos: MAS, r: 6, hold: 3, foot: true, text: `Signatures in Kampung Melati${F}.` }, { pos: K1, r: 6, hold: 3, foot: true, text: `More signatures: families who would lose their homes to the tax${F}.` },
+        { pos: BUP, r: 8, hold: 4, foot: true, text: `Hand the petition in at the regent\'s office in Praja Kirana, out east${F}. Thousands of names.` }] }
+      : i === 2 ? { title: 'TUNJANGAN DEWAN', reward: 800000, steps: [
+        { pos: { x: BUP.x + 10, z: BUP.z + 12 }, r: 9, hold: 6, foot: true, text: `The council has voted itself a housing allowance worth ten minimum wages. Photograph the new official cars at Praja Kirana${F}.` },
+        { pos: hub, r: 7, hunt: 2, text: 'Council security wants your camera. Get the photos back to the people\'s desk in town.' },
+        { pos: hub, r: 7, hold: 5, foot: true, hunt: 2, text: `Publish them${F}. Stay until the upload is done.` }] }
+      : i === 3 ? { title: 'AKSI DAMAI', reward: 900000, steps: [
+        { pos: posko, r: 7, hold: 4, foot: true, text: `People are gathering at Alun-Alun Kirana. Join them and help marshal the march: no stones, no fire${F}.` },
+        { pos: { x: roadC(4) + 9, z: roadC(3) + 9 }, r: 8, foot: true, text: `Lead the march north up the avenue${F}. Keep it on one side so ambulances can pass.` },
+        { pos: POL, r: 8, hold: 6, foot: true, text: `Stop in front of the police headquarters and read out the demands${F}: accountability, fair taxes, an end to the allowance.` },
+        { pos: RS, r: 7, time: 100, text: 'A marcher has been hurt in the crush. Get them to the hospital: any way you can.' }] }
+      : i === 4 ? { title: 'PROYEK FIKTIF', reward: 900000, steps: [
+        { pos: BRG, r: 9, hold: 3, text: 'The budget says this bridge approach was resurfaced twice last year. Photograph what is really there.' },
+        { pos: K2, r: 7, hold: 3, foot: true, text: `A school renovation, fully paid: three classrooms still have no roof. Photograph it${F}.` },
+        { pos: PRK, r: 7, hold: 3, foot: true, text: `On paper a community clinic stands here. In reality: a car park. Photograph it${F}.` },
+        { pos: KYARD, r: 7, text: 'Take the file to the commission in Muara Kayu. Public money, public evidence.' }] }
+      : { title: 'KAWAL SUARA', reward: 1200000, steps: [
+        { pos: K3, r: 7, hold: 4, foot: true, text: `Election day. Photograph the signed tally sheet at the polling station before anyone can change it${F}.` },
+        { pos: COURT, r: 8, hunt: 3, time: Math.max(170, 240 - lvl * 15), text: 'Men on motorbikes want that ballot box "lost". Escort it to the election court in Muara Kayu. Do not stop.' },
+        { pos: COURT, r: 8, hold: 5, foot: true, hunt: 3, text: `Hand over the box and the photographs${F}. Stay until they are signed for.` }] } });
+  // burning-tyre roadblocks and the standing protest: shown when anger runs high
+  for (const [i, j] of [[3, 3], [5, 3], [3, 5], [5, 5]]) { const g = new THREE.Group(); g.position.set(roadC(i) + 2, 0, roadC(j) - 2); for (let k = 0; k < 4; k++) part(g, L(0x18181a), 1.0, 0.32, 1.0, (k % 2) * 0.9 - 0.45, 0.16 + Math.floor(k / 2) * 0.3, (k % 3) * 0.3 - 0.3, CYL);
+    const f = new THREE.Mesh(new THREE.IcosahedronGeometry(0.9, 1), fireMat); f.position.y = 1.1; g.add(f); g.visible = false; scene.add(g); rakyat.tyres.push({ x: g.position.x, z: g.position.z, g, f }); }
+  const SH = [0xd7263d, 0xffffff, 0x1f4f8f, 0x2f6b3a, 0xf4b942, 0x333333];
+  for (let k = 0; k < 18; k++) { const m = makePerson(SH[k % 6], 0x23263a, 0xc68642, k % 4), x = posko.x + 4 + (k % 6) * 1.5, z = posko.z + 3 + Math.floor(k / 6) * 1.6; m.g.position.set(x, groundY(x, z), z); m.g.rotation.y = Math.PI; scene.add(m.g);
+    if (k % 2 === 0) { part(m.g, L(0x8a6a45), 0.05, 1.3, 0.05, 0.32, 1.9, 0.1); part(m.g, L(k % 4 ? 0xffffff : 0xffd23f), 0.9, 0.55, 0.04, 0.32, 2.5, 0.1); } m.g.visible = false; rakyat.crowd.push(m); }
+}
+const NEWS = ['The regency raises land and building tax again. Nothing is said about what it will pay for.', 'Council members award themselves a new housing allowance.', 'Rice and fuel are up again. Wages are not.', 'The road budget is spent. The potholes are still there.',
+  'A new levy on street traders. The mall owner gets a tax holiday.', 'School and clinic budgets are cut "for efficiency". The official car fleet is renewed.', 'An official shows off a luxury watch online while factories lay workers off.', 'The audit finds projects that exist only on paper. Nobody is charged.'];
+function updateRakyat(dt) {
+  if (state.dead) return;
+  state.anger = clamp(state.anger + dt / 25, 0, 100); state.newsT -= dt; state.taxT -= dt;
+  if (state.newsT <= 0 && !job.m) { state.newsT = 95 + Math.random() * 50; state.anger = Math.min(100, state.anger + 8); banner('', 'KABAR · ' + NEWS[Math.floor(Math.random() * NEWS.length)] + '  Amarah rakyat +8', '#ffb347', 6); }
+  if (state.taxT <= 0) { state.taxT = 150; if (state.anger >= 100) banner('', 'PAJAK · Nobody is paying today: the tax office is surrounded.', '#ffb347', 4); else if (state.cash > 100000) { const t = Math.round(state.cash * state.tax / 1000) * 1000; state.cash -= t; state.taxPaid += t; state.anger = Math.min(100, state.anger + 2);
+      banner('', `PAJAK ${(state.tax * 100).toFixed(1)}% · −${rupiah(t)} taken. The roads stay broken. Win Suara Rakyat missions to force the rate down.`, '#ffb347', 6); } }
+  const lv = state.anger >= 80 ? 2 : state.anger >= 50 ? 1 : 0;
+  if (lv !== state.unrest) { if (lv > state.unrest) banner(lv === 2 ? 'KERUSUHAN' : 'UNJUK RASA', lv === 2 ? 'Anger has boiled over: tyres are burning at the crossroads. Calm it by winning for the people.' : 'A protest is growing at Alun-Alun Kirana.', '#ffb347', 5); state.unrest = lv; }
+  const show = lv >= 1 && Math.abs(player.x - rakyat.posko.x) < 170 && Math.abs(player.z - rakyat.posko.z) < 170; state.chant = (state.chant || 0) + dt * 6;
+  rakyat.crowd.forEach((m, k) => { m.g.visible = show; if (show) { animPerson(m, 0, 0); m.g.position.y = groundY(m.g.position.x, m.g.position.z) + Math.max(0, Math.sin(state.chant + k * 1.7)) * 0.12; } });
+  for (const t of rakyat.tyres) { t.g.visible = lv === 2; if (lv !== 2) continue; const d = dist2(t.x, t.z, player.x, player.z); if (d > 160) continue; t.f.scale.setScalar(0.85 + Math.random() * 0.4);
+    if (Math.random() < dt * 5) puff(t.x + mr(-0.5, 0.5), 1.6, t.z + mr(-0.5, 0.5), mr(-0.4, 0.4), mr(2, 3.5), mr(-0.4, 0.4), 2.4, 1, 5, 0.12, 0.12, 0.12, 0.5, false); if (d < 2.3 && !player.car) hurt(18 * dt); }
+}
+function calm(n) { state.anger = clamp(state.anger - n, 0, 100); }
 for (const k of CAMPS) { k.marker = makeMarker(k.color, 3); k.marker.position.set(k.pos.x, 0, k.pos.z); k.marker.visible = true; }
 function startCamp(k) {
   const i = k.stage % k.n, lvl = Math.floor(k.stage / k.n);
@@ -1907,8 +1971,8 @@ function interact() {
   const t = useTarget(); if (!t) return;
   const pay = n => { if (state.cash < n) { banner('', 'Not enough money', '#ff6b81', 2); sfx.fail(); return false; } state.cash -= n; return true; };
   if (t.ped) { const p = t.ped;
-    if (p.st === 'down') { p.st = 'walk'; p.y = groundY(p.x, p.z); p.flee = 0; p.talk = 3; p.m.g.rotation.set(0, 0, 0); state.rep++; banner('', '"Terima kasih..." You helped them up.  ♥ ' + state.rep, '#7dffb0', 2.5); sfx.pick(); }
-    else if (p.talk > 0) { if (pay(10000)) { state.rep++; p.talk = 3; banner('', '"Terima kasih banyak!"  ♥ ' + state.rep, '#7dffb0', 2.5); sfx.pick(); } }
+    if (p.st === 'down') { p.st = 'walk'; p.y = groundY(p.x, p.z); p.flee = 0; p.talk = 3; p.m.g.rotation.set(0, 0, 0); state.rep++; calm(1); banner('', '"Terima kasih..." You helped them up.  ♥ ' + state.rep, '#7dffb0', 2.5); sfx.pick(); }
+    else if (p.talk > 0) { if (pay(10000)) { state.rep++; calm(1); p.talk = 3; banner('', '"Terima kasih banyak!"  ♥ ' + state.rep, '#7dffb0', 2.5); sfx.pick(); } }
     else if (p.flee > 0) banner('', 'They are too scared to talk.', '#fff', 2);
     else { p.talk = 5; banner('', '"' + TALK[Math.floor(Math.random() * TALK.length)] + '"  ·  E again: give Rp 10.000', '#fff', 5); sfx.pick(); }
   } else if (t.kind === 'warung') { if (player.hp >= maxHp()) banner('', 'You are not hungry.', '#fff', 2); else if (pay(15000)) { player.hp = Math.min(maxHp(), player.hp + 50); banner('', 'Nasi goreng, es teh. Enak!  +50', '#7dffb0', 2.5); sfx.pick(); } }
@@ -2432,17 +2496,52 @@ function updateMisc(dt) {
 }
 function update(dt) {
   state.t += dt;
-  updateCars(dt); updatePlayer(dt); updatePeds(dt); updateWanted(dt); updateJob(dt); updateRimba(dt); updateCamps(dt); updateMisc(dt);
+  updateCars(dt); updatePlayer(dt); updatePeds(dt); updateWanted(dt); updateJob(dt); updateRimba(dt); updateCamps(dt); updateRakyat(dt); updateMisc(dt);
   state.tick += dt; if (state.tick > 1) { state.tick = 0; housekeeping(); }
 }
 
 /* ------------------------------------------------------------------- input */
+/* ---------------------------------------------------------------- world map (P) */
+const bigMap = document.createElement('canvas'); bigMap.style.cssText = 'position:fixed;inset:0;z-index:25;display:none;cursor:grab'; document.body.appendChild(bigMap);
+const bm = { on: false, x: 0, z: 0, zoom: 0.6 };
+const CAMP_NAMES = { kayu: 'Buru Kayu', korup: 'Buru Koruptor', perang: 'Darurat Kirana', suara: 'Suara Rakyat', sumatra: 'Sumatra', jawa: 'Jawa', kalimantan: 'Kalimantan', sulawesi: 'Sulawesi', papua: 'Papua', bali: 'Bali & Nusa Tenggara', maluku: 'Maluku' };
+function toggleMap(on = !bm.on) { bm.on = on; bigMap.style.display = on ? 'block' : 'none'; if (on) { bm.x = player.x; bm.z = player.z; bm.zoom = player.z > 1500 ? 0.45 : 0.6; drawBigMap(); } }
+function zoomMap(f) { bm.zoom = clamp(bm.zoom * f, 0.1, 6); }
+function drawBigMap() {
+  const W = window.innerWidth, Hh = window.innerHeight; if (bigMap.width !== W || bigMap.height !== Hh) { bigMap.width = W; bigMap.height = Hh; }
+  const c = bigMap.getContext('2d'), z = bm.zoom, sx = x => (x - bm.x) * z + W / 2, sy = y => (y - bm.z) * z + Hh / 2;
+  c.fillStyle = '#1b6f8a'; c.fillRect(0, 0, W, Hh);
+  c.strokeStyle = 'rgba(255,255,255,.07)'; c.lineWidth = 1; const gs = z > 1.5 ? 100 : z > 0.35 ? 500 : 1000; for (let gx = Math.floor((bm.x - W / 2 / z) / gs) * gs; sx(gx) < W; gx += gs) { c.beginPath(); c.moveTo(sx(gx), 0); c.lineTo(sx(gx), Hh); c.stroke(); } for (let gz = Math.floor((bm.z - Hh / 2 / z) / gs) * gs; sy(gz) < Hh; gz += gs) { c.beginPath(); c.moveTo(0, sy(gz)); c.lineTo(W, sy(gz)); c.stroke(); }
+  c.strokeStyle = 'rgba(255,255,255,.25)'; c.setLineDash([8, 8]); c.beginPath(); c.arc(sx(WCX), sy(WCZ), WORLD * z, 0, 6.3); c.stroke(); c.setLineDash([]);
+  c.imageSmoothingEnabled = z < 2;
+  c.drawImage(mapCv, sx(-MBX), sy(-MB), mapCv.width / MS * z, mapCv.height / MS * z);
+  c.fillStyle = '#3a3c42'; c.fillRect(sx(BRX - 15), sy(JKT.z1), 30 * z, (-BOUND - JKT.z1) * z);
+  c.drawImage(jMap, sx(JKT.x0), sy(JKT.z0), 2 * JKT.hx * z, 2 * JKT.hz * z); c.drawImage(nuMap, sx(NU.x0), sy(NU.z0), NU.W * 2 * z, NU.H * 2 * z);
+  const text = (t, x, y, size, col = '#fff', al = 'center') => { c.font = `bold ${size}px system-ui,sans-serif`; c.textAlign = al; c.textBaseline = 'middle'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.75)'; c.strokeText(t, x, y); c.fillStyle = col; c.fillText(t, x, y); };
+  const big = clamp(13 + z * 10, 13, 26);
+  for (const [t, x, y] of [['NUSA KIRANA', 0, -BOUND - 26], ['RIMBA KIRANA', -630, RIMBA.z0 - 22], ['MUARA KAYU', 590, MUARA.z0 - 22], ['JAKARTA PUSAT', JKT.x, JKT.z0 - 30], ['NUSANTARA · INDONESIA', NU.x, NU.z0 - 30], ['Selat Kirana', -600, -700], ['Laut Nusantara', 0, 1250]]) text(t, sx(x), sy(y), t[0] === t[0].toUpperCase() && t[1] === t[1].toUpperCase() ? big : big * 0.8, t.startsWith('Selat') || t.startsWith('Laut') ? '#9fd3e6' : '#fff');
+  if (z > 0.3) for (const k in nuSites) if (/^[A-Z]/.test(k)) { const s = nuSites[k]; c.fillStyle = '#fff'; c.beginPath(); c.arc(sx(s.x), sy(s.z), 2.5, 0, 6.3); c.fill(); if (z > 0.55) text(k, sx(s.x) + 6, sy(s.z), 11, '#fff', 'left'); }
+  if (z > 0.8) for (const [t, x, y] of [['Alun-Alun', roadC(4) + P / 2, roadC(4) + P / 2], ['Pos Polhut', POST.x, POST.z], ['Kamp Pembalakan', CAMP.x, CAMP.z], ['Kampung Adat', ADAT.x, ADAT.z], ['Kantor Bupati', BUP.x, BUP.z], ['Pengadilan', COURT.x, COURT.z], ['Sawmill', SAW.x, SAW.z], ['Bandara', 196, H + 24], ['Monas', jSpots.monas ? jSpots.monas.x : JKT.x, jSpots.monas ? jSpots.monas.z : JKT.z], ['Istiqlal', jSpots.istiqlal ? jSpots.istiqlal.x : JKT.x, jSpots.istiqlal ? jSpots.istiqlal.z : JKT.z]]) text(t, sx(x), sy(y), 11, '#ffe9a8');
+  const dot = (x, y, col, r, label) => { c.fillStyle = col; c.strokeStyle = '#000'; c.lineWidth = 1.5; c.beginPath(); c.arc(sx(x), sy(y), r, 0, 6.3); c.fill(); c.stroke(); if (label) text(label, sx(x), sy(y) - r - 9, 12, col); };
+  if (z > 1.1) for (const u of USE) dot(u.x, u.z, u.kind === 'warung' ? '#2f7fd6' : u.kind === 'rs' ? '#1f9d55' : '#4dc3ff', 4, z > 2 ? (u.kind === 'warung' ? 'Warung' : u.kind === 'rs' ? 'Rumah Sakit' : 'Polisi') : '');
+  dot(SPRAY.x, SPRAY.z, '#5dff8a', 5, z > 0.5 ? 'Bengkel' : ''); dot(POST.x, POST.z, '#9dff5a', 7, 'Jaga Rimba');
+  for (const k of CAMPS) if (!(k.lock && k.lock())) dot(k.pos.x, k.pos.z, k.css, 7, CAMP_NAMES[k.key] || k.key);
+  for (const k of cars) if (k.mode === 'chase') dot(k.x, k.z, state.hunt ? '#111' : '#ff3344', 4);
+  if (job.spot && !job.m) dot(job.spot.x, job.spot.z, '#35e0ff', 7, 'Job');
+  if (job.m) { const t = jobTarget(); if (t) { c.strokeStyle = '#ffd23f'; c.lineWidth = 2; c.setLineDash([6, 6]); c.beginPath(); c.moveTo(sx(player.x), sy(player.z)); c.lineTo(sx(t.x), sy(t.z)); c.stroke(); c.setLineDash([]); dot(t.x, t.z, '#ffd23f', 8 + Math.sin(performance.now() / 200) * 2, 'TUJUAN'); } }
+  { const h = player.car ? player.car.h : player.h, px = sx(player.x), py = sy(player.z), dx = Math.sin(h), dy = Math.cos(h); c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 2; c.beginPath(); c.moveTo(px + dx * 13, py + dy * 13); c.lineTo(px - dx * 8 - dy * 8, py - dy * 8 + dx * 8); c.lineTo(px - dx * 8 + dy * 8, py - dy * 8 - dx * 8); c.closePath(); c.fill(); c.stroke(); text('KAMU', px, py + 22, 12); }
+  c.fillStyle = 'rgba(8,14,24,.8)'; c.fillRect(0, Hh - 40, W, 40); text('PETA  ·  wheel or + / − zoom  ·  WASD, arrows or mouse to move  ·  0 centre on you  ·  P or Esc close        north ↑        ' + Math.round(1000 * z) + ' px = 1 km   ·   amarah rakyat ' + Math.round(state.anger) + '%', W / 2, Hh - 20, 13);
+  const pan = 520 / z / 60; if (keys.KeyW || keys.ArrowUp) bm.z -= pan; if (keys.KeyS || keys.ArrowDown) bm.z += pan; if (keys.KeyA || keys.ArrowLeft) bm.x -= pan; if (keys.KeyD || keys.ArrowRight) bm.x += pan; if (keys.Equal || keys.NumpadAdd) zoomMap(1.03); if (keys.Minus || keys.NumpadSubtract) zoomMap(1 / 1.03);
+}
+window.addEventListener('wheel', e => { if (bm.on) zoomMap(e.deltaY < 0 ? 1.18 : 1 / 1.18); }, { passive: true });
 window.addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && !(e.target && /INPUT|SELECT/.test(e.target.tagName))) e.preventDefault();
   if (e.target && /INPUT|SELECT|BUTTON/.test(e.target.tagName)) return;
   if (e.repeat) return;
   keys[e.code] = true;
   if (!state.started || state.paused) return;
+  if (e.code === 'KeyP' || e.code === 'Tab' || (bm.on && e.code === 'Escape')) { e.preventDefault(); return toggleMap(); }
+  if (bm.on) { if (e.code === 'Digit0') { bm.x = player.x; bm.z = player.z; } return; }
   if (e.code === 'KeyC' && !player.car) toggleHide();
   if (e.code === 'KeyF' && state.hidden) return toggleHide();
   if (e.code === 'KeyF' && !state.dead && !player.entering) { if (player.car) exitCar(false); else { const c = nearestCar(); if (c) tryEnter(c); } }
@@ -2460,6 +2559,7 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => { keys[e.code] = false; });
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 document.addEventListener('mousemove', e => {
+  if (bm.on) { if (document.pointerLockElement || e.buttons) { bm.x -= e.movementX / bm.zoom; bm.z -= e.movementY / bm.zoom; } return; }
   if (document.pointerLockElement !== renderer.domElement || state.paused) return;
   camYaw -= e.movementX * 0.0026; camPitch = clamp(camPitch + e.movementY * 0.002, -0.25, 1.25); mouseIdle = 0;
 });
@@ -2508,7 +2608,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const last0 = last, dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (!state.paused && !perf.done) { perf.t += (now - last0); perf.n++; if (perf.t > 6000) { perf.done = true; if (perf.t / perf.n > 42) setQuality(false); } }
-  if (!state.paused) { update(dt); updateSky(dt); } else if (!state.started) { camYaw += dt * 0.08; updateSky(0); }
+  if (bm.on) drawBigMap(); else if (!state.paused) { update(dt); updateSky(dt); } else if (!state.started) { camYaw += dt * 0.08; updateSky(0); }
   updateCamera(dt);
   hudT += dt; if (hudT > 0.1) { hudT = 0; updateHUD(); }
   audio.update(dt, audioInfo());
@@ -2517,5 +2617,5 @@ function frame(now) {
 }
 updateHUD();
 requestAnimationFrame(frame);
-window.__game = { USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
+window.__game = { bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
   isLand, surfaceAt, toggleHide, isLand2: isLand, rimba, rimbaObj, startRimba, CAMPS, muaraObj, blackCar, superCar, logTruck, POST, YARD, CAMP, zoneName, downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };

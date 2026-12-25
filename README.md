@@ -181,3 +181,29 @@ Press `E` on foot when the prompt shows it (otherwise `E` still turns the camera
 - **Police station**: with one or two stars you can pay the fine (Rp 150.000 per star) and walk away. Three stars or more is too serious.
 
 The police come after you when you break a rule, and the screen says which one: hitting a pedestrian, taking someone's vehicle or a police car, ramming a police car, and, when a police car is within sight, driving over 100 km/h in town or crashing hard into traffic.
+
+## World map (`P`)
+
+Press `P` (or `Tab`) for the full map of everything: Nusa Kirana, the forest, Muara Kayu, Jakarta Pusat and all of Nusantara. The game pauses while it is open. Zoom with the mouse wheel or `+` / `−`, move with `WASD`, the arrows or the mouse, `0` centres on you, `P` or `Esc` closes. It shows you, every mission post, the current objective with a line to it, police in pursuit, and at closer zoom the towns, landmarks, warung, hospital and police station.
+
+## Suara Rakyat — hard lives, taxes that give nothing back
+
+Fiction set on the invented island, built on real patterns; no real government or person is depicted.
+
+- **Amarah rakyat** (people's anger, shown in the status line) rises slowly on its own and jumps with each piece of bad news: a tax rise, a council allowance, prices up, a budget that vanished.
+- **Pajak**: every 150 seconds the regency takes a cut of your cash (5% at the start) and gives nothing back.
+- At **50%** anger a protest stands at Alun-Alun Kirana. At **80%** tyres burn at four crossroads in the centre. At **100%** nobody pays tax at all.
+- You bring anger down by winning for people: Suara Rakyat missions (−22 and the tax rate drops 0.7 points, down to 1%), corruption and timber cases (−12), other missions (−5), and helping or giving to residents (−1).
+
+The **Suara Rakyat** post is the orange marker in town:
+
+| # | Mission | What it is about |
+| --- | --- | --- |
+| 1 | Beras Murah | Food prices: sell rice at cost in three kampung |
+| 2 | Pajak Mencekik | A 250% land-tax rise: collect signatures and deliver the petition |
+| 3 | Tunjangan Dewan | The council's allowance: photograph, escape with the photos, publish |
+| 4 | Aksi Damai | Marshal a peaceful march, read the demands, get an injured marcher to hospital |
+| 5 | Proyek Fiktif | Projects that exist only on paper: photograph them for the commission |
+| 6 | Kawal Suara | Election day: guard the tally and escort the ballot box while hunted |
+
+Each mission opens with a real-world fact (the 2025 land-tax protests, the parliamentary allowance protests and the "17+8 demands", "Indonesia Gelap", "Peringatan Darurat"). These are written from general knowledge and were not checked against sources for this project.
