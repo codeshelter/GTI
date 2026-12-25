@@ -34,7 +34,7 @@ const nuProv = (x, z) => z < NU.z0 || z >= NU.z1 || x < NU.x0 || x >= NU.x1 ? 0 
 // Seven more districts from real map data, at true scale (about 900 m square each), set as islands around the sea
 const KH = 457, KC = 40, KN = Math.ceil(2 * KH / KC);
 const KOTA = [['medan', -1700, -300, 'hSum'], ['semarang', -2100, 1040, 'hJaw'], ['kuta', -1050, 1040, 'hBal'], ['samarinda', 0, 1040, 'hKal'], ['makassar', 1050, 1040, 'hSul'], ['ambon', 2100, 1040, 'hMal'], ['jayapura', 1800, 0, 'hPap']]
-  .map(([key, x, z, hub], i) => ({ key, x, z, hub, i, d: KT[key], title: KT[key].title, x0: x - KH, x1: x + KH, z0: z - KH, z1: z + KH, label: [], rs: [], pl: [], park: [] }));
+  .map(([key, x, z, hub], i) => ({ key, x, z, hub, i, d: KT[key], title: KT[key].title, x0: x - KH, x1: x + KH, z0: z - KH, z1: z + KH, label: [], rs: [], pl: [], park: [], routes: [] }));
 const kotaAt = (x, z, m = 0) => { if (!(z > 560 || x < -1200 || x > 1300)) return null; for (const k of KOTA) if (Math.abs(x - k.x) <= KH + m && Math.abs(z - k.z) <= KH + m) return k; return null; };
 const isLand = (x, z, m = 0) => !!kotaAt(x, z, 2 + m) || (Math.abs(x) <= BOUND + 4 + m && Math.abs(z) <= BOUND + 4 + m) || (Math.abs(x) <= 4.4 + m && z > 0 && z <= JETTY + 6 + m)
   || (z < 0 && Math.abs(x - JKT.x) <= JKT.hx + 2 + m && Math.abs(z - JKT.z) <= JKT.hz + 2 + m) || (Math.abs(x - BRX) <= 15 + m && z <= -BOUND && z >= JKT.z1 - m)
@@ -661,6 +661,7 @@ const muaraObj = { stacks: [], bollards: [], seals: [], blade: null, sawOn: true
 
 /* ---------------------------------------------------- Jakarta Pusat (real map) */
 // Streets, buildings, parks and water around Monas come from OpenStreetMap (via Overture Maps), at true scale: 1.44 km square.
+const jZone = { key: 'jakarta', routes: [] };
 const jLabel = new Array(JN * JN).fill(''), jPark = [], jSpots = {}, jMap = document.createElement('canvas');
 {
   const jr = mulberry32(1527), ox = JKT.x, oz = JKT.z, V2 = THREE.Vector2;
@@ -691,7 +692,7 @@ const jLabel = new Array(JN * JN).fill(''), jPark = [], jSpots = {}, jMap = docu
   const WID = { primary: 15, secondary: 11, tertiary: 9, residential: 6.5, unclassified: 6.5, living_street: 5, service: 4, pedestrian: 5, footway: 2.2, path: 2, unknown: 4 }, foot = { footway: 1, path: 1, pedestrian: 1 };
   const rpts = Array.from({ length: JN * JN }, () => []), named = [], jc = (x, z) => clamp(Math.floor((x - JKT.x0) / JC), 0, JN - 1) + clamp(Math.floor((z - JKT.z0) / JC), 0, JN - 1) * JN;
   const asph = C('#3b3d42'), asph2 = C('#46484d'), pav = C('#cfc8b4'); let rk = 0;
-  for (const [cls, name, a] of JK.roads) { const pts = ring(a), w = WID[cls]; ribbon(foot[cls] ? 'p' : 'r', pts, w, foot[cls] ? pav : cls === 'service' ? asph2 : asph);
+  for (const [cls, name, a] of JK.roads) { const pts = ring(a), w = WID[cls]; if (pts.length > 1) jZone.routes.push({ p: pts.map(q => [q.x, q.y]), w, foot: !!foot[cls], drive: !foot[cls] && cls !== 'service' }); ribbon(foot[cls] ? 'p' : 'r', pts, w, foot[cls] ? pav : cls === 'service' ? asph2 : asph);
     mpath(pts); mc.strokeStyle = foot[cls] ? '#d8d2c0' : '#3a3c42'; mc.lineWidth = Math.max(1, w * ms); mc.stroke();
     for (let i = 0; i < pts.length - 1; i++) { const a0 = pts[i], b0 = pts[i + 1], l = a0.distanceTo(b0), n = Math.max(1, Math.ceil(l / 3));
       for (let q = 0; q <= n; q++) { const x = lerp(a0.x, b0.x, q / n), z = lerp(a0.y, b0.y, q / n); rpts[jc(x, z)].push(x, z, w / 2); if (name && q % 4 === 0) named.push([x, z, name]); }
@@ -843,7 +844,7 @@ function buildKota(k) {
   const WID = [14, 11, 9, 6.5, 6.5, 5, 4, 5, 2.2, 2, 4, 15], isFoot = c => c >= 7 && c <= 9;
   const rpts = Array.from({ length: KN * KN }, () => []), named = [], kc = (x, z) => clamp(Math.floor((x - k.x0) / KC), 0, KN - 1) + clamp(Math.floor((z - k.z0) / KC), 0, KN - 1) * KN;
   const asph = C('#3b3d42'), asph2 = C('#46484d'), pav = C('#cfc8b4'); let rk = 0;
-  for (const [cls, name, a] of D.roads) { const pts = ring(a), w = WID[cls], ft = isFoot(cls); if (pts.length < 2) continue; ribbon(ft ? 'p' : 'r', pts, w, ft ? pav : cls === 6 ? asph2 : asph);
+  for (const [cls, name, a] of D.roads) { const pts = ring(a), w = WID[cls], ft = isFoot(cls); if (pts.length < 2) continue; k.routes.push({ p: pts.map(q => [q.x, q.y]), w, foot: ft, drive: !ft && cls !== 6 }); ribbon(ft ? 'p' : 'r', pts, w, ft ? pav : cls === 6 ? asph2 : asph);
     mpath(pts); mc.strokeStyle = ft ? '#d8d2c0' : '#3a3c42'; mc.lineWidth = Math.max(1, w * ms); mc.stroke();
     for (let i = 0; i < pts.length - 1; i++) { const a0 = pts[i], b0 = pts[i + 1], l = a0.distanceTo(b0), n = Math.max(1, Math.ceil(l / 3));
       for (let q = 0; q <= n; q++) { const x = lerp(a0.x, b0.x, q / n), z = lerp(a0.y, b0.y, q / n); rpts[kc(x, z)].push(x, z, w / 2); if (!ft && cls !== 6 && q % 2 === 0) k.rs.push(x, z); if (name && q % 4 === 0) named.push([x, z, name]); }
@@ -986,6 +987,7 @@ function collideCircle(o, px, pz, r, vel, y) {      // pushes object o so circle
 function clampBounds(o, r, sea) {
   const wd = Math.hypot(o.x - WCX, o.z - WCZ); if (wd > WORLD) { o.x = WCX + (o.x - WCX) * WORLD / wd; o.z = WCZ + (o.z - WCZ) * WORLD / wd; }
   if (sea) return;      // swimmers, boats and cars the player drives may leave the land
+  { const kk = kotaAt(o.x, o.z, 40); if (kk) { o.x = clamp(o.x, kk.x0 + r, kk.x1 - r); o.z = clamp(o.z, kk.z0 + r, kk.z1 - r); return; } }
   if ((o.z < -BOUND - 2 || o.z > 560 || Math.abs(o.x) > 1200) && isLand(o.x, o.z, -r)) return;      // on the bridge or in Jakarta
   if (o.x < -BOUND) { o.x = Math.max(o.x, RIMBA.x0 + r); o.z = clamp(o.z, RIMBA.z0 + r, RIMBA.z1 - r); return; }
   if (o.x > BOUND) { o.x = Math.min(o.x, MUARA.x1 - r); o.z = clamp(o.z, MUARA.z0 + r, MUARA.z1 - r); return; }
@@ -2252,7 +2254,11 @@ function tryEnter(c) {
   player.entering = { c, t: c.door ? 0.4 : 0.18 }; c.doorT = 0.75; c.holdT = 0.7; if (c.door) sfx.door();
 }
 function enterCar(c) {
-  if (c.mode === 'traffic') {
+  if (c.mode === 'traffic' && c.rt) {
+    const p = peds.reduce((a, b) => dist2(a.x, a.z, player.x, player.z) > dist2(b.x, b.z, player.x, player.z) ? a : b);
+    p.x = c.x + Math.cos(c.h) * 1.8; p.z = c.z - Math.sin(c.h) * 1.8; p.y = 0; p.st = 'walk'; p.flee = 8; p.talk = 0; p.m.g.rotation.set(0, 0, 0); p.rt = { r: c.rt.r, i: c.rt.i, dir: -c.rt.dir, side: c.rt.r.w / 2 + 0.8 }; p.zone = c.zone;
+    if (c.spec.key === 'polisi') offence('Stealing a police car', 2); else if (state.wanted < 2) offence('Taking someone\'s vehicle', 1);
+  } else if (c.mode === 'traffic') {
     const p = peds.reduce((a, b) => dist2(a.x, a.z, player.x, player.z) > dist2(b.x, b.z, player.x, player.z) ? a : b);
     p.b = blocks[cellIndex(c.x, c.z)]; p.st = 'walk'; p.flee = 8; p.y = groundY(c.x, c.z); p.m.g.rotation.set(0, 0, 0);
     p.x = c.x + Math.cos(c.h) * 1.8; p.z = c.z - Math.sin(c.h) * 1.8;
@@ -2260,7 +2266,7 @@ function enterCar(c) {
     if (c.spec.key === 'polisi') offence('Stealing a police car', 2); else if (state.wanted < 2) offence('Taking someone\'s vehicle', 1);
   }
   if (c.mode === 'chase') crime(2);
-  c.mode = 'player'; c.abandoned = false; player.car = c; player.mesh.g.visible = false; if (c.rider) c.rider.visible = true;
+  c.rt = null; c.mode = 'player'; c.abandoned = false; player.car = c; player.mesh.g.visible = false; if (c.rider) c.rider.visible = true;
   camDist = 9; sfx.door();
 }
 function exitCar(force) {
@@ -2286,6 +2292,7 @@ function aiDrive(c, dt) {
     const pc = player.car; tx = player.x + (pc ? pc.vx * 0.4 : 0); tz = player.z + (pc ? pc.vz * 0.4 : 0);
     want = pc ? (pc.speed < 4 && pd < 12 ? 0 : 52) : clamp((pd - 7) * 1.2, 0, 15); c.wp.length = 0;
   } else {
+    if (!c.wp.length && c.rt && !chase) { if (!routeNext(c, c.zone, true)) c.deadEnd = (c.deadEnd || 0) + 1; c.wp.push(routePt(c.rt, c.rt.side)); }
     if (!c.wp.length) {
       if (chase) {
         c.ni = clamp(Math.round((c.x + H) / P), 0, N); c.nj = clamp(Math.round((c.z + H) / P), 0, N);
@@ -2430,11 +2437,59 @@ function updateCars(dt) {
   }
   redMat.color.setRGB(chaseFlash ? 6 : 0.4, 0.05, 0.05); blueMat.color.setRGB(0.05, chaseFlash ? 0.1 : 0.6, chaseFlash ? 0.5 : 7);
 }
+/* ------------------------------------------ street life on the real-map districts */
+// Traffic and pedestrians follow the real street lines. The same cars and people as on Nusa Kirana move to whichever district you are in.
+const lifeZone = () => kotaAt(player.x, player.z, 60) || (player.z < -BOUND - 60 && Math.abs(player.x - JKT.x) < JKT.hx + 60 && Math.abs(player.z - JKT.z) < JKT.hz + 60 ? jZone : null);
+function routeJoin(zone, r, x, z, drive) {      // another street that meets this point: [route, index, direction]
+  const out = [];
+  for (const o of zone.routes) { if (o === r || (drive ? !o.drive : false)) continue; const n = o.p.length;
+    for (let i = 0; i < n; i++) { const q = o.p[i]; if (Math.abs(q[0] - x) < 4 && Math.abs(q[1] - z) < 4) { if (i < n - 1) out.push([o, i + 1, 1]); if (i > 0) out.push([o, i - 1, -1]); break; } } }
+  return out.length ? out[Math.floor(Math.random() * out.length)] : null;
+}
+function routePt(rt, side) {      // the point to head for: the street's centre line pushed to one side
+  const P0 = rt.r.p, n = P0.length, i = clamp(rt.i, 0, n - 1), a = P0[clamp(i - rt.dir, 0, n - 1)], b = P0[i]; let dx = b[0] - a[0], dz = b[1] - a[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+  return [b[0] + dz * side, b[1] - dx * side];
+}
+function routeNext(o, zone, drive) {      // step along; at the end of a street turn into one that meets it, or turn back
+  const rt = o.rt, n = rt.r.p.length; rt.i += rt.dir;
+  if (rt.i >= 0 && rt.i < n) return true;
+  const e = rt.r.p[rt.dir > 0 ? n - 1 : 0], j = routeJoin(zone, rt.r, e[0], e[1], drive);
+  if (j) { rt.r = j[0]; rt.i = j[1]; rt.dir = j[2]; return true; }
+  rt.dir = -rt.dir; rt.i = clamp(rt.i + rt.dir * 2, 0, n - 1); return false;
+}
+function spawnRoute(c, zone, minD, maxD, list) {
+  for (let t = 0; t < 30 && list.length; t++) { const r = list[Math.floor(Math.random() * list.length)]; if (!r.drive || r.p.length < 2) continue;
+    const i = Math.floor(Math.random() * (r.p.length - 1)), dir = Math.random() < 0.5 ? 1 : -1, a = r.p[dir > 0 ? i : i + 1], b = r.p[dir > 0 ? i + 1 : i], f = Math.random();
+    let dx = b[0] - a[0], dz = b[1] - a[1]; const l = Math.hypot(dx, dz); if (l < 6) continue; dx /= l; dz /= l; const side = Math.min(2.2, r.w / 4), x = lerp(a[0], b[0], f) + dz * side, z = lerp(a[1], b[1], f) - dx * side, pd = dist2(x, z, player.x, player.z);
+    if (pd < minD || pd > maxD || !isLand(x, z, -3)) continue; if (cars.some(o => o !== c && o.mode !== 'idle' && dist2(o.x, o.z, x, z) < 9)) continue;
+    placeCar(c, x, z, Math.atan2(dx, dz), 'traffic'); c.rt = { r, i: dir > 0 ? i + 1 : i, dir, side }; c.zone = zone; c.deadEnd = 0; return true; }
+  return false;
+}
+function spawnPedRoute(p, zone, minD, maxD, list = zone.near || zone.routes) {
+  for (let t = 0; t < 30 && list.length; t++) { const r = list[Math.floor(Math.random() * list.length)]; if (r.p.length < 2) continue;
+    const i = Math.floor(Math.random() * (r.p.length - 1)), dir = Math.random() < 0.5 ? 1 : -1, a = r.p[dir > 0 ? i : i + 1], b = r.p[dir > 0 ? i + 1 : i], f = Math.random();
+    let dx = b[0] - a[0], dz = b[1] - a[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const side = r.foot ? mr(-0.6, 0.6) : (Math.random() < 0.5 ? 1 : -1) * (r.w / 2 + mr(0.5, 1.1)), x = lerp(a[0], b[0], f) + dz * side, z = lerp(a[1], b[1], f) - dx * side, pd = dist2(x, z, player.x, player.z);
+    if (pd < minD || pd > maxD || !isLand(x, z, -2)) continue;
+    p.x = x; p.z = z; p.rt = { r, i: dir > 0 ? i + 1 : i, dir, side: side * dir }; p.zone = zone; p.st = 'walk'; p.y = 0; p.flee = 0; p.talk = 0; p.m.g.rotation.set(0, 0, 0); p.m.g.visible = true; return true; }
+  return false;
+}
+function lifeKeeping() {      // once a second: bring the traffic and the people to the district the player is in, and send them home afterwards
+  const zone = lifeZone(); let drv = null;
+  if (zone) { const nr = (r, d) => r.p.some(q => Math.abs(q[0] - player.x) < d && Math.abs(q[1] - player.z) < d); zone.near = zone.routes.filter(r => nr(r, 130)); drv = zone.routes.filter(r => r.drive && nr(r, 300)); }
+  for (const c of cars) { if (c.role !== 'traffic' || c === player.car || c.mode === 'idle') continue; const d = dist2(c.x, c.z, player.x, player.z);
+    if (zone) { if (c.zone !== zone || !c.rt ? d > 120 || c.zone !== zone : d > 330 || ((c.mode !== 'traffic' || c.blockT > 4 || c.deadEnd > 2) && d > 110)) spawnRoute(c, zone, 50, 300, drv); }
+    else if (c.rt || c.zone) { if (d > 140) { c.rt = null; c.zone = null; spawnOnRoad(c, 'traffic', 120); } } }
+  for (const p of peds) { const d = dist2(p.x, p.z, player.x, player.z);
+    if (zone) { if (p.st !== 'down' && (p.zone !== zone || !p.rt || d > 150)) spawnPedRoute(p, zone, p.zone === zone ? 60 : 12, 130); }
+    else if (p.rt || p.zone) { p.rt = null; p.zone = null; spawnPed(p, 110); } }
+}
 function housekeeping() {
+  lifeKeeping();
   for (const c of cars) {
     if (c === player.car || c.mode === 'idle') continue;
     const d = dist2(c.x, c.z, player.x, player.z);
     if (c.role === 'traffic') {
+      if (c.rt || c.zone) continue;
       if ((c.mode === 'wreck' || c.mode === 'parked') && d > 140) spawnOnRoad(c, 'traffic', 120);
       else if (c.mode === 'traffic' && d > 130 && (c.blockT > 4 || !pointFree(c.x, c.z, 0.2))) spawnOnRoad(c, 'traffic', 120);
     } else if (c.role === 'parked') {
@@ -2453,14 +2508,14 @@ function updatePeds(dt) {
       if (p.y <= gy) { p.y = gy; p.vy = 0; p.vx *= 1 - Math.min(1, dt * 6); p.vz *= 1 - Math.min(1, dt * 6); }
       collideCircle(p, p.x, p.z, 0.4, false); clampBounds(p, 0.5);
       p.m.g.rotation.x = Math.min(Math.PI / 2, p.t * 6); p.m.g.position.set(p.x, p.y + 0.15, p.z);
-      if (p.t > 9 && dist2(p.x, p.z, player.x, player.z) > 30 || p.t > 25) spawnPed(p, 110);
+      if (p.t > 9 && dist2(p.x, p.z, player.x, player.z) > 30 || p.t > 25) { if (!(p.zone && spawnPedRoute(p, p.zone, 60, 130))) { p.rt = null; p.zone = null; spawnPed(p, 110); } }
       continue;
     }
     if (p.talk > 0) { p.talk -= dt; p.h += wrapA(Math.atan2(player.x - p.x, player.z - p.z) - p.h) * Math.min(1, dt * 8); animPerson(p.m, 0, 0); p.m.g.position.set(p.x, p.y, p.z); p.m.g.rotation.y = p.h; if (p.flee > 0 || dist2(p.x, p.z, player.x, player.z) > 6) p.talk = 0; continue; }
-    const tgt = pedCorner(p, p.k), dx = tgt[0] - p.x, dz = tgt[1] - p.z, d = Math.hypot(dx, dz);
+    const tgt = p.rt ? routePt(p.rt, p.rt.side) : pedCorner(p, p.k), dx = tgt[0] - p.x, dz = tgt[1] - p.z, d = Math.hypot(dx, dz);
     if (p.flee > 0) p.flee -= dt;
     const sp = p.flee > 0 ? 5.5 : p.sp;
-    if (d < 0.4) p.k += p.dir;
+    if (d < 0.4) { if (p.rt) { const sd = Math.abs(p.rt.side) * Math.sign(p.rt.side * p.rt.dir || 1); routeNext(p, p.zone, false); if (p.rt.r.foot) p.rt.side = clamp(p.rt.side, -0.6, 0.6); else p.rt.side = Math.sign(sd * p.rt.dir || 1) * (p.rt.r.w / 2 + 0.8); } else p.k += p.dir; }
     else { p.x += dx / d * sp * dt; p.z += dz / d * sp * dt; p.h = lerp(p.h, p.h + wrapA(Math.atan2(dx, dz) - p.h), Math.min(1, dt * 8)); }
     p.y = lerp(p.y, groundY(p.x, p.z), Math.min(1, dt * 10));
     p.phase += dt * sp * 2.6; animPerson(p.m, p.phase, p.flee > 0 ? 0.9 : 0.5);
@@ -2762,5 +2817,5 @@ function frame(now) {
 }
 updateHUD();
 requestAnimationFrame(frame);
-window.__game = { KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
+window.__game = { lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
   isLand, surfaceAt, toggleHide, isLand2: isLand, rimba, rimbaObj, startRimba, CAMPS, muaraObj, blackCar, superCar, logTruck, POST, YARD, CAMP, zoneName, downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };

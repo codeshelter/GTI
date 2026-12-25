@@ -223,7 +223,8 @@ Nusantara (the whole archipelago) is drawn 1,500 times smaller than life, so it 
 | Ambon | Maluku | Al Fatah Mosque, Pasar, governor's office | Pela Gandong, Kota Musik |
 
 - **Getting there:** press `P` and a number key to travel, or walk through the red-and-white gate beside each island post in Nusantara (`E`). Each district is also an island in the same sea, so you can fly or sail to it.
-- Every district has real street and building names in the HUD, parked vehicles, a helicopter, two warung, and a mission post. Mission stops are real named places.
+- Every district has real street and building names in the HUD, parked vehicles, a helicopter, two warung, and a mission post.
+- **Street life:** traffic drives along the real street lines and pedestrians walk beside them, in all seven districts and in Jakarta Pusat. They are the same cars and residents as on Nusa Kirana: they move to whichever district you are in and go home when you leave. You can talk to them, help them, take their vehicles (an offence) and run into them, as on the home island. Police pursuit still only works on Nusa Kirana and Muara Kayu. Mission stops are real named places.
 - Water inside a district (rivers, canals, the sea edge) is painted on the ground; you can walk over it.
 - The missions are fiction about issues each place is known for. No real office or person is accused of anything. The facts shown were written from general knowledge and not checked against sources.
 
