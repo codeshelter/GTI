@@ -207,3 +207,24 @@ The **Suara Rakyat** post is the orange marker in town:
 | 6 | Kawal Suara | Election day: guard the tally and escort the ballot box while hunted |
 
 Each mission opens with a real-world fact (the 2025 land-tax protests, the parliamentary allowance protests and the "17+8 demands", "Indonesia Gelap", "Peringatan Darurat"). These are written from general knowledge and were not checked against sources for this project.
+
+## Seven Indonesian cities on real streets
+
+Nusantara (the whole archipelago) is drawn 1,500 times smaller than life, so it has real coastlines and town positions but no room for streets. To play on real streets across the islands, seven city-centre districts are built at **true scale** (about 900 m square each) from the same OpenStreetMap data as Jakarta Pusat:
+
+| City | Island | What is there | Missions |
+| --- | --- | --- | --- |
+| Medan | Sumatra | Lapangan Merdeka, Jalan Balai Kota, Centre Point | Banjir Deli, Pungli Jalanan |
+| Semarang | Java | Kota Lama, Stasiun Tawang | Rob Kota Lama, Tanah Turun |
+| Samarinda | Kalimantan | Mahakam riverfront, Pasar Pagi | Lubang Tambang, Banjir Mahakam |
+| Makassar | Sulawesi | Balai Kota, Karebosi area | Nelayan Losari, Pasir Laut |
+| Jayapura | Papua | The bay front, Mal Jayapura | Buku untuk Papua, Harga di Timur |
+| Kuta | Bali | The beach lanes, Beachwalk | Sampah Kiriman, Air untuk Warga |
+| Ambon | Maluku | Al Fatah Mosque, Pasar, governor's office | Pela Gandong, Kota Musik |
+
+- **Getting there:** press `P` and a number key to travel, or walk through the red-and-white gate beside each island post in Nusantara (`E`). Each district is also an island in the same sea, so you can fly or sail to it.
+- Every district has real street and building names in the HUD, parked vehicles, a helicopter, two warung, and a mission post. Mission stops are real named places.
+- Water inside a district (rivers, canals, the sea edge) is painted on the ground; you can walk over it.
+- The missions are fiction about issues each place is known for. No real office or person is accused of anything. The facts shown were written from general knowledge and not checked against sources.
+
+Data: Overture Maps release 2026-12-16.0, built on OpenStreetMap (© OpenStreetMap contributors, ODbL). `tools/fetch_cities.py` and `tools/build_cities.py` regenerate `src/kota.js`.

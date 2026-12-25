@@ -10,6 +10,7 @@ import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { createAudio } from './audio.js';
 import JK from './jakarta.js';
 import NUS from './nusantara.js';
+import KT from './kota.js';
 
 /* ------------------------------------------------------------------ helpers */
 const N = 9, P = 76, RW = 16, H = N * P / 2, LANE = 3.6, BOUND = H + 8 + 30, JETTY = H + 68;
@@ -30,7 +31,12 @@ NU.m = (() => {      // 2 m land mask that also says which province each spot is
   const d = c.getImageData(0, 0, NU.W, NU.H).data, m = new Uint8Array(NU.W * NU.H); for (let i = 0; i < m.length; i++) m[i] = d[i * 4 + 3] > 127 ? clampI(Math.round(d[i * 4] / 6), 1, NUS.length) : 0; return m; })();
 function clampI(v, a, b) { return v < a ? a : v > b ? b : v; }
 const nuProv = (x, z) => z < NU.z0 || z >= NU.z1 || x < NU.x0 || x >= NU.x1 ? 0 : NU.m[Math.floor((x - NU.x0) / 2) + Math.floor((z - NU.z0) / 2) * NU.W];      // open water all around; the world ends in a wide circle
-const isLand = (x, z, m = 0) => (Math.abs(x) <= BOUND + 4 + m && Math.abs(z) <= BOUND + 4 + m) || (Math.abs(x) <= 4.4 + m && z > 0 && z <= JETTY + 6 + m)
+// Seven more districts from real map data, at true scale (about 900 m square each), set as islands around the sea
+const KH = 457, KC = 40, KN = Math.ceil(2 * KH / KC);
+const KOTA = [['medan', -1700, -300, 'hSum'], ['semarang', -2100, 1040, 'hJaw'], ['kuta', -1050, 1040, 'hBal'], ['samarinda', 0, 1040, 'hKal'], ['makassar', 1050, 1040, 'hSul'], ['ambon', 2100, 1040, 'hMal'], ['jayapura', 1800, 0, 'hPap']]
+  .map(([key, x, z, hub], i) => ({ key, x, z, hub, i, d: KT[key], title: KT[key].title, x0: x - KH, x1: x + KH, z0: z - KH, z1: z + KH, label: [], rs: [], pl: [], park: [] }));
+const kotaAt = (x, z, m = 0) => { if (!(z > 560 || x < -1200 || x > 1300)) return null; for (const k of KOTA) if (Math.abs(x - k.x) <= KH + m && Math.abs(z - k.z) <= KH + m) return k; return null; };
+const isLand = (x, z, m = 0) => !!kotaAt(x, z, 2 + m) || (Math.abs(x) <= BOUND + 4 + m && Math.abs(z) <= BOUND + 4 + m) || (Math.abs(x) <= 4.4 + m && z > 0 && z <= JETTY + 6 + m)
   || (z < 0 && Math.abs(x - JKT.x) <= JKT.hx + 2 + m && Math.abs(z - JKT.z) <= JKT.hz + 2 + m) || (Math.abs(x - BRX) <= 15 + m && z <= -BOUND && z >= JKT.z1 - m)
   || (z > 1800 && nuProv(x, z) > 0)
   || (x < 0 && x >= RIMBA.x0 - 5 - m && Math.abs(z) <= RIMBA.z1 + 3 + m) || (x > 0 && x <= MUARA.x1 + 5 + m && Math.abs(z) <= MUARA.z1 + 3 + m);
@@ -133,17 +139,18 @@ function addBox(x, y, z, w, h, d, col, name = 'plain') {
 function addGeo(g, col, name = 'plain') { pushGeo(name, colorize(g, C(col))); }
 
 const JC = 40, JN = Math.ceil(2 * JKT.hx / JC);      // Jakarta has its own, finer collider grid after the city's
-const NC = 40, NNX = Math.ceil((NU.x1 - NU.x0) / NC), NNZ = Math.ceil((NU.z1 - NU.z0) / NC), NB = N * N + JN * JN;      // and a third grid for Nusantara
+const NC = 40, NNX = Math.ceil((NU.x1 - NU.x0) / NC), NNZ = Math.ceil((NU.z1 - NU.z0) / NC), NB = N * N + JN * JN, KB = NB + NNX * NNZ;      // and a third grid for Nusantara
 function chunkInst(im, items, size) {      // split one big instanced mesh into map squares, so only the ones in view are drawn
   const groups = new Map(), M = new THREE.Matrix4();
   items.forEach((it, i) => { const k = Math.floor(it[0] / size) + ',' + Math.floor(it[1] / size); (groups.get(k) || groups.set(k, []).get(k)).push(i); });
   for (const idx of groups.values()) { const m = new THREE.InstancedMesh(im.geometry, im.material, idx.length); idx.forEach((i, k) => { im.getMatrixAt(i, M); m.setMatrixAt(k, M); }); m.castShadow = true; m.computeBoundingSphere(); scene.add(m); }
 }
-const cells = Array.from({ length: NB + NNX * NNZ }, () => []);
+const cells = Array.from({ length: KB + KOTA.length * KN * KN }, () => []);
 const nAdd = b => { const i0 = clamp(Math.floor((b.minX - 4 - NU.x0) / NC), 0, NNX - 1), i1 = clamp(Math.floor((b.maxX + 4 - NU.x0) / NC), 0, NNX - 1), j0 = clamp(Math.floor((b.minZ - 4 - NU.z0) / NC), 0, NNZ - 1), j1 = clamp(Math.floor((b.maxZ + 4 - NU.z0) / NC), 0, NNZ - 1);
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) cells[NB + i + j * NNX].push(b); return b; };
 const allColliders = [];
 function cellIndex(x, z) {
+  const kk = kotaAt(x, z, 2); if (kk) return KB + kk.i * KN * KN + clamp(Math.floor((x - kk.x0) / KC), 0, KN - 1) + clamp(Math.floor((z - kk.z0) / KC), 0, KN - 1) * KN;
   if (z > 1800) return NB + clamp(Math.floor((x - NU.x0) / NC), 0, NNX - 1) + clamp(Math.floor((z - NU.z0) / NC), 0, NNZ - 1) * NNX;
   if (z < JKT.z1 + 2 && z > JKT.z0 - 2 && x > JKT.x0 - 2 && x < JKT.x1 + 2) return N * N + clamp(Math.floor((x - JKT.x0) / JC), 0, JN - 1) + clamp(Math.floor((z - JKT.z0) / JC), 0, JN - 1) * JN;
   const i = clamp(Math.floor((x + H) / P), 0, N - 1), j = clamp(Math.floor((z + H) / P), 0, N - 1);
@@ -814,12 +821,109 @@ const nuSites = {}, nuHubs = [], nuFleet = [];
 
 // merge the static world
 const plainMat = new THREE.MeshStandardMaterial({ vertexColors: true });
+/* ------------------------------------- seven city districts (real maps, true scale) */
+// Medan, Semarang, Samarinda, Makassar, Jayapura, Kuta and Ambon: streets, buildings, parks and water from OpenStreetMap (via Overture Maps).
+function buildKota(k) {
+  const D = k.d, ox = k.x, oz = k.z, kr = mulberry32(310 + k.i), V2 = THREE.Vector2, base = KB + k.i * KN * KN, grp = new THREE.Group(); k.g = grp; scene.add(grp);
+  const ring = a => { const p = []; for (let i = 0; i < a.length; i += 2) p.push(new V2(ox + a[i] / 5, oz + a[i + 1] / 5)); return p; };
+  const kAdd = b => { const i0 = clamp(Math.floor((b.minX - 4 - k.x0) / KC), 0, KN - 1), i1 = clamp(Math.floor((b.maxX + 4 - k.x0) / KC), 0, KN - 1), j0 = clamp(Math.floor((b.minZ - 4 - k.z0) / KC), 0, KN - 1), j1 = clamp(Math.floor((b.maxZ + 4 - k.z0) / KC), 0, KN - 1);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) cells[base + i + j * KN].push(b); return b; };
+  const Ls = {}, tri = (key, a, b, c, cl) => { const l = Ls[key] || (Ls[key] = { p: [], c: [] }); if ((b.y - a.y) * (c.x - a.x) - (b.x - a.x) * (c.y - a.y) < 0) [b, c] = [c, b]; l.p.push(a.x, 0.02, a.y, b.x, 0.02, b.y, c.x, 0.02, c.y); for (let q = 0; q < 3; q++) l.c.push(cl.r, cl.g, cl.b); };
+  const flat = (key, pts, cl) => { for (const f of THREE.ShapeUtils.triangulateShape(pts, [])) tri(key, pts[f[0]], pts[f[1]], pts[f[2]], cl); };
+  const ribbon = (key, pts, w, cl) => { const n = pts.length, A = [], B = [];
+    for (let i = 0; i < n; i++) { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)]; let dx = b.x - a.x, dz = b.y - a.y; const l = Math.hypot(dx, dz) || 1; dx *= w / 2 / l; dz *= w / 2 / l; A.push(new V2(pts[i].x - dz, pts[i].y + dx)); B.push(new V2(pts[i].x + dz, pts[i].y - dx)); }
+    for (let i = 0; i < n - 1; i++) { tri(key, A[i], B[i], B[i + 1], cl); tri(key, A[i], B[i + 1], A[i + 1], cl); } };
+  const MP = 480, map = k.map = document.createElement('canvas'); map.width = map.height = MP; const mc = map.getContext('2d'), ms = MP / (2 * KH), mpath = (pts, close) => { mc.beginPath(); pts.forEach((p, i) => mc[i ? 'lineTo' : 'moveTo']((p.x - k.x0) * ms, (p.y - k.z0) * ms)); if (close) mc.closePath(); };
+  mc.fillStyle = '#b9b5a4'; mc.fillRect(0, 0, MP, MP);
+  addBox(ox, -2, oz, 2 * KH + 4, 2, 2 * KH + 4, '#b3ae9c');
+  const GC = ['#5f9a48', '#79ad55', '#c9c2ad', '#e6d7a8'], parks = [];
+  for (const [t, a] of D.green) { const pts = ring(a); if (pts.length < 3) continue; flat(t >= 2 ? 'g2' : 'g', pts, C(GC[t])); mpath(pts, true); mc.fillStyle = GC[t]; mc.fill(); if (t === 0) parks.push(pts); }
+  for (const a of D.water) { const pts = ring(a); if (pts.length < 3) continue; flat('w', pts, C('#2f7f95')); mpath(pts, true); mc.fillStyle = '#2f7f95'; mc.fill(); }
+  for (const [w, a] of D.rivers) { const pts = ring(a); ribbon('w', pts, w, C('#3d7f86')); mpath(pts); mc.strokeStyle = '#2f7f95'; mc.lineWidth = w * ms; mc.stroke(); }
+  const WID = [14, 11, 9, 6.5, 6.5, 5, 4, 5, 2.2, 2, 4, 15], isFoot = c => c >= 7 && c <= 9;
+  const rpts = Array.from({ length: KN * KN }, () => []), named = [], kc = (x, z) => clamp(Math.floor((x - k.x0) / KC), 0, KN - 1) + clamp(Math.floor((z - k.z0) / KC), 0, KN - 1) * KN;
+  const asph = C('#3b3d42'), asph2 = C('#46484d'), pav = C('#cfc8b4'); let rk = 0;
+  for (const [cls, name, a] of D.roads) { const pts = ring(a), w = WID[cls], ft = isFoot(cls); if (pts.length < 2) continue; ribbon(ft ? 'p' : 'r', pts, w, ft ? pav : cls === 6 ? asph2 : asph);
+    mpath(pts); mc.strokeStyle = ft ? '#d8d2c0' : '#3a3c42'; mc.lineWidth = Math.max(1, w * ms); mc.stroke();
+    for (let i = 0; i < pts.length - 1; i++) { const a0 = pts[i], b0 = pts[i + 1], l = a0.distanceTo(b0), n = Math.max(1, Math.ceil(l / 3));
+      for (let q = 0; q <= n; q++) { const x = lerp(a0.x, b0.x, q / n), z = lerp(a0.y, b0.y, q / n); rpts[kc(x, z)].push(x, z, w / 2); if (!ft && cls !== 6 && q % 2 === 0) k.rs.push(x, z); if (name && q % 4 === 0) named.push([x, z, name]); }
+      if (!ft && cls > 0 && cls !== 6 && cls !== 11 && l > 30 && rk++ % 4 === 0) { const dx = (b0.x - a0.x) / l, dz = (b0.y - a0.y) / l, o = w / 2 - 1.25; k.park.push([(a0.x + b0.x) / 2 - dz * o, (a0.y + b0.y) / 2 + dx * o, Math.atan2(dx, dz)]); } } }
+  const nearRoad = (x, z, pad) => { const ci = clamp(Math.floor((x - k.x0) / KC), 0, KN - 1), cj = clamp(Math.floor((z - k.z0) / KC), 0, KN - 1);
+    for (let j = Math.max(0, cj - 1); j <= Math.min(KN - 1, cj + 1); j++) for (let i = Math.max(0, ci - 1); i <= Math.min(KN - 1, ci + 1); i++) { const r = rpts[i + j * KN]; for (let q = 0; q < r.length; q += 3) if (Math.hypot(x - r[q], z - r[q + 1]) < r[q + 2] + pad) return true; } return false; };
+  const lay = (key, off) => { const l = Ls[key]; if (!l) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(l.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(l.c, 3));
+    const nn = new Float32Array(l.p.length); for (let i = 1; i < nn.length; i += 3) nn[i] = 1; g.setAttribute('normal', new THREE.BufferAttribute(nn, 3));
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: key === 'w' ? 0.25 : 0.95, polygonOffset: true, polygonOffsetFactor: -off, polygonOffsetUnits: -off })); m.receiveShadow = true; grp.add(m); };
+  lay('g', 1); lay('g2', 2); lay('w', 3); lay('p', 4); lay('r', 5);
+  const bp = [], bn = [], bc = [], put = (x, y, z, nx, ny, nz, cl) => { bp.push(x, y, z); bn.push(nx, ny, nz); bc.push(cl.r, cl.g, cl.b); };
+  const WALL = [['#e8e0d0', '#d9c7a8', '#cfd6d8', '#e6d3b8', '#c9b79c', '#f0ead8', '#dcd2c2', '#f2d9c4', '#d6e3d0'], ['#f4f4ee', '#eef0e6'], ['#efe7d2', '#e3dcc8', '#f2efe6'], ['#9fb4c4', '#b8c4cc', '#8fa3b5'], ['#b9bcc0']];
+  const TILE = ['#b5532f', '#a84a2c', '#c0623a', '#8f4a35', '#9c5a40', '#6f7a80'], labels = [], gl = C('#55667a'), gl3 = C('#3f6885');
+  for (const [h, kind, name, a] of D.bld) {
+    let pts = ring(a); if (pts.length < 3) continue; if (THREE.ShapeUtils.area(pts) > 0) pts.reverse();
+    const area = Math.abs(THREE.ShapeUtils.area(pts)), wc = C(WALL[kind][Math.floor(kr() * WALL[kind].length)]), small = area < 140 && h < 7;
+    const rc = C(kind === 1 ? '#2f8f6f' : kind === 2 ? '#9c4a35' : kind === 0 && area < 380 ? TILE[Math.floor(kr() * TILE.length)] : kr() < 0.5 ? '#a3a39b' : '#8d9094');
+    const nf = clamp(Math.round(h / 3.5), 1, 16), fh = h / nf, wcol = kind === 3 ? gl3 : gl; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length], dx = q.x - p.x, dz = q.y - p.y, l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l;
+      x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.y); z1 = Math.max(z1, p.y);
+      const quad = (ya, yb, cl) => { put(p.x, ya, p.y, nx, 0, nz, cl); put(q.x, ya, q.y, nx, 0, nz, cl); put(q.x, yb, q.y, nx, 0, nz, cl); put(p.x, ya, p.y, nx, 0, nz, cl); put(q.x, yb, q.y, nx, 0, nz, cl); put(p.x, yb, p.y, nx, 0, nz, cl); };
+      if (l < 2.4) quad(0, h, wc); else if (small) { quad(0, h * 0.35, wc); quad(h * 0.35, h * 0.7, i % 2 ? wcol : wc); quad(h * 0.7, h, wc); } else for (let f = 0; f < nf; f++) { const y = f * fh; quad(y, y + fh * 0.32, wc); quad(y + fh * 0.32, y + fh * 0.82, wcol); quad(y + fh * 0.82, y + fh, wc); } }
+    for (const f of THREE.ShapeUtils.triangulateShape(pts, [])) { let [p, q, r] = [pts[f[0]], pts[f[1]], pts[f[2]]]; if ((q.y - p.y) * (r.x - p.x) - (q.x - p.x) * (r.y - p.y) < 0) [q, r] = [r, q]; put(p.x, h, p.y, 0, 1, 0, rc); put(q.x, h, q.y, 0, 1, 0, rc); put(r.x, h, r.y, 0, 1, 0, rc); }
+    const ns = Math.max(1, Math.round((z1 - z0) / clamp((z1 - z0) / 10, 2.5, 8))), st = (z1 - z0) / ns;
+    for (let q = 0; q < ns; q++) { const zc = z0 + (q + 0.5) * st, xs = [];
+      for (let i = 0; i < pts.length; i++) { const p = pts[i], r = pts[(i + 1) % pts.length]; if ((p.y > zc) !== (r.y > zc)) xs.push(p.x + (zc - p.y) / (r.y - p.y) * (r.x - p.x)); }
+      xs.sort((u, v) => u - v); for (let i = 0; i + 1 < xs.length; i += 2) if (xs[i + 1] - xs[i] > 0.4) kAdd({ minX: xs[i], maxX: xs[i + 1], minZ: zc - st / 2, maxZ: zc + st / 2, h }); }
+    mpath(pts, true); mc.fillStyle = name ? '#f2efe6' : '#d6d2c8'; mc.fill();
+    if (name && !/^[A-Z]?\d/.test(name)) labels.push([x0, x1, z0, z1, name]);
+    if (kind === 1 && area > 500) { const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, d = new THREE.SphereGeometry(Math.min(9, Math.sqrt(area) / 4), 16, 8, 0, Math.PI * 2, 0, Math.PI / 2); d.translate(cx, h, cz); const m = new THREE.Mesh(colorize(d.toNonIndexed(), C('#e9e4d4')), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })); grp.add(m); }
+  }
+  { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(bn, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(bc, 3));
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })); m.castShadow = m.receiveShadow = true; grp.add(m); k.tris = bp.length / 9; }
+  for (let j = 0; j < KN; j++) for (let i = 0; i < KN; i++) { const x = k.x0 + (i + 0.5) * KC, z = k.z0 + (j + 0.5) * KC; let best = '', bd = 30;
+    for (const [a0, a1, c0, c1, nm] of labels) { const d = Math.hypot(x - clamp(x, a0, a1), z - clamp(z, c0, c1)); if (d < bd) { bd = d; best = nm; } }
+    if (!best) { bd = 70; for (const [rx, rz, nm] of named) { const d = Math.hypot(x - rx, z - rz); if (d < bd) { bd = d; best = nm; } } }
+    k.label[i + j * KN] = best.length > 38 ? best.slice(0, 36) + '…' : best; }
+  const free = k.free = (x, z, r) => !cells[cellIndex(x, z)].some(b => x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r);
+  const inPoly = (pts, x, z) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) if ((pts[i].y > z) !== (pts[j].y > z) && x < (pts[j].x - pts[i].x) * (z - pts[i].y) / (pts[j].y - pts[i].y) + pts[i].x) c = !c; return c; };
+  const trees = [];
+  for (const pts of parks) { const ar = Math.abs(THREE.ShapeUtils.area(pts)); if (ar < 300) continue; let a0 = 1e9, a1 = -1e9, c0 = 1e9, c1 = -1e9; for (const p of pts) { a0 = Math.min(a0, p.x); a1 = Math.max(a1, p.x); c0 = Math.min(c0, p.y); c1 = Math.max(c1, p.y); }
+    for (let n = Math.min(50, ar / 260), t = 0; n > 0 && t < 300; t++) { const x = a0 + kr() * (a1 - a0), z = c0 + kr() * (c1 - c0); if (!inPoly(pts, x, z) || nearRoad(x, z, 2.5) || !free(x, z, 1)) continue; trees.push([x, z, 0.8 + kr() * 0.7, kr() * 6.3]); n--; } }
+  for (let t = 0; t < 900 && trees.length < 150; t++) { const q = Math.floor(kr() * k.rs.length / 2) * 2, a = kr() * 6.3, x = k.rs[q] + Math.sin(a) * 9, z = k.rs[q + 1] + Math.cos(a) * 9; if (Math.abs(x - ox) > KH - 4 || Math.abs(z - oz) > KH - 4 || nearRoad(x, z, 1.6) || !free(x, z, 1.2)) continue; trees.push([x, z, 0.7 + kr() * 0.5, kr() * 6.3]); }      // street trees
+  if (trees.length) { const tk = new THREE.CylinderGeometry(0.22, 0.32, 3.4, 6); tk.translate(0, 1.7, 0); colorize(tk, C('#6b4f36')); const cr = new THREE.IcosahedronGeometry(2.5, 1); cr.scale(1, 0.85, 1); cr.translate(0, 5, 0); colorize(cr, C(k.key === 'kuta' ? '#4c9a4a' : '#3f7f3a'));
+    const im = new THREE.InstancedMesh(mergeGeometries([tk, cr].map(g => g.toNonIndexed())), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), trees.length), d = new THREE.Object3D();
+    trees.forEach(([x, z, sc, ry], i) => { d.position.set(x, 0, z); d.scale.setScalar(sc); d.rotation.y = ry; d.updateMatrix(); im.setMatrixAt(i, d.matrix); const b = kAdd({ minX: x - 0.35, maxX: x + 0.35, minZ: z - 0.35, maxZ: z + 0.35, h: Math.round(7.2 * sc) }); b.prop = b.tree = true; });
+    chunkInst(im, trees, 160); }
+  // the nearest drivable street point to a place, clear of walls
+  const street = k.street = (x, z, avoid = []) => { let best = null, bd = 1e9; for (let q = 0; q < k.rs.length; q += 2) { const rx = k.rs[q], rz = k.rs[q + 1], d = Math.hypot(rx - x, rz - z); if (d < bd && Math.abs(rx - ox) < KH - 12 && Math.abs(rz - oz) < KH - 12 && free(rx, rz, 1.6) && avoid.every(o => Math.hypot(rx - o.x, rz - o.z) > 60)) { bd = d; best = { x: rx, z: rz }; } } return best || { x: ox, z: oz }; };
+  const nameAt = (x, z) => { let best = '', bd = 90; for (const [rx, rz, nm] of named) { const d = Math.hypot(x - rx, z - rz); if (d < bd) { bd = d; best = nm; } } return best || k.title; };
+  k.arr = street(ox, oz); k.arr.name = nameAt(k.arr.x, k.arr.z);
+  const Q = [[-260, -250], [260, -240], [250, 260], [-250, 250]];
+  for (let i = 0; i < 4; i++) { const po = D.pois[i], tx = po ? ox + po[1] : ox + Q[i][0], tz = po ? oz + po[2] : oz + Q[i][1], s2 = street(tx, tz, [k.arr, ...k.pl]); s2.name = po && Math.hypot(s2.x - tx, s2.z - tz) < 130 ? po[0] : nameAt(s2.x, s2.z); k.pl.push(s2); }
+  k.post = street(k.arr.x + 30, k.arr.z + 30, [k.arr]); if (Math.hypot(k.post.x - k.arr.x, k.post.z - k.arr.z) < 20) k.post = { x: k.arr.x + 24, z: k.arr.z };
+  // arrival gate, a sign, and two warung
+  { const x = k.arr.x, z = k.arr.z; for (const sx of [-1.4, 1.4]) addBox(x + sx, 0, z, 0.3, 3.2, 0.3, '#d7263d'); addBox(x, 3.2, z, 3.4, 0.5, 0.4, '#ffffff'); addBox(x, 3.7, z, 3.4, 0.25, 0.4, '#d7263d');
+    USE.push({ x, z, kind: 'gate', to: () => nuSites[k.hub], toName: 'Nusantara', label: 'travel back to Nusantara' }); }
+  for (let n = 0, t = 0; n < 2 && t < 200; t++) { const q = Math.floor(kr() * k.rs.length / 2) * 2, a = kr() * 6.3, x = k.rs[q] + Math.sin(a) * 6.5, z = k.rs[q + 1] + Math.cos(a) * 6.5; if (Math.abs(x - ox) > KH - 20 || Math.abs(z - oz) > KH - 20 || nearRoad(x, z, 1.2) || !free(x, z, 2.2)) continue;
+    addBox(x, 0.35, z, 1.7, 0.75, 0.95, '#2f7fd6'); addBox(x, 1.1, z, 1.7, 0.06, 0.95, '#e8e0d0'); addBox(x, 2.1, z, 2.1, 0.08, 1.4, '#d7263d'); for (const sx of [-0.8, 0.8]) addBox(x + sx, 1.1, z - 0.42, 0.06, 1.0, 0.06, '#8a6a45'); kAdd({ minX: x - 0.9, maxX: x + 0.9, minZ: z - 0.5, maxZ: z + 0.5, h: 2.2 }).prop = true;
+    USE.push({ x, z: z + 1.3, kind: 'warung', label: 'eat at the warung (Rp 15.000, +50 health)' }); n++; }
+}
+for (const k of KOTA) buildKota(k);
+// a travel gate beside every island post in Nusantara
+for (const k of KOTA) { const h = nuSites[k.hub]; let g = null; for (let r = 9; r < 30 && !g; r += 3) for (let a = 0; a < 6.28 && !g; a += 0.6) { const x = h.x + Math.sin(a) * r, z = h.z + Math.cos(a) * r; if (isLand(x, z, -2) && surfaceAt(x, z, 50) < 0.5) g = { x, z }; } g = g || { x: h.x + 9, z: h.z };
+  for (const sx of [-1.4, 1.4]) addBox(g.x + sx, 0, g.z, 0.3, 3.2, 0.3, '#d7263d'); addBox(g.x, 3.2, g.z, 3.4, 0.5, 0.4, '#ffffff'); k.gate = g;
+  USE.push({ x: g.x, z: g.z, kind: 'gate', to: () => k.arr, toName: k.title, label: `travel to ${k.title} (real streets, true scale)` }); }
+function travel(to, name) {
+  if (state.wanted || state.hunt) { banner('', 'Not while they are after you.', '#ff6b81', 2); return false; }
+  if (player.car) exitCar(true); if (player.car) return false;
+  player.x = to.x + 1.6; player.z = to.z + 1.6; player.y = groundY(player.x, player.z); player.vy = 0; state.hidden = false; banner(name.toUpperCase(), zoneName(player.x, player.z), '#ffffff', 3); sfx.pick(); return true;
+}
+const TRAVEL = [['Nusa Kirana', () => ({ x: roadC(4) + 9, z: roadC(5) + 9 })], ['Jakarta Pusat', () => ({ x: BRX + 6, z: JKT.z1 - 20 })], ...KOTA.map(k => [k.title, () => k.arr])];
+
 for (const name in batches) {
   const mesh = new THREE.Mesh(mergeGeometries(batches[name]), batchMats[name] || plainMat);
   mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
 }
 
 function zoneName(x, z) {
+  const kk = kotaAt(x, z, 2); if (kk) { const l = kk.label[cellIndex(x, z) - KB - kk.i * KN * KN]; return kk.title + (l ? ' · ' + l : ''); }
   if (z > 1500) { const pv = nuProv(x, z); return pv ? 'Nusantara · ' + NUS[pv - 1][1] : 'Laut Nusantara'; }
   if (!isLand(x, z)) return 'Selat Kirana';
   if (z < -BOUND - 5) { if (z > JKT.z1 + 2) return 'Jembatan Thamrin'; const l = jLabel[cellIndex(x, z) - N * N]; return 'Jakarta Pusat' + (l ? ' · ' + l : ''); }
@@ -882,7 +986,7 @@ function collideCircle(o, px, pz, r, vel, y) {      // pushes object o so circle
 function clampBounds(o, r, sea) {
   const wd = Math.hypot(o.x - WCX, o.z - WCZ); if (wd > WORLD) { o.x = WCX + (o.x - WCX) * WORLD / wd; o.z = WCZ + (o.z - WCZ) * WORLD / wd; }
   if (sea) return;      // swimmers, boats and cars the player drives may leave the land
-  if ((o.z < -BOUND - 2 || o.z > 1800) && isLand(o.x, o.z, -r)) return;      // on the bridge or in Jakarta
+  if ((o.z < -BOUND - 2 || o.z > 560 || Math.abs(o.x) > 1200) && isLand(o.x, o.z, -r)) return;      // on the bridge or in Jakarta
   if (o.x < -BOUND) { o.x = Math.max(o.x, RIMBA.x0 + r); o.z = clamp(o.z, RIMBA.z0 + r, RIMBA.z1 - r); return; }
   if (o.x > BOUND) { o.x = Math.min(o.x, MUARA.x1 - r); o.z = clamp(o.z, MUARA.z0 + r, MUARA.z1 - r); return; }
   o.x = clamp(o.x, o.z > RIMBA.z0 + r && o.z < RIMBA.z1 - r ? -BOUND - 1 : -BOUND + r, o.z > MUARA.z0 + r && o.z < MUARA.z1 - r ? BOUND + 1 : BOUND - r);
@@ -1428,6 +1532,9 @@ for (const k of [0, 1]) setPaint(addParked('motor', POST.x - 3 + k * 2.2, RZ + 1
 for (const [t, x, z, h] of nuFleet) { const c = addParked(t, x, z, h); if (t === 'heli') setPaint(c, 0xf2f2f2); }      // Nusantara: a helicopter, a boat and two vehicles at every mission post
 { const jr = mulberry32(88), T = ['sedan', 'sedan', 'motor', 'motor', 'angkot', 'taksi', 'bemo', 'becak', 'bentor', 'sport']; let n = 0;      // Jakarta: vehicles parked along the real streets, a helicopter by Monas, a boat at the bridge
   for (const [x, z, h] of jPark) { if (n >= 42 || !cells[cellIndex(x, z)].every(b => x < b.minX - 2.6 || x > b.maxX + 2.6 || z < b.minZ - 2.6 || z > b.maxZ + 2.6)) continue; addParked(T[Math.floor(jr() * T.length)], x, z, h); n++; }
+  for (const k of KOTA) { let c = 0; for (const [x, z, h] of k.park) { if (c >= 12 || Math.abs(x - k.x) > KH - 8 || Math.abs(z - k.z) > KH - 8 || !k.free(x, z, 2.6)) continue; addParked(T[Math.floor(jr() * T.length)], x, z, h); c++; }
+    addParked('motor', k.arr.x - 2.2, k.arr.z + 2.5, 0); let hp = null; for (let r = 20; r < 300 && !hp; r += 10) for (let a = 0; a < 6.28 && !hp; a += 0.35) { const x = k.arr.x + Math.sin(a) * r, z = k.arr.z + Math.cos(a) * r; if (Math.abs(x - k.x) < KH - 12 && Math.abs(z - k.z) < KH - 12 && k.free(x, z, 7.5)) hp = [x, z]; }
+    if (hp) { setPaint(addParked('heli', hp[0], hp[1], 0), 0xf2f2f2); k.heli = hp; } }
   const m = jSpots.monas || { x: JKT.x, z: JKT.z }; let hp = null; for (let r = 40; r < 140 && !hp; r += 8) for (let a = 0; a < 6.28 && !hp; a += 0.4) { const x = m.x + Math.sin(a) * r, z = m.z + Math.cos(a) * r; if (jSpots.free(x, z, 7)) hp = [x, z]; }
   if (hp) { setPaint(addParked('heli', hp[0], hp[1], 0), 0xf2f2f2); jSpots.heli = { x: hp[0], z: hp[1] }; }
   addParked('perahu', BRX + 40, JKT.z1 + 10, Math.PI / 2); addParked('sedan', BRX + 9, JKT.z1 + 30, 0); }
@@ -1557,6 +1664,7 @@ function drawMap() {
   c.fillStyle = '#1b6f8a'; c.fillRect(0, 0, 190, 190);
   c.translate(R, R); c.rotate(a); c.scale(zoom / MS, zoom / MS); c.drawImage(mapCv, -(player.x + MBX) * MS, -(player.z + MB) * MS);
   c.fillStyle = '#3a3c42'; c.fillRect((BRX - 15 - player.x) * MS, (JKT.z1 - player.z) * MS, 30 * MS, (-BOUND - JKT.z1) * MS); c.drawImage(nuMap, (NU.x0 - player.x) * MS, (NU.z0 - player.z) * MS, NU.W * 2 * MS, NU.H * 2 * MS); c.drawImage(jMap, (JKT.x0 - player.x) * MS, (JKT.z0 - player.z) * MS, 2 * JKT.hx * MS, 2 * JKT.hz * MS);
+  for (const k of KOTA) if (Math.abs(player.x - k.x) < KH + 260 && Math.abs(player.z - k.z) < KH + 260) c.drawImage(k.map, (k.x0 - player.x) * MS, (k.z0 - player.z) * MS, 2 * KH * MS, 2 * KH * MS);
   c.setTransform(1, 0, 0, 1, 0, 0);
   dot(tm(SPRAY.x, SPRAY.z, false), '#5dff8a', 4);
   for (const k of cars) if (k.mode === 'chase') dot(tm(k.x, k.z, false), (state.t * 4 | 0) % 2 ? '#ff3344' : '#3366ff', 4);
@@ -1584,7 +1692,7 @@ function updateHUD() {
   el.carname.textContent = c ? c.spec.name + (c.spec.air ? ' · ' + Math.round(c.ay - groundY(c.x, c.z)) + ' m' : c.spec.era ? ' · ' + c.spec.era : '') : (state.autoRun ? 'RUN MODE ON · X = walk' : 'WALK · hold Shift or press X to run');
   el.tokens.textContent = `◆ ${state.tokens}/${tokens.length}  ·  jobs ${state.jobs}  ·  rimba ${rimba.stage}  ·  kayu ${CAMPS[0].stage}  ·  korupsi ${CAMPS[1].stage}  ·  ♥ ${state.rep}  ·  amarah ${Math.round(state.anger)}%  ·  pajak ${(state.tax * 100).toFixed(1)}%`;
   el.radio.textContent = '♪ ' + audio.stationName() + '  [R next · T game/live]';
-  el.job.innerHTML = job.m ? `<span style="color:#ffd23f">${job.m.title}</span><br>${job.m.steps[job.m.step].text}${stepNote()}` : 'Follow the <span style="color:#35e0ff">blue beam</span> to pick up a job. <span style="color:#5dff8a">Green</span> is the respray garage. <span style="color:#9dff5a">Lime</span>: forest ranger post, out west. <span style="color:#ffa23a">Orange</span> and <span style="color:#ff5a7a">red</span>: timber and corruption cases, out east. Seven island missions wait in <b>Nusantara</b>, far south by air or sea. <b>U</b>: upgrades. <b>P</b>: world map. Expose the corrupt and they will come for you.';
+  el.job.innerHTML = job.m ? `<span style="color:#ffd23f">${job.m.title}</span><br>${job.m.steps[job.m.step].text}${stepNote()}` : 'Follow the <span style="color:#35e0ff">blue beam</span> to pick up a job. <span style="color:#5dff8a">Green</span> is the respray garage. <span style="color:#9dff5a">Lime</span>: forest ranger post, out west. <span style="color:#ffa23a">Orange</span> and <span style="color:#ff5a7a">red</span>: timber and corruption cases, out east. Seven island missions wait in <b>Nusantara</b>, far south by air or sea. <b>U</b>: upgrades. <b>P</b>: world map and travel to Medan, Semarang, Samarinda, Makassar, Jayapura, Kuta or Ambon (real streets). Expose the corrupt and they will come for you.';
   el.timer.textContent = job.m && job.m.t != null ? Math.max(0, Math.ceil(job.m.t)) + ' s' : '';
   let pr = '';
   if (!state.dead) {
@@ -1643,7 +1751,7 @@ function stepNote() {
 }
 function endJob(ok, why) {
   const m = job.m; job.m = null; objMarker.visible = false; job.wait = 4; setHunt(0);
-  if (ok && m.camp && !m.camp.nus && !m.camp.war && Math.random() < 0.5) state.ambushT = 58;
+  if (ok && m.camp && !m.camp.nus && !m.camp.war && !m.camp.kota && m.camp.key !== 'suara' && Math.random() < 0.5) state.ambushT = 58;
   if (ok) {
     state.cash += m.reward; sfx.pass(); calm(m.camp && m.camp.key === 'suara' ? 22 : m.camp && !m.camp.nus ? 12 : 5); if (m.camp && m.camp.key === 'suara') state.tax = Math.max(0.01, state.tax - 0.007);
     if (m.rimba) { rimba.stage++; banner(rimba.stage % 7 ? 'MISI BERES!' : 'RIMBA TERJAGA!', (rimba.stage % 7 ? 'Report back to the ranger post for the next patrol.  +' : 'The forest is safe, for now. The patrols never end.  +') + rupiah(m.reward), '#9dff5a', 5); }
@@ -1942,6 +2050,37 @@ function updateRakyat(dt) {
     if (Math.random() < dt * 5) puff(t.x + mr(-0.5, 0.5), 1.6, t.z + mr(-0.5, 0.5), mr(-0.4, 0.4), mr(2, 3.5), mr(-0.4, 0.4), 2.4, 1, 5, 0.12, 0.12, 0.12, 0.5, false); if (d < 2.3 && !player.car) hurt(18 * dt); }
 }
 function calm(n) { state.anger = clamp(state.anger - n, 0, 100); }
+
+/* ------- City missions on the real streets: what each place is living through. Fiction on real maps; no real office or person is accused. */
+{
+  const T = { medan: ['BANJIR DELI', 'PUNGLI JALANAN', 'When the Deli and Babura rivers overflow, parts of Medan flood within hours; clogged drains and building on the riverbanks make it worse.', 'Illegal levies ("pungli") on drivers and traders are common enough that Indonesia set up a national task force, Saber Pungli, in 2016.',
+      ['The water reached the windows again last night. Collect flood reports from the traders near {0}', 'More reports from residents near {2}', 'Ask for a public hearing on the drainage budget: hand the reports in at {3}'],
+      ['Thugs are collecting "parking fees" from angkot drivers near {1}. Photograph them quietly', 'They saw you. Get the photos to the residents\' forum near {0}', 'The drivers\' union is waiting near {2}. Deliver the copies']],
+    semarang: ['ROB KOTA LAMA', 'TANAH TURUN', 'Parts of Semarang\'s north coast sink by up to about 10 cm a year. Tidal floods ("rob") regularly reach the old town and the railway station.', 'Pumping groundwater is a main cause of the sinking. Piped water still does not reach many households in northern Semarang.',
+      ['The tide is coming over the wall. Load sandbags and a pump near {2}', 'Get them to {0} before the platforms flood', 'One more load for the houses near {3}'],
+      ['Read the subsidence marker near {0}', 'Read the next marker near {1}', 'Last marker, near {3}', 'Deliver the readings to the residents\' meeting near {2}. The numbers speak for themselves']],
+    samarinda: ['LUBANG TAMBANG', 'BANJIR MAHAKAM', 'Samarinda is ringed by coal concessions. Abandoned, unfenced mine pits have drowned dozens of children in East Kalimantan since 2011.', 'Cleared hills upstream and silted drains mean ordinary rain now floods Samarinda; coal barges pass on the Mahakam day and night.',
+      ['Families of the children lost in the mine pits will testify. Meet them near {0}', 'Collect the second testimony near {2}', 'Bring both to the legal-aid volunteers near {1}'],
+      ['The Mahakam is rising. Load a rubber boat near {3}', 'Pull people out of the low streets near {0}', 'Take the last family to dry ground near {1}']],
+    makassar: ['NELAYAN LOSARI', 'PASIR LAUT', 'Reclamation off Makassar\'s waterfront took traditional fishing grounds. Fishing families have protested for years.', 'Sand for reclamation was dredged from the sea off the Spermonde islands; islanders say their catch collapsed.',
+      ['The fishers have a petition. Collect signatures near {1}', 'More signatures near {2}', 'And near {3}', 'Hand the petition in at {0} and ask for a public hearing'],
+      ['An islander has photographs of the dredger working inside the fishing zone. Meet near {3}', 'Get the photographs to the journalists near {1} before the evening deadline', 'Leave a copy with the students near {2}']],
+    jayapura: ['BUKU UNTUK PAPUA', 'HARGA DI TIMUR', 'Papua has Indonesia\'s lowest literacy rates; many highland schools go without teachers or books for months.', 'Goods cost far more in Papua than in Java. In the highlands a sack of cement can cost many times the Java price.',
+      ['A shipment of schoolbooks has arrived. Load them near {0}', 'First drop: the reading house near {1}', 'Second drop near {2}', 'Last boxes for the teachers near {3}'],
+      ['Record today\'s prices for rice, oil and fuel near {0}', 'Compare at the stalls near {2}', 'Bring the price list to the community radio near {1}: people should know what things really cost']],
+    kuta: ['SAMPAH KIRIMAN', 'AIR UNTUK WARGA', 'Every rainy season the tide leaves tonnes of plastic on Kuta beach. Volunteers and beach workers clear it by hand.', 'Hotels and villas draw so much groundwater that wells in parts of southern Bali have dropped or turned salty.',
+      ['The tide brought the rubbish in again. Help clear the beach end near {0}', 'Clear the stretch near {1}', 'Take the sorted plastic to the banjar\'s collection point near {3}'],
+      ['The neighbourhood wells are dry. Fill the water tank near {2}', 'Deliver water to the families near {3}', 'Second round for the lanes near {1}']],
+    ambon: ['PELA GANDONG', 'KOTA MUSIK', 'After the conflict of 1999-2002, Ambon rebuilt on "pela gandong", the old pact of brotherhood between villages of different faiths.', 'In 2019 UNESCO named Ambon a City of Music. Choirs and bands were part of how the city came back together.',
+      ['Youth groups are planning a joint feast. Collect the invitation near {0}', 'Carry it across town to the market traders near {3}', 'Deliver the final list to the organisers near {1}'],
+      ['The peace concert starts soon. Collect the instruments near {2}', 'Pick up the sound system near {3}', 'Get everything to the stage near {0} before the choir goes on']] };
+  const COL = [0x4dd2ff, 0xff9f43, 0x9dff5a, 0xffd23f, 0xff6bcb, 0x5dffd0, 0xc59bff];
+  for (const k of KOTA) { const [t1, t2, f1, f2, s1, s2] = T[k.key], nm = i => k.pl[i].name, txt = s => s.replace(/\{(\d)\}/g, (_, i) => nm(+i)), idx = s => +(/\{(\d)\}/.exec(s) || [0, 0])[1];
+    const steps = (arr, lvl, timed) => arr.map((s, i) => ({ pos: k.pl[idx(s)], r: 7, hold: 3, text: txt(s) + '.', ...(timed && i === 1 ? { time: Math.max(90, 150 - lvl * 10) } : {}) }));
+    const hex = COL[k.i];
+    CAMPS.push({ key: 'k_' + k.key, kota: k, name: k.title, pos: k.post, color: hex, css: '#' + hex.toString(16).padStart(6, '0'), n: 2, stage: 0, cd: 0, finale: k.title.toUpperCase() + ' BERGERAK!', facts: [f1, f2],
+      build: (i, lvl) => i === 0 ? { title: t1, reward: 600000, steps: steps(s1, lvl, false) } : { title: t2, reward: 700000, steps: steps(s2, lvl, true) } }); }
+}
 for (const k of CAMPS) { k.marker = makeMarker(k.color, 3); k.marker.position.set(k.pos.x, 0, k.pos.z); k.marker.visible = true; }
 function startCamp(k) {
   const i = k.stage % k.n, lvl = Math.floor(k.stage / k.n);
@@ -1975,6 +2114,7 @@ function interact() {
     else if (p.talk > 0) { if (pay(10000)) { state.rep++; calm(1); p.talk = 3; banner('', '"Terima kasih banyak!"  ♥ ' + state.rep, '#7dffb0', 2.5); sfx.pick(); } }
     else if (p.flee > 0) banner('', 'They are too scared to talk.', '#fff', 2);
     else { p.talk = 5; banner('', '"' + TALK[Math.floor(Math.random() * TALK.length)] + '"  ·  E again: give Rp 10.000', '#fff', 5); sfx.pick(); }
+  } else if (t.kind === 'gate') { travel(t.to(), t.toName);
   } else if (t.kind === 'warung') { if (player.hp >= maxHp()) banner('', 'You are not hungry.', '#fff', 2); else if (pay(15000)) { player.hp = Math.min(maxHp(), player.hp + 50); banner('', 'Nasi goreng, es teh. Enak!  +50', '#7dffb0', 2.5); sfx.pick(); } }
   else if (t.kind === 'rs') { if (player.hp >= maxHp()) banner('', 'The nurse says you are fine.', '#fff', 2); else if (pay(50000)) { player.hp = maxHp(); banner('', 'Patched up at the hospital.', '#7dffb0', 2.5); sfx.pick(); } }
   else if (t.kind === 'polisi') { if (!state.wanted) banner('', 'Nothing against your name.', '#fff', 2); else if (state.hunt) banner('', 'These are not real police. Paying will not help.', '#ff6b81', 3); else if (state.wanted > 2) banner('', 'Too serious for a fine. Lose them first.', '#ff6b81', 3);
@@ -2471,6 +2611,7 @@ function audioInfo() {
     horn: !!(c && keys.KeyH && !state.paused && !c.spec.bell), sirenDist: sd, nearDist: nd, nearSpeed: ns, night: state.nightF, shore: player.x > H && Math.abs(player.z) < MUARA.z1 ? Math.min(MUARA.x1 - player.x, MUARA.z1 - Math.abs(player.z)) : player.x < -H && Math.abs(player.z) < RIMBA.z1 ? Math.min(player.x - RIMBA.x0, RIMBA.z1 - Math.abs(player.z)) : BOUND - Math.max(Math.abs(player.x), Math.abs(player.z)) };
 }
 function updateMisc(dt) {
+  for (const k of KOTA) k.g.visible = Math.abs(player.x - k.x) < 1700 && Math.abs(player.z - k.z) < 1700;
   for (const t of tokens) {
     if (t.got) continue; t.m.rotation.y += dt * 2.5; t.m.position.y = 1.4 + Math.sin(state.t * 3 + t.x) * 0.2;
     if (dist2(t.x, t.z, player.x, player.z) < 2.4) { t.got = true; t.m.visible = false; state.tokens++; state.cash += 75000; sfx.token(); banner('', `Batik token ${state.tokens}/${tokens.length}  +${rupiah(75000)}`, '#ff9de6', 2); }
@@ -2517,15 +2658,19 @@ function drawBigMap() {
   c.drawImage(mapCv, sx(-MBX), sy(-MB), mapCv.width / MS * z, mapCv.height / MS * z);
   c.fillStyle = '#3a3c42'; c.fillRect(sx(BRX - 15), sy(JKT.z1), 30 * z, (-BOUND - JKT.z1) * z);
   c.drawImage(jMap, sx(JKT.x0), sy(JKT.z0), 2 * JKT.hx * z, 2 * JKT.hz * z); c.drawImage(nuMap, sx(NU.x0), sy(NU.z0), NU.W * 2 * z, NU.H * 2 * z);
+  for (const k of KOTA) { c.drawImage(k.map, sx(k.x0), sy(k.z0), 2 * KH * z, 2 * KH * z); if (z > 1.2) { c.font = 'bold 11px system-ui,sans-serif'; c.textAlign = 'center'; for (const pl of k.pl) { c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.75)'; c.strokeText(pl.name, sx(pl.x), sy(pl.z)); c.fillStyle = '#ffe9a8'; c.fillText(pl.name, sx(pl.x), sy(pl.z)); } } }
   const text = (t, x, y, size, col = '#fff', al = 'center') => { c.font = `bold ${size}px system-ui,sans-serif`; c.textAlign = al; c.textBaseline = 'middle'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.75)'; c.strokeText(t, x, y); c.fillStyle = col; c.fillText(t, x, y); };
   const big = clamp(13 + z * 10, 13, 26);
-  for (const [t, x, y] of [['NUSA KIRANA', 0, -BOUND - 26], ['RIMBA KIRANA', -630, RIMBA.z0 - 22], ['MUARA KAYU', 590, MUARA.z0 - 22], ['JAKARTA PUSAT', JKT.x, JKT.z0 - 30], ['NUSANTARA · INDONESIA', NU.x, NU.z0 - 30], ['Selat Kirana', -600, -700], ['Laut Nusantara', 0, 1250]]) text(t, sx(x), sy(y), t[0] === t[0].toUpperCase() && t[1] === t[1].toUpperCase() ? big : big * 0.8, t.startsWith('Selat') || t.startsWith('Laut') ? '#9fd3e6' : '#fff');
+  for (const [t, x, y] of [['NUSA KIRANA', 0, -BOUND - 26], ['RIMBA KIRANA', -630, RIMBA.z0 - 22], ['MUARA KAYU', 590, MUARA.z0 - 22], ['JAKARTA PUSAT', JKT.x, JKT.z0 - 30], ['NUSANTARA · INDONESIA', NU.x, NU.z0 - 30], ['Selat Kirana', -600, -700], ['Laut Nusantara', 525, 1700], ...KOTA.map(k => [k.title.toUpperCase(), k.x, k.z0 - 24])]) text(t, sx(x), sy(y), t[0] === t[0].toUpperCase() && t[1] === t[1].toUpperCase() ? big : big * 0.8, t.startsWith('Selat') || t.startsWith('Laut') ? '#9fd3e6' : '#fff');
+  if (z > 0.3) for (const k of KOTA) { const h = nuSites[k.hub]; c.strokeStyle = 'rgba(255,255,255,.28)'; c.lineWidth = 1; c.setLineDash([3, 7]); c.beginPath(); c.moveTo(sx(h.x), sy(h.z)); c.lineTo(sx(k.x), sy(k.z1)); c.stroke(); c.setLineDash([]); }
   if (z > 0.3) for (const k in nuSites) if (/^[A-Z]/.test(k)) { const s = nuSites[k]; c.fillStyle = '#fff'; c.beginPath(); c.arc(sx(s.x), sy(s.z), 2.5, 0, 6.3); c.fill(); if (z > 0.55) text(k, sx(s.x) + 6, sy(s.z), 11, '#fff', 'left'); }
   if (z > 0.8) for (const [t, x, y] of [['Alun-Alun', roadC(4) + P / 2, roadC(4) + P / 2], ['Pos Polhut', POST.x, POST.z], ['Kamp Pembalakan', CAMP.x, CAMP.z], ['Kampung Adat', ADAT.x, ADAT.z], ['Kantor Bupati', BUP.x, BUP.z], ['Pengadilan', COURT.x, COURT.z], ['Sawmill', SAW.x, SAW.z], ['Bandara', 196, H + 24], ['Monas', jSpots.monas ? jSpots.monas.x : JKT.x, jSpots.monas ? jSpots.monas.z : JKT.z], ['Istiqlal', jSpots.istiqlal ? jSpots.istiqlal.x : JKT.x, jSpots.istiqlal ? jSpots.istiqlal.z : JKT.z]]) text(t, sx(x), sy(y), 11, '#ffe9a8');
   const dot = (x, y, col, r, label) => { c.fillStyle = col; c.strokeStyle = '#000'; c.lineWidth = 1.5; c.beginPath(); c.arc(sx(x), sy(y), r, 0, 6.3); c.fill(); c.stroke(); if (label) text(label, sx(x), sy(y) - r - 9, 12, col); };
   if (z > 1.1) for (const u of USE) dot(u.x, u.z, u.kind === 'warung' ? '#2f7fd6' : u.kind === 'rs' ? '#1f9d55' : '#4dc3ff', 4, z > 2 ? (u.kind === 'warung' ? 'Warung' : u.kind === 'rs' ? 'Rumah Sakit' : 'Polisi') : '');
   dot(SPRAY.x, SPRAY.z, '#5dff8a', 5, z > 0.5 ? 'Bengkel' : ''); dot(POST.x, POST.z, '#9dff5a', 7, 'Jaga Rimba');
-  for (const k of CAMPS) if (!(k.lock && k.lock())) dot(k.pos.x, k.pos.z, k.css, 7, CAMP_NAMES[k.key] || k.key);
+  for (const k of CAMPS) if (!(k.lock && k.lock())) dot(k.pos.x, k.pos.z, k.css, 7, k.kota ? (z > 0.5 ? 'Misi ' + k.name : '') : CAMP_NAMES[k.key] || k.key);
+  for (const u of USE) if (u.kind === 'gate') dot(u.x, u.z, '#ffffff', 4, z > 1.5 ? 'Gerbang' : '');
+  { c.fillStyle = 'rgba(8,14,24,.8)'; c.fillRect(10, 10, 232, 30 + TRAVEL.length * 20); text('PERJALANAN · press a number', 20, 26, 12, '#ffd23f', 'left'); TRAVEL.forEach(([n], i) => text((i + 1) + '   ' + n, 22, 50 + i * 20, 13, '#fff', 'left')); }
   for (const k of cars) if (k.mode === 'chase') dot(k.x, k.z, state.hunt ? '#111' : '#ff3344', 4);
   if (job.spot && !job.m) dot(job.spot.x, job.spot.z, '#35e0ff', 7, 'Job');
   if (job.m) { const t = jobTarget(); if (t) { c.strokeStyle = '#ffd23f'; c.lineWidth = 2; c.setLineDash([6, 6]); c.beginPath(); c.moveTo(sx(player.x), sy(player.z)); c.lineTo(sx(t.x), sy(t.z)); c.stroke(); c.setLineDash([]); dot(t.x, t.z, '#ffd23f', 8 + Math.sin(performance.now() / 200) * 2, 'TUJUAN'); } }
@@ -2541,7 +2686,7 @@ window.addEventListener('keydown', e => {
   keys[e.code] = true;
   if (!state.started || state.paused) return;
   if (e.code === 'KeyP' || e.code === 'Tab' || (bm.on && e.code === 'Escape')) { e.preventDefault(); return toggleMap(); }
-  if (bm.on) { if (e.code === 'Digit0') { bm.x = player.x; bm.z = player.z; } return; }
+  if (bm.on) { if (e.code === 'Digit0') { bm.x = player.x; bm.z = player.z; } const tv = /^Digit([1-9])$/.exec(e.code); if (tv && TRAVEL[tv[1] - 1]) { const [n, f] = TRAVEL[tv[1] - 1]; if (travel(f(), n)) toggleMap(false); } return; }
   if (e.code === 'KeyC' && !player.car) toggleHide();
   if (e.code === 'KeyF' && state.hidden) return toggleHide();
   if (e.code === 'KeyF' && !state.dead && !player.entering) { if (player.car) exitCar(false); else { const c = nearestCar(); if (c) tryEnter(c); } }
@@ -2617,5 +2762,5 @@ function frame(now) {
 }
 updateHUD();
 requestAnimationFrame(frame);
-window.__game = { bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
+window.__game = { KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
   isLand, surfaceAt, toggleHide, isLand2: isLand, rimba, rimbaObj, startRimba, CAMPS, muaraObj, blackCar, superCar, logTruck, POST, YARD, CAMP, zoneName, downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };
