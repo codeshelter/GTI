@@ -250,3 +250,26 @@ When a patrol car gets close but cannot reach you, its officer gets out (everywh
 - They give up when you lose your stars, drive off fast, or get more than 140 m away.
 
 If you are arrested or killed away from the home island you wake up where it happened: at the arrival gate of that city, the Jakarta bridge end, the nearest Nusantara island post, the ranger post in the forest, or Muara Kayu. The fine or hospital bill is the same.
+
+## Hospitals, police stations and garages in every city
+
+Each of the seven cities and Jakarta Pusat has a hospital, a police station and a repair garage; Muara Kayu has a puskesmas and a police post.
+
+| City | Hospital | Police |
+| --- | --- | --- |
+| Medan | RS Murni Teguh | Polsek Medan Timur |
+| Semarang | Klinik Kota Lama * | Polsek Semarang Utara |
+| Samarinda | RS Ibu & Anak Aisyiyah | Polsek Mulawarman |
+| Makassar | RSIA Sitti Khadijah | Polsek Ujung Pandang |
+| Jayapura | RS Provita Jayapura | Polda Papua |
+| Kuta | Klinik Pantai * | Pos Polisi Pantai * |
+| Ambon | RS Sumber Hidup | Polsek Sirimau |
+| Jakarta Pusat | RS YPK Menteng | Pos Polisi Monas * |
+
+Names and positions without `*` come from OpenStreetMap / Overture Maps places, placed on the nearest street; `*` are made up for the game where the district had none in the data. The game is fiction and says nothing about the real places.
+
+- **Hospital** (`E`): full health for Rp 50.000, and where you wake up when hurt in that city. A drivable ambulance is parked beside it.
+- **Police station** (`E`): pay a fine for one or two stars, and where you wake up after arrest. Two patrol cars are parked outside; taking one is an offence.
+- **Garage** (green ring): drive in slowly to repair and respray, which also clears your stars (Rp 200.000).
+- **Ambulance calls:** in any ambulance press `E`, reach the patient, then get them to the nearest hospital before time runs out.
+- **Side jobs:** the blue beam now appears in the cities too: courier, ojek (passenger) and street race.
