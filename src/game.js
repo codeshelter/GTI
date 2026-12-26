@@ -12,6 +12,17 @@ import JK from './jakarta.js';
 import NUS from './nusantara.js';
 import KT from './kota.js';
 
+// Hospitals and police keep their real names with a playful twist (nama plesetan), on signs and area labels alike.
+const PLESETAN = {
+  'Polsek Medan Timur': 'Polsek Medan Timun', 'RS Murni Teguh': 'RS Murni Teguk',
+  'Satpas 1421 Satlantas Polretabes Samarang': 'Satpas 1421 Satlantai Polretabes Samarang', 'Asrama Polisi Semarang Utara': 'Asrama Polisi Semarang Udara',
+  'Polsek Semarang Utara': 'Polsek Semarang Udara', 'Asrama Polisi': 'Asrama Polisi Tidur',
+  'Klinik Semoga Sehat': 'Klinik Semoga Sehat Dompet', 'Pos Jaga Polisi Mulawarman': 'Pos Jaga Polisi Mulawarung', 'RS Ibu & Anak Aisyiyah 1': 'RS Ibu & Anak Kos Aisyiyah',
+  'RSIA Kartini': 'RSiap Kartini', 'Polsek Ujung Pandang': 'Polsek Ujung Rendang',
+};
+{ const slip = (row, i) => { if (row && PLESETAN[row[i]]) row[i] = PLESETAN[row[i]]; };
+  for (const d of Object.values(KT)) { for (const b of d.bld) slip(b, 2); for (const r of d.roads) slip(r, 1); for (const q of d.pois) slip(q, 0); } }
+
 /* ------------------------------------------------------------------ helpers */
 const N = 9, P = 76, RW = 16, H = N * P / 2, LANE = 3.6, BOUND = H + 8 + 30, JETTY = H + 68;
 const roadC = i => -H + i * P;
@@ -477,10 +488,10 @@ const RZ = roadC(5), POST = { x: -425, z: RZ + 9 }, YARD = { x: -447, z: RZ + 12
 const SAWIT = { x0: -835, x1: -665, z0: 122, z1: 288 }, PEAT = { x0: -652, x1: -558, z0: 122, z1: 258 }, CANAL_Z = 109, EXC = { x: -822, z: 272 }, OU = { x: -738, z: 236 };
 const rimbaObj = { fires: [], dams: [], saws: [], seals: [], plots: [], tape: null, ou: null };
 const boardPost = new THREE.MeshStandardMaterial({ color: 0x4a3a2a, roughness: 1 });
-function board(x, z, ry, lines, bg, fg, w = 5.2, h = 2.5) {
+function board(x, z, ry, lines, bg, fg, w = 5.2, h = 2.5, sub = 30) {
   const c = mkCanvas(512, 256), q = c.getContext('2d'); q.fillStyle = bg; q.fillRect(0, 0, 512, 256); q.strokeStyle = fg; q.lineWidth = 8; q.strokeRect(10, 10, 492, 236);
   q.fillStyle = fg; q.textAlign = 'center'; q.textBaseline = 'middle';
-  lines.forEach((t, k) => { q.font = `bold ${k ? 30 : 46}px sans-serif`; q.fillText(t, 256, 34 + 188 * (k + 0.5) / lines.length, 470); });
+  lines.forEach((t, k) => { q.font = `bold ${k ? sub : 46}px sans-serif`; q.fillText(t, 256, 34 + 188 * (k + 0.5) / lines.length, 470); });
   const g = new THREE.Group(), mat = new THREE.MeshStandardMaterial({ map: canvasTex(c, true, false), roughness: 0.8 });
   for (const r of [0, Math.PI]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(0, 1.5 + h / 2, r ? -0.04 : 0.04); m.rotation.y = r; g.add(m); }
   for (const sx of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.5 + h, 0.14), boardPost); m.position.set(sx * (w / 2 - 0.3), (1.5 + h) / 2, -0.12); m.castShadow = true; g.add(m); }
@@ -925,16 +936,17 @@ const TRAVEL = [['Nusa Kirana', () => ({ x: roadC(4) + 9, z: roadC(5) + 9 })], [
   ['Rimba Kirana (forest)', () => ({ x: POST.x + 8, z: POST.z + 14 })], ['Muara Kayu', () => ({ x: KYARD.x + 6, z: KYARD.z + 6 })], ...KOTA.map(k => ['Nusantara · ' + NU_NAMES[k.hub], () => k.gate])];
 
 /* ------------------------------ hospitals, police stations and workshops in every city */
-// Names and positions (metres east / south of the district centre) are from OpenStreetMap / Overture Maps places; real: false means made up for the game.
+// Plesetan of real names from OpenStreetMap / Overture Maps places; positions are metres east / south of the district centre.
+// The last value is true when the real place stands there, false when it is outside the district (or a game spot).
 const CIVIC = {
-  medan: { rs: ['RS Murni Teguh', 392, -23, true], pol: ['Polsek Medan Timur', 289, 2, true] },
-  semarang: { rs: ['Klinik Kota Lama', -130, 60, false], pol: ['Polsek Semarang Utara', 238, 196, true] },
-  samarinda: { rs: ['RS Ibu & Anak Aisyiyah', 417, -1, true], pol: ['Polsek Mulawarman', 354, 134, true] },
-  makassar: { rs: ['RSIA Sitti Khadijah', 399, -58, true], pol: ['Polsek Ujung Pandang', 97, -22, true] },
-  jayapura: { rs: ['RS Provita Jayapura', -113, -2, true], pol: ['Polda Papua', 60, -26, true] },
-  kuta: { rs: ['Klinik Pantai', 110, -110, false], pol: ['Pos Polisi Pantai', -110, 110, false] },
-  ambon: { rs: ['RS Sumber Hidup', 69, 103, true], pol: ['Polsek Sirimau', 35, -150, true] },
-  jakarta: { rs: ['RS YPK Menteng', -197, 551, true], pol: ['Pos Polisi Monas', 250, 380, false] },
+  medan: { rs: ['RS Murni Teguk', 392, -23, true], pol: ['Polsek Medan Timun', 289, 2, true] },
+  semarang: { rs: ['RS Panti Wilasa Cita Rasa', -130, 60, false], pol: ['Polsek Semarang Udara', 238, 196, true] },          // RS Panti Wilasa Citarum
+  samarinda: { rs: ['RS Ibu & Anak Kos Aisyiyah', 417, -1, true], pol: ['Polsek Mulawarung', 354, 134, true] },
+  makassar: { rs: ['RSiap Sitti Khadijah', 399, -58, true], pol: ['Polsek Ujung Rendang', 97, -22, true] },
+  jayapura: { rs: ['RS Provitamin Jayapura', -113, -2, true], pol: ['Poldadar Papua', 60, -26, true] },
+  kuta: { rs: ['BIMSalabim Hospital', 110, -110, false], pol: ['Satgas Santai Kuta', -110, 110, false] },                  // BIMC Hospital, Satgas Pantai Kuta
+  ambon: { rs: ['RS Sumber Hidung', 69, 103, true], pol: ['Polsek Sirimie', 35, -150, true] },
+  jakarta: { rs: ['RS YPK Mentega', -197, 551, true], pol: ['Polsek Metro Gambreng', 250, 380, false] },                   // Polsek Metro Gambir
 };
 const WORKSHOPS = [], civicPark = [], SITES = [];
 function civicZone(Z) {      // Z: { key, x, z, hx, hz, free(x,z,r), segs: [[ax,az,bx,bz,width]], zone, taken: [] }
@@ -951,7 +963,7 @@ function civicZone(Z) {      // Z: { key, x, z, hx, hz, free(x,z,r), segs: [[ax,
       if (!Z.free(x, z, 1.5) || Z.taken.some(o => Math.hypot(x - o.x, z - o.z) < 6)) continue; civicPark.push([type, x, z, Math.atan2(q.dx, q.dz)]); Z.taken.push({ x, z }); n++; break; } } };
   const post = (x, z, col) => { addBox(x, 0, z, 0.22, 4.4, 0.22, '#d8d4c8'); addBox(x, 4.4, z, 0.55, 0.55, 0.55, col); };
   const site = kind => { const [name, e, so, real] = CIVIC[Z.key][kind], at = place(Z.x + e, Z.z + so), rs = kind === 'rs';
-    board(at.sx, at.sz, at.ry, [rs ? '✚ RUMAH SAKIT' : 'KANTOR POLISI', name], rs ? '#ffffff' : '#1e3f7a', rs ? '#c8102e' : '#ffffff', 4.6, 2.1);
+    board(at.sx, at.sz, at.ry, [rs ? '✚ RUMAH SAKIT' : 'KANTOR POLISI', name], rs ? '#ffffff' : '#1e3f7a', rs ? '#c8102e' : '#ffffff', 4.6, 2.1, 50);
     post(at.sx + Math.cos(at.ry) * 2.8, at.sz - Math.sin(at.ry) * 2.8, rs ? '#e8323c' : '#2f7fff');
     if (rs) { const cx = at.sx + Math.cos(at.ry) * 2.8, cz = at.sz - Math.sin(at.ry) * 2.8; addBox(cx, 5.2, cz, 1.0, 0.3, 0.22, '#e8323c'); addBox(cx, 4.85, cz, 0.3, 1.0, 0.22, '#e8323c'); }
     const o = { x: at.x, z: at.z, name, real, road: at.road };
@@ -971,7 +983,7 @@ const muara = {};
 { const free = solidFree;
   const spot = (tx, tz) => { for (let r = 0; r < 60; r += 3) for (let a = 0; a < 6.28; a += 0.4) { const x = tx + Math.sin(a) * r, z = tz + Math.cos(a) * r; if (free(x, z, 3)) return { x, z }; } return { x: tx, z: tz }; };
   for (const [kind, name, tx, tz] of [['rs', 'Puskesmas Muara Kayu', KYARD.x + 30, KYARD.z - 34], ['polisi', 'Polsek Muara Kayu', KYARD.x + 4, KYARD.z + 34]]) { const at = spot(tx, tz), rs = kind === 'rs'; muara[rs ? 'hosp' : 'cop'] = { x: at.x, z: at.z + 1.6, name };
-    board(at.x, at.z - 1, 0, [rs ? '✚ RUMAH SAKIT' : 'KANTOR POLISI', name], rs ? '#ffffff' : '#1e3f7a', rs ? '#c8102e' : '#ffffff', 4.6, 2.1);
+    board(at.x, at.z - 1, 0, [rs ? '✚ RUMAH SAKIT' : 'KANTOR POLISI', name], rs ? '#ffffff' : '#1e3f7a', rs ? '#c8102e' : '#ffffff', 4.6, 2.1, 50);
     USE.push({ x: at.x, z: at.z + 1.6, kind, name, zone: 'muara', label: rs ? `get treated at ${name} (Rp 50.000, full health)` : `pay your fine at ${name}` });
     civicPark.push([rs ? 'ambulans' : 'polisi', ...(p => [p.x, p.z])(spot(at.x + 8, at.z + 4)), 0]); } }
 

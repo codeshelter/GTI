@@ -255,18 +255,20 @@ If you are arrested or killed away from the home island you wake up where it hap
 
 Each of the seven cities and Jakarta Pusat has a hospital, a police station and a repair garage; Muara Kayu has a puskesmas and a police post.
 
-| City | Hospital | Police |
-| --- | --- | --- |
-| Medan | RS Murni Teguh | Polsek Medan Timur |
-| Semarang | Klinik Kota Lama * | Polsek Semarang Utara |
-| Samarinda | RS Ibu & Anak Aisyiyah | Polsek Mulawarman |
-| Makassar | RSIA Sitti Khadijah | Polsek Ujung Pandang |
-| Jayapura | RS Provita Jayapura | Polda Papua |
-| Kuta | Klinik Pantai * | Pos Polisi Pantai * |
-| Ambon | RS Sumber Hidup | Polsek Sirimau |
-| Jakarta Pusat | RS YPK Menteng | Pos Polisi Monas * |
+Hospitals and police keep their real names with a playful twist (*nama plesetan*). Muara Kayu is an invented town, so its names are plain.
 
-Names and positions without `*` come from OpenStreetMap / Overture Maps places, placed on the nearest street; `*` are made up for the game where the district had none in the data. The game is fiction and says nothing about the real places.
+| City | Hospital | Based on | Police | Based on |
+| --- | --- | --- | --- | --- |
+| Medan | RS Murni Teguk | RS Murni Teguh | Polsek Medan Timun | Polsek Medan Timur |
+| Semarang | RS Panti Wilasa Cita Rasa | RS Panti Wilasa Citarum * | Polsek Semarang Udara | Polsek Semarang Utara |
+| Samarinda | RS Ibu & Anak Kos Aisyiyah | RS Ibu & Anak Aisyiyah | Polsek Mulawarung | Polsek Mulawarman |
+| Makassar | RSiap Sitti Khadijah | RSIA Sitti Khadijah | Polsek Ujung Rendang | Polsek Ujung Pandang |
+| Jayapura | RS Provitamin Jayapura | RS Provita Jayapura | Poldadar Papua | Polda Papua |
+| Kuta | BIMSalabim Hospital | BIMC Hospital * | Satgas Santai Kuta | Satgas Pantai Kuta * |
+| Ambon | RS Sumber Hidung | RS Sumber Hidup | Polsek Sirimie | Polsek Sirimau |
+| Jakarta Pusat | RS YPK Mentega | RS YPK Menteng | Polsek Metro Gambreng | Polsek Metro Gambir * |
+
+Real names and positions come from OpenStreetMap / Overture Maps places, placed on the nearest street. `*` marks a place that in reality stands outside the district, so its spot here is the game's own. The same twist applies to other hospital and police names on area labels. The game is fiction and says nothing about the real places.
 
 - **Hospital** (`E`): full health for Rp 50.000, and where you wake up when hurt in that city. A drivable ambulance is parked beside it.
 - **Police station** (`E`): pay a fine for one or two stars, and where you wake up after arrest. Two patrol cars are parked outside; taking one is an offence.
