@@ -248,3 +248,5 @@ When a patrol car gets close but cannot reach you, its officer gets out (everywh
 - An officer who stays within arm's reach for about a second and a half arrests you. They run at 6.4 m/s: faster than your walk, slower than your sprint.
 - While you are inside a mission's task circle they keep their distance, so mission tasks stay possible under pursuit.
 - They give up when you lose your stars, drive off fast, or get more than 140 m away.
+
+If you are arrested or killed away from the home island you wake up where it happened: at the arrival gate of that city, the Jakarta bridge end, the nearest Nusantara island post, the ranger post in the forest, or Muara Kayu. The fine or hospital bill is the same.

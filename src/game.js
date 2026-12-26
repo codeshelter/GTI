@@ -2253,7 +2253,7 @@ function toggleHide() {
 function die(text, color) {
   if (state.dead) return;
   if (state.hidden) { state.hidden = null; player.mesh.g.visible = true; }
-  state.dead = { t: 0, type: text }; banner(text, text === 'TEWAS' ? 'Wasted - patched up at the hospital' : text === 'DILENYAPKAN' ? 'They made you disappear. Friends got you out: try again.' : 'Busted - the police took a fine', color, 3.2);
+  state.dead = { t: 0, type: text, x: player.x, z: player.z }; banner(text, text === 'TEWAS' ? 'Wasted - patched up at the hospital' : text === 'DILENYAPKAN' ? 'They made you disappear. Friends got you out: try again.' : 'Busted - the police took a fine', color, 3.2);
   el.fade.style.opacity = 0.85; sfx.fail(); state.ambushT = 0; setHunt(0);
   if (job.m) { const m = job.m; job.m = null; objMarker.visible = false; job.wait = 5; if (missionCar.mode !== 'idle' && player.car !== missionCar) hideCar(missionCar); if (m.fail) m.fail(); if (m.rimba) rimba.cd = 5; if (m.camp) m.camp.cd = 5; }
 }
@@ -2261,7 +2261,14 @@ function respawn() {
   const hosp = state.dead.type === 'TEWAS', b = hosp ? blockAt(6, 6) : blockAt(2, 2);
   if (player.car) exitCar(true);
   if (missionCar.mode !== 'idle') hideCar(missionCar);
-  player.x = b.cx; player.z = b.z1 - 1.5; player.y = 0.15; player.hp = maxHp(); player.kx = player.kz = player.vy = 0; player.h = 0; camYaw = 0;
+  player.x = b.cx; player.z = b.z1 - 1.5; player.y = 0.15; player.hp = maxHp();
+  { const dx = state.dead.x, dz = state.dead.z, kk = kotaAt(dx, dz, 150); let at = null, where = '';      // wake up where it happened, not back on the home island
+    if (kk) { at = kk.arr; where = kk.title; }
+    else if (dz < -BOUND - 60 && Math.abs(dx - JKT.x) < JKT.hx + 150 && Math.abs(dz - JKT.z) < JKT.hz + 150) { at = { x: BRX + 6, z: JKT.z1 - 20 }; where = 'Jakarta Pusat'; }
+    else if (dz > 1700) { const k2 = KOTA.reduce((a, b) => dist2(a.gate.x, a.gate.z, dx, dz) < dist2(b.gate.x, b.gate.z, dx, dz) ? a : b); at = k2.gate; where = 'Nusantara · ' + NU_NAMES[k2.hub]; }
+    else if (dx < -BOUND - 10 && Math.abs(dz) < 420) { at = { x: POST.x + 8, z: POST.z + 14 }; where = 'Pos Polhut Rimba'; }
+    else if (dx > BOUND + 10 && Math.abs(dz) < 420) { at = { x: KYARD.x + 6, z: KYARD.z + 6 }; where = 'Muara Kayu'; }
+    if (at) { let x = at.x, z = at.z; for (const [ox, oz] of [[1.6, 1.6], [-1.6, 1.6], [1.6, -1.6], [-1.6, -1.6]]) if (isLand(at.x + ox, at.z + oz, -1.5) && surfaceAt(at.x + ox, at.z + oz, 1) < 0.5) { x = at.x + ox; z = at.z + oz; break; } player.x = x; player.z = z; player.y = groundY(x, z); banner('', (hosp ? 'Patched up in ' : 'Released in ') + where, '#ffffff', 3); } } player.kx = player.kz = player.vy = 0; player.h = 0; camYaw = 0;
   state.cash = Math.max(0, state.cash - (hosp ? 100000 : 150000)); state.wanted = 0; state.bustT = 0; state.dead = null; el.fade.style.opacity = 0;
   for (const c of cars) if (c.mode === 'chase') { if (c.role === 'cop') hideCar(c); else toTraffic(c); }
   if (!job.spot || !jobMarker.visible) job.wait = Math.max(job.wait, 0.5);
@@ -2873,5 +2880,5 @@ function frame(now) {
 }
 updateHUD();
 requestAnimationFrame(frame);
-window.__game = { officers, lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
+window.__game = { die, officers, lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
   isLand, surfaceAt, toggleHide, isLand2: isLand, rimba, rimbaObj, startRimba, CAMPS, muaraObj, blackCar, superCar, logTruck, POST, YARD, CAMP, zoneName, downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };
