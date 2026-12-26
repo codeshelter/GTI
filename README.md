@@ -238,3 +238,13 @@ Data: Overture Maps release 2026-12-16.0, built on OpenStreetMap (© OpenStreetM
 - **From the map (`P`):** choose any of 18 places with `Q` / `E` and press `Enter` (or `1`-`9` for the first nine): Nusa Kirana, Jakarta, the seven cities, the forest, Muara Kayu and the seven Nusantara islands. If you are in a vehicle it comes with you: cars and motorbikes by ferry, boats are moored in the nearest water, aircraft are set down at the arrival point.
 - **Gates:** pressing `E` at a red-and-white gate also works from the driver's seat.
 - Travel is refused while the police or the regent's men are after you.
+
+## Officers on foot
+
+When a patrol car gets close but cannot reach you, its officer gets out (everywhere: the home island, Jakarta and the cities).
+
+- They run after you through lanes and around corners, climb low walls, and climb after you onto roofs and trees.
+- If you hide inside a building they go to where they last saw you and search; standing next to your hiding place for a few seconds, they find you.
+- An officer who stays within arm's reach for about a second and a half arrests you. They run at 6.4 m/s: faster than your walk, slower than your sprint.
+- While you are inside a mission's task circle they keep their distance, so mission tasks stay possible under pursuit.
+- They give up when you lose your stars, drive off fast, or get more than 140 m away.

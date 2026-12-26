@@ -2169,6 +2169,43 @@ function setHunt(n) {      // the corrupt network's hired men: black cars that w
   if (!n && state.hunt) { state.wanted = 0; state.evadeT = 0; for (const c of cars) if (c.mode === 'chase') toTraffic(c); }
   state.hunt = n;
 }
+/* ---------------------------------------------------------- officers on foot */
+// When a patrol car cannot reach you, its officer gets out: runs through lanes, climbs after you, and searches the building you hid in.
+const officers = [];
+for (let k = 0; k < 6; k++) { const m = makePerson(0x5a5142, 0x2b2620, 0xc68642, 3); m.g.visible = false; scene.add(m.g); officers.push({ m, on: false, x: 0, z: 0, y: 0, h: 0, phase: 0, stuck: 0, side: 1, sideT: 0, lx: 0, lz: 0, car: null }); }
+function updateOfficers(dt) {
+  if (!state.wanted || state.dead) { for (const o of officers) if (o.on) { o.on = false; o.m.g.visible = false; } state.grabT = 0; return; }
+  const pc = player.car, onFoot = !pc || pc.speed < 2.5, hid = state.hidden && !state.hidden.seen; let active = 0; for (const o of officers) if (o.on) active++;
+  if (!hid) { state.seenX = player.x; state.seenZ = player.z; }
+  const ms = job.m && job.m.steps[job.m.step], survive = !!(ms && ms.r > 1e5), safe = !!(ms && ms.hold && ms.pos && !survive && dist2(ms.pos.x, ms.pos.z, player.x, player.z) < (ms.r || 7) + 2);      // they keep back from witnesses while you finish a mission task
+  if (onFoot || (pc && pc.speed < 6)) for (const c of cars) {      // get out of the car
+    if (c.mode !== 'chase' || c.burnT > 0) continue; c.offCD = (c.offCD || 0) - dt; const d = dist2(c.x, c.z, state.seenX, state.seenZ);
+    c.slowT = c.speed < 3 ? (c.slowT || 0) + dt : 0;
+    if (c.offCD > 0 || !(d <= 75 && c.speed <= 8 || d <= 180 && c.slowT > 3) || safe || active >= (survive ? 2 : Math.min(6, state.wanted + 1))) continue;
+    const o = officers.find(q => !q.on); if (!o) break; c.offCD = 14; active++;
+    o.on = true; o.car = c; o.x = c.x + Math.cos(c.h) * 1.7; o.z = c.z - Math.sin(c.h) * 1.7; o.y = groundY(o.x, o.z); o.h = c.h; o.stuck = 0; o.sideT = 0; o.tries = 0; o.best = 1e9; o.climb = false; o.m.g.visible = true; o.m.g.rotation.set(0, 0, 0); if (dist2(o.x, o.z, player.x, player.z) < 40) sfx.door();
+  }
+  let grab = false, minD = 1e9;
+  for (const o of officers) { if (!o.on) continue;
+    const tx = state.seenX, tz = state.seenZ, ty = hid ? 0 : player.y, dx = tx - o.x, dz = tz - o.z, d = Math.hypot(dx, dz), pd = dist2(o.x, o.z, player.x, player.z);
+    if (pd > 140 || (pc && pc.speed > 12 && pd > 60)) { o.on = false; o.m.g.visible = false; continue; }
+    minD = Math.min(minD, pd); if (d < (o.best || 1e9) - 4) { o.best = d; o.tries = 0; } else if (d > (o.best || 0) + 25) o.best = d;
+    const wet = !isLand(o.x, o.z), sp = wet ? 2.6 : 6.4; let ang = Math.atan2(dx, dz);
+    if (o.sideT > 0) { o.sideT -= dt; ang += o.side * 1.45; }
+    const wall = wallNear(o.x, o.z, o.y, 0.75, o.climb ? -0.05 : 0.6), above = ty > o.y + 0.5;
+    let moving = d > (safe ? 10 : 1.1);
+    if (wall && wall.h < 90 && (o.stuck > 0.35 || o.climb) && (above || wall.h - o.y < 2.6 || (o.tries >= 3 && wall.h - o.y < 16)) && !wet) { o.climb = true; o.y = Math.min(wall.h + 0.15, o.y + 3.6 * dt); if (o.y >= wall.h + 0.1) { o.climb = false; o.stuck = 0; o.tries = 0; o.sideT = 0; o.x += Math.sin(ang) * 0.5; o.z += Math.cos(ang) * 0.5; } }      // up and over
+    else { o.climb = false;
+      if (moving) { const ox = o.x, oz = o.z; o.x += Math.sin(ang) * sp * dt; o.z += Math.cos(ang) * sp * dt; collideCircle(o, o.x, o.z, 0.4, false, o.y);
+        if (Math.hypot(o.x - ox, o.z - oz) < sp * dt * 0.45) { o.stuck += dt; if (o.stuck > 0.7 && o.sideT <= 0 && !(above && wall)) { o.tries = (o.tries || 0) + 1; if (o.tries % 2) o.side = -o.side; o.sideT = 0.8 + o.tries * 0.7 + Math.random() * 0.6; o.stuck = 0.36; } } else o.stuck = Math.max(0, o.stuck - dt * 2); }
+      const g = wet ? SEA - 0.4 : surfaceAt(o.x, o.z, o.y); o.y = o.y > g ? Math.max(g, o.y - 14 * dt) : g; }
+    o.h += wrapA(ang - o.h) * Math.min(1, dt * 10); o.phase += dt * (moving ? 14 : 0); animPerson(o.m, o.phase, moving ? 0.9 : 0); o.m.g.position.set(o.x, o.y, o.z); o.m.g.rotation.y = o.h; o.m.g.visible = pd < 170;
+    if (hid) { if (pd < 3.2 && Math.random() < dt * 0.5) { state.hidden.seen = true; banner('', 'They searched the building and found you!', '#ff4d6d', 2.5); sfx.fail(); } }
+    else if (pd < 1.9 && Math.abs(player.y - o.y) < 1.6 && onFoot && !safe) grab = true;
+  }
+  if (minD < 80 && !hid) state.evadeT = 0; else if (hid && minD < 70) state.evadeT = Math.max(0, state.evadeT - dt * 1.5);      // a search nearby: lying low takes much longer
+  if (grab && !(state.hidden && !state.hidden.seen)) { state.grabT = (state.grabT || 0) + dt; if (state.grabT > 1.6) { state.grabT = 0; die(state.hunt ? 'DILENYAPKAN' : 'DITANGKAP', state.hunt ? '#ff3b4f' : '#4dc3ff'); } } else state.grabT = Math.max(0, (state.grabT || 0) - dt);
+}
 function updateWanted(dt) {
   state.crimeCD -= dt; state.copSpawnCD -= dt;
   if (state.ambushT > 0 && !job.m && !state.dead) {      // retaliation after a case: they come for you
@@ -2209,7 +2246,7 @@ function toggleHide() {
   if (state.hidden) { state.hidden = null; player.mesh.g.visible = true; sfx.door(); return; }
   if (player.car || state.dead || player.entering || player.y > groundY(player.x, player.z) + 0.3) return;
   const b = wallNear(player.x, player.z, player.y, 1.4); if (!b || b.prop || b.h < 3) return;
-  let near = 1e9; for (const c of cars) if (c.mode === 'chase') near = Math.min(near, dist2(c.x, c.z, player.x, player.z));
+  let near = 1e9; for (const c of cars) if (c.mode === 'chase') near = Math.min(near, dist2(c.x, c.z, player.x, player.z)); for (const o of officers) if (o.on) near = Math.min(near, dist2(o.x, o.z, player.x, player.z) + 8);
   state.hidden = { seen: near < 28 }; sfx.door();
   banner('', state.hidden.seen ? 'They saw you go in! Hiding will not help now.' : state.wanted ? 'Hidden inside. Stay put until they give up.' : 'Hidden inside.', state.hidden.seen ? '#ff4d6d' : '#9fe8ff', 2.5);
 }
@@ -2294,7 +2331,7 @@ function exitCar(force) {
 }
 
 /* ------------------------------------------------------------------ update */
-function aiDrive(c, dt) {
+function aiDrive(c, dt, depth = 0) {
   const chase = c.mode === 'chase';
   let tx, tz, want;
   const pd = dist2(c.x, c.z, player.x, player.z);
@@ -2316,7 +2353,7 @@ function aiDrive(c, dt) {
       }
     }
     [tx, tz] = c.wp[0];
-    if (dist2(c.x, c.z, tx, tz) < (chase ? 7 : 3.2)) { c.wp.shift(); if (chase && c.wp.length === 0) return aiDrive(c, 0); if (c.wp.length) [tx, tz] = c.wp[0]; }
+    if (dist2(c.x, c.z, tx, tz) < (chase ? 7 : 3.2)) { c.wp.shift(); if (chase && c.wp.length === 0 && depth < 4) return aiDrive(c, dt, depth + 1); if (c.wp.length) [tx, tz] = c.wp[0]; }
     want = chase ? 40 : Math.min(c.spec.max * 0.8, c.spec.bike ? 15 : 13);
   }
   const fx = Math.sin(c.h), fz = Math.cos(c.h);
@@ -2710,7 +2747,7 @@ function updateMisc(dt) {
 }
 function update(dt) {
   state.t += dt;
-  updateCars(dt); updatePlayer(dt); updatePeds(dt); updateWanted(dt); updateJob(dt); updateRimba(dt); updateCamps(dt); updateRakyat(dt); updateMisc(dt);
+  updateCars(dt); updatePlayer(dt); updatePeds(dt); updateWanted(dt); updateOfficers(dt); updateJob(dt); updateRimba(dt); updateCamps(dt); updateRakyat(dt); updateMisc(dt);
   state.tick += dt; if (state.tick > 1) { state.tick = 0; housekeeping(); }
 }
 
@@ -2836,5 +2873,5 @@ function frame(now) {
 }
 updateHUD();
 requestAnimationFrame(frame);
-window.__game = { lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
+window.__game = { officers, lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
   isLand, surfaceAt, toggleHide, isLand2: isLand, rimba, rimbaObj, startRimba, CAMPS, muaraObj, blackCar, superCar, logTruck, POST, YARD, CAMP, zoneName, downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };
