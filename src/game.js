@@ -1454,6 +1454,7 @@ function spawnOnRoad(c, mode, minD, maxD = 1e9) {
   return false;
 }
 function toTraffic(c) {          // resume normal driving from wherever the car is
+  if (c.rt && c.zone) { c.mode = 'traffic'; c.wp.length = 0; return; }
   c.mode = 'traffic'; c.wp.length = 0;
   c.ni = clamp(Math.round((c.x + H) / P), 0, N); c.nj = clamp(Math.round((c.z + H) / P), 0, N);
   const fx = Math.sin(c.h), fz = Math.cos(c.h);
@@ -2176,18 +2177,20 @@ function updateWanted(dt) {
     if (state.ambushT <= 0) { setHunt(0); banner('MEREKA MUNDUR', 'They gave up, for now.', '#7dffb0', 3); sfx.clear(); }
   }
   if (state.hunt && state.wanted < state.hunt) state.wanted = state.hunt;
-  { const c = player.car; if (c && !c.spec.air && !c.spec.boat && c.speed > 27.8 && state.crimeCD <= 0 && state.wanted < 2 && Math.abs(c.x) < BOUND && Math.abs(c.z) < BOUND && copSees(55)) { offence('Ngebut: over 100 km/h in town', 1); state.crimeCD = 12; } }
+  { const c = player.car; if (c && !c.spec.air && !c.spec.boat && c.speed > 27.8 && state.crimeCD <= 0 && state.wanted < 2 && (Math.abs(c.x) < BOUND && Math.abs(c.z) < BOUND || lifeZone()) && copSees(55)) { offence('Ngebut: over 100 km/h in town', 1); state.crimeCD = 12; } }
   let near = 1e9, n = 0;
   for (const c of cars) {
     if (c.spec.key !== 'polisi' || c.mode === 'idle' || c.mode === 'wreck') continue;
     const d = dist2(c.x, c.z, player.x, player.z);
     if (state.wanted > 0 && c.mode === 'traffic' && d < 95 && c.burnT <= 0) { c.mode = 'chase'; c.wp.length = 0; }
+    if (c.mode === 'chase' && c.rt && c.zone) { c.farT = d > 110 ? (c.farT || 0) + dt : 0; if (c.farT > 7) { c.farT = 0; const z = c.zone, keep = c.temp; if (spawnRoute(c, z, 60, 150, driveNear(z, 170))) { c.mode = 'chase'; c.wp.length = 0; c.temp = keep; if (c.rider) c.rider.visible = true; } } }      // lost in the side streets: come round another way
     if (c.mode === 'chase') { n++; near = Math.min(near, d); }
   }
   if (state.wanted === 0) { state.bustT = 0; return; }
   if (n < Math.min(4, state.wanted) && state.copSpawnCD <= 0) {
     const c = copPool.find(k => k.mode === 'idle');
-    if (c && spawnOnRoad(c, 'chase', 110, 210)) { c.wp.length = 0; c.temp = true; }
+    const zone = lifeZone(); if (c && zone) { c.rt = null; c.zone = null; if (spawnRoute(c, zone, 90, 260, driveNear(zone, 280))) { c.mode = 'chase'; c.wp.length = 0; c.temp = true; if (c.rider) c.rider.visible = true; } }
+    else if (c) { c.rt = null; c.zone = null; if (spawnOnRoad(c, 'chase', 110, 210)) { c.wp.length = 0; c.temp = true; } }
     state.copSpawnCD = 3;
   }
   const perch = !player.car && player.y > 6 && surfaceAt(player.x, player.z, player.y) > 6 && cells[cellIndex(player.x, player.z)].some(b => b.tree && Math.abs(player.x - (b.minX + b.maxX) / 2) < 1.2 && Math.abs(player.z - (b.minZ + b.maxZ) / 2) < 1.2);
@@ -2299,7 +2302,7 @@ function aiDrive(c, dt) {
     const pc = player.car; tx = player.x + (pc ? pc.vx * 0.4 : 0); tz = player.z + (pc ? pc.vz * 0.4 : 0);
     want = pc ? (pc.speed < 4 && pd < 12 ? 0 : 52) : clamp((pd - 7) * 1.2, 0, 15); c.wp.length = 0;
   } else {
-    if (!c.wp.length && c.rt && !chase) { if (!routeNext(c, c.zone, true)) c.deadEnd = (c.deadEnd || 0) + 1; c.wp.push(routePt(c.rt, c.rt.side)); }
+    if (!c.wp.length && c.rt) { if (chase) routeChase(c, player.x, player.z); else if (!routeNext(c, c.zone, true)) c.deadEnd = (c.deadEnd || 0) + 1; c.wp.push(routePt(c.rt, chase ? 0.8 : c.rt.side)); }
     if (!c.wp.length) {
       if (chase) {
         c.ni = clamp(Math.round((c.x + H) / P), 0, N); c.nj = clamp(Math.round((c.z + H) / P), 0, N);
@@ -2464,6 +2467,14 @@ function routeNext(o, zone, drive) {      // step along; at the end of a street 
   if (j) { rt.r = j[0]; rt.i = j[1]; rt.dir = j[2]; return true; }
   rt.dir = -rt.dir; rt.i = clamp(rt.i + rt.dir * 2, 0, n - 1); return false;
 }
+function routeChase(c, tx, tz) {      // pursuit on the real streets: at every point take whichever way closes on the target
+  const rt = c.rt, P0 = rt.r.p, n = P0.length, d2 = q => Math.hypot(q[0] - tx, q[1] - tz);
+  const here = clamp(rt.i, 0, n - 1), opts = []; if (here + 1 < n) opts.push([rt.r, here + 1, 1, d2(P0[here + 1])]); if (here - 1 >= 0) opts.push([rt.r, here - 1, -1, d2(P0[here - 1]) + (rt.dir > 0 ? 30 : 0)]); if (opts.length && rt.dir < 0 && opts[0][2] > 0) opts[0][3] += 30;
+  const e = P0[here];
+  for (const o of c.zone.routes) { if (o === rt.r || !o.drive) continue; const m = o.p.length; for (let i = 0; i < m; i++) { const q = o.p[i]; if (Math.abs(q[0] - e[0]) < 4 && Math.abs(q[1] - e[1]) < 4) { if (i < m - 1) opts.push([o, i + 1, 1, d2(o.p[i + 1]) + 3]); if (i > 0) opts.push([o, i - 1, -1, d2(o.p[i - 1]) + 3]); break; } } }
+  if (!opts.length) return; opts.sort((a, b) => a[3] - b[3]); const b = opts[0]; rt.r = b[0]; rt.i = b[1]; rt.dir = b[2];
+}
+const driveNear = (zone, d) => zone.routes.filter(r => r.drive && r.p.some(q => Math.abs(q[0] - player.x) < d && Math.abs(q[1] - player.z) < d));
 function spawnRoute(c, zone, minD, maxD, list) {
   for (let t = 0; t < 30 && list.length; t++) { const r = list[Math.floor(Math.random() * list.length)]; if (!r.drive || r.p.length < 2) continue;
     const i = Math.floor(Math.random() * (r.p.length - 1)), dir = Math.random() < 0.5 ? 1 : -1, a = r.p[dir > 0 ? i : i + 1], b = r.p[dir > 0 ? i + 1 : i], f = Math.random();
