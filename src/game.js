@@ -911,12 +911,18 @@ for (const k of KOTA) buildKota(k);
 for (const k of KOTA) { const h = nuSites[k.hub]; let g = null; for (let r = 9; r < 30 && !g; r += 3) for (let a = 0; a < 6.28 && !g; a += 0.6) { const x = h.x + Math.sin(a) * r, z = h.z + Math.cos(a) * r; if (isLand(x, z, -2) && surfaceAt(x, z, 50) < 0.5) g = { x, z }; } g = g || { x: h.x + 9, z: h.z };
   for (const sx of [-1.4, 1.4]) addBox(g.x + sx, 0, g.z, 0.3, 3.2, 0.3, '#d7263d'); addBox(g.x, 3.2, g.z, 3.4, 0.5, 0.4, '#ffffff'); k.gate = g;
   USE.push({ x: g.x, z: g.z, kind: 'gate', to: () => k.arr, toName: k.title, label: `travel to ${k.title} (real streets, true scale)` }); }
-function travel(to, name) {
+const seaNear = p => { for (let r = 6; r < 800; r += r < 60 ? 3 : 8) for (let a = 0; a < 6.28; a += r < 60 ? 0.4 : 0.12) { const x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r; if (!isLand(x, z, 4)) return { x, z }; } return null; };
+function travel(to, name) {      // on foot, or with whatever you are driving, sailing or flying
   if (state.wanted || state.hunt) { banner('', 'Not while they are after you.', '#ff6b81', 2); return false; }
-  if (player.car) exitCar(true); if (player.car) return false;
-  player.x = to.x + 1.6; player.z = to.z + 1.6; player.y = groundY(player.x, player.z); player.vy = 0; state.hidden = false; banner(name.toUpperCase(), zoneName(player.x, player.z), '#ffffff', 3); sfx.pick(); return true;
+  const c = player.car; let x = to.x, z = to.z, how = ''; for (const [ox, oz] of [[1.6, 1.6], [-1.6, 1.6], [1.6, -1.6], [-1.6, -1.6]]) if (isLand(to.x + ox, to.z + oz, -1.5) && surfaceAt(to.x + ox, to.z + oz, 1) < 0.5) { x = to.x + ox; z = to.z + oz; break; }
+  if (c) { if (c.spec.boat) { const s = seaNear(to); if (!s) { banner('', 'No water to moor at there. Leave the boat first.', '#ff6b81', 2.5); return false; } x = s.x; z = s.z; how = 'by sea'; } else how = c.spec.air ? 'by air' : 'by ferry';
+    c.x = x; c.z = z; c.vx = c.vz = c.vy = 0; c.vF = c.speed = 0; c.rt = null; c.wp.length = 0; c.ay = c.y = groundY(x, z); c.g.position.set(x, c.y, z); player.x = x; player.z = z; player.y = c.y; }
+  else { player.x = x; player.z = z; player.y = groundY(x, z); player.vy = 0; }
+  state.hidden = false; banner(name.toUpperCase(), zoneName(player.x, player.z) + (how ? '  ·  ' + how : ''), '#ffffff', 3); sfx.pick(); return true;
 }
-const TRAVEL = [['Nusa Kirana', () => ({ x: roadC(4) + 9, z: roadC(5) + 9 })], ['Jakarta Pusat', () => ({ x: BRX + 6, z: JKT.z1 - 20 })], ...KOTA.map(k => [k.title, () => k.arr])];
+const NU_NAMES = { hSum: 'Sumatra', hJaw: 'Jawa', hKal: 'Kalimantan', hSul: 'Sulawesi', hPap: 'Papua', hBal: 'Bali & Nusa Tenggara', hMal: 'Maluku' };
+const TRAVEL = [['Nusa Kirana', () => ({ x: roadC(4) + 9, z: roadC(5) + 9 })], ['Jakarta Pusat', () => ({ x: BRX + 6, z: JKT.z1 - 20 })], ...KOTA.map(k => [k.title, () => k.arr]),
+  ['Rimba Kirana (forest)', () => ({ x: POST.x + 8, z: POST.z + 14 })], ['Muara Kayu', () => ({ x: KYARD.x + 6, z: KYARD.z + 6 })], ...KOTA.map(k => ['Nusantara · ' + NU_NAMES[k.hub], () => k.gate])];
 
 for (const name in batches) {
   const mesh = new THREE.Mesh(mergeGeometries(batches[name]), batchMats[name] || plainMat);
@@ -1536,7 +1542,8 @@ for (const [t, x, z, h] of nuFleet) { const c = addParked(t, x, z, h); if (t ===
   for (const [x, z, h] of jPark) { if (n >= 42 || !cells[cellIndex(x, z)].every(b => x < b.minX - 2.6 || x > b.maxX + 2.6 || z < b.minZ - 2.6 || z > b.maxZ + 2.6)) continue; addParked(T[Math.floor(jr() * T.length)], x, z, h); n++; }
   for (const k of KOTA) { let c = 0; for (const [x, z, h] of k.park) { if (c >= 12 || Math.abs(x - k.x) > KH - 8 || Math.abs(z - k.z) > KH - 8 || !k.free(x, z, 2.6)) continue; addParked(T[Math.floor(jr() * T.length)], x, z, h); c++; }
     addParked('motor', k.arr.x - 2.2, k.arr.z + 2.5, 0); let hp = null; for (let r = 20; r < 300 && !hp; r += 10) for (let a = 0; a < 6.28 && !hp; a += 0.35) { const x = k.arr.x + Math.sin(a) * r, z = k.arr.z + Math.cos(a) * r; if (Math.abs(x - k.x) < KH - 12 && Math.abs(z - k.z) < KH - 12 && k.free(x, z, 7.5)) hp = [x, z]; }
-    if (hp) { setPaint(addParked('heli', hp[0], hp[1], 0), 0xf2f2f2); k.heli = hp; } }
+    if (hp) { setPaint(addParked('heli', hp[0], hp[1], 0), 0xf2f2f2); k.heli = hp; }
+    addParked('perahu', k.x + 8, k.z1 + 8, Math.PI / 2); addParked('perahu', k.x - 8, k.z0 - 8, Math.PI / 2); }      // a boat off the south and north shore of every district
   const m = jSpots.monas || { x: JKT.x, z: JKT.z }; let hp = null; for (let r = 40; r < 140 && !hp; r += 8) for (let a = 0; a < 6.28 && !hp; a += 0.4) { const x = m.x + Math.sin(a) * r, z = m.z + Math.cos(a) * r; if (jSpots.free(x, z, 7)) hp = [x, z]; }
   if (hp) { setPaint(addParked('heli', hp[0], hp[1], 0), 0xf2f2f2); jSpots.heli = { x: hp[0], z: hp[1] }; }
   addParked('perahu', BRX + 40, JKT.z1 + 10, Math.PI / 2); addParked('sedan', BRX + 9, JKT.z1 + 30, 0); }
@@ -2699,7 +2706,7 @@ function update(dt) {
 /* ------------------------------------------------------------------- input */
 /* ---------------------------------------------------------------- world map (P) */
 const bigMap = document.createElement('canvas'); bigMap.style.cssText = 'position:fixed;inset:0;z-index:25;display:none;cursor:grab'; document.body.appendChild(bigMap);
-const bm = { on: false, x: 0, z: 0, zoom: 0.6 };
+const bm = { on: false, x: 0, z: 0, zoom: 0.6, sel: 0 };
 const CAMP_NAMES = { kayu: 'Buru Kayu', korup: 'Buru Koruptor', perang: 'Darurat Kirana', suara: 'Suara Rakyat', sumatra: 'Sumatra', jawa: 'Jawa', kalimantan: 'Kalimantan', sulawesi: 'Sulawesi', papua: 'Papua', bali: 'Bali & Nusa Tenggara', maluku: 'Maluku' };
 function toggleMap(on = !bm.on) { bm.on = on; bigMap.style.display = on ? 'block' : 'none'; if (on) { bm.x = player.x; bm.z = player.z; bm.zoom = player.z > 1500 ? 0.45 : 0.6; drawBigMap(); } }
 function zoomMap(f) { bm.zoom = clamp(bm.zoom * f, 0.1, 6); }
@@ -2725,12 +2732,13 @@ function drawBigMap() {
   dot(SPRAY.x, SPRAY.z, '#5dff8a', 5, z > 0.5 ? 'Bengkel' : ''); dot(POST.x, POST.z, '#9dff5a', 7, 'Jaga Rimba');
   for (const k of CAMPS) if (!(k.lock && k.lock())) dot(k.pos.x, k.pos.z, k.css, 7, k.kota ? (z > 0.5 ? 'Misi ' + k.name : '') : CAMP_NAMES[k.key] || k.key);
   for (const u of USE) if (u.kind === 'gate') dot(u.x, u.z, '#ffffff', 4, z > 1.5 ? 'Gerbang' : '');
-  { c.fillStyle = 'rgba(8,14,24,.8)'; c.fillRect(10, 10, 232, 30 + TRAVEL.length * 20); text('PERJALANAN · press a number', 20, 26, 12, '#ffd23f', 'left'); TRAVEL.forEach(([n], i) => text((i + 1) + '   ' + n, 22, 50 + i * 20, 13, '#fff', 'left')); }
+  { c.fillStyle = 'rgba(8,14,24,.85)'; c.fillRect(10, 10, 262, 52 + TRAVEL.length * 19); text('PERJALANAN · Q / E choose · Enter go', 20, 26, 12, '#ffd23f', 'left'); text(player.car ? 'your ' + player.car.spec.name + ' comes with you' : 'on foot · or bring any vehicle', 20, 44, 11, '#9fd3e6', 'left');
+    TRAVEL.forEach(([n], i) => { if (i === bm.sel) { c.fillStyle = 'rgba(255,210,63,.25)'; c.fillRect(14, 55 + i * 19, 254, 19); } text((i < 9 ? (i + 1) + '  ' : '    ') + n, 22, 65 + i * 19, 12.5, i === bm.sel ? '#ffd23f' : '#fff', 'left'); }); }
   for (const k of cars) if (k.mode === 'chase') dot(k.x, k.z, state.hunt ? '#111' : '#ff3344', 4);
   if (job.spot && !job.m) dot(job.spot.x, job.spot.z, '#35e0ff', 7, 'Job');
   if (job.m) { const t = jobTarget(); if (t) { c.strokeStyle = '#ffd23f'; c.lineWidth = 2; c.setLineDash([6, 6]); c.beginPath(); c.moveTo(sx(player.x), sy(player.z)); c.lineTo(sx(t.x), sy(t.z)); c.stroke(); c.setLineDash([]); dot(t.x, t.z, '#ffd23f', 8 + Math.sin(performance.now() / 200) * 2, 'TUJUAN'); } }
   { const h = player.car ? player.car.h : player.h, px = sx(player.x), py = sy(player.z), dx = Math.sin(h), dy = Math.cos(h); c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 2; c.beginPath(); c.moveTo(px + dx * 13, py + dy * 13); c.lineTo(px - dx * 8 - dy * 8, py - dy * 8 + dx * 8); c.lineTo(px - dx * 8 + dy * 8, py - dy * 8 - dx * 8); c.closePath(); c.fill(); c.stroke(); text('KAMU', px, py + 22, 12); }
-  c.fillStyle = 'rgba(8,14,24,.8)'; c.fillRect(0, Hh - 40, W, 40); text('PETA  ·  wheel or + / − zoom  ·  WASD, arrows or mouse to move  ·  0 centre on you  ·  P or Esc close        north ↑        ' + Math.round(1000 * z) + ' px = 1 km   ·   amarah rakyat ' + Math.round(state.anger) + '%', W / 2, Hh - 20, 13);
+  c.fillStyle = 'rgba(8,14,24,.8)'; c.fillRect(0, Hh - 40, W, 40); text('PETA  ·  wheel or + / − zoom  ·  WASD, arrows or mouse to move  ·  Q / E + Enter travel  ·  0 centre on you  ·  P or Esc close        north ↑        ' + Math.round(1000 * z) + ' px = 1 km   ·   amarah rakyat ' + Math.round(state.anger) + '%', W / 2, Hh - 20, 13);
   const pan = 520 / z / 60; if (keys.KeyW || keys.ArrowUp) bm.z -= pan; if (keys.KeyS || keys.ArrowDown) bm.z += pan; if (keys.KeyA || keys.ArrowLeft) bm.x -= pan; if (keys.KeyD || keys.ArrowRight) bm.x += pan; if (keys.Equal || keys.NumpadAdd) zoomMap(1.03); if (keys.Minus || keys.NumpadSubtract) zoomMap(1 / 1.03);
 }
 window.addEventListener('wheel', e => { if (bm.on) zoomMap(e.deltaY < 0 ? 1.18 : 1 / 1.18); }, { passive: true });
@@ -2741,12 +2749,12 @@ window.addEventListener('keydown', e => {
   keys[e.code] = true;
   if (!state.started || state.paused) return;
   if (e.code === 'KeyP' || e.code === 'Tab' || (bm.on && e.code === 'Escape')) { e.preventDefault(); return toggleMap(); }
-  if (bm.on) { if (e.code === 'Digit0') { bm.x = player.x; bm.z = player.z; } const tv = /^Digit([1-9])$/.exec(e.code); if (tv && TRAVEL[tv[1] - 1]) { const [n, f] = TRAVEL[tv[1] - 1]; if (travel(f(), n)) toggleMap(false); } return; }
+  if (bm.on) { if (e.code === 'Digit0') { bm.x = player.x; bm.z = player.z; } const n = TRAVEL.length; if (e.code === 'KeyQ') bm.sel = (bm.sel + n - 1) % n; if (e.code === 'KeyE') bm.sel = (bm.sel + 1) % n; const tv = /^Digit([1-9])$/.exec(e.code), go = tv ? tv[1] - 1 : e.code === 'Enter' || e.code === 'NumpadEnter' ? bm.sel : -1; if (TRAVEL[go]) { const [nm, f] = TRAVEL[go]; if (travel(f(), nm)) toggleMap(false); } return; }
   if (e.code === 'KeyC' && !player.car) toggleHide();
   if (e.code === 'KeyF' && state.hidden) return toggleHide();
   if (e.code === 'KeyF' && !state.dead && !player.entering) { if (player.car) exitCar(false); else { const c = nearestCar(); if (c) tryEnter(c); } }
   if (e.code === 'KeyH' && player.car && player.car.spec.bell) sfx.bell();
-  if (e.code === 'KeyE') interact();
+  if (e.code === 'KeyE') { const g = player.car && USE.find(u => u.kind === 'gate' && dist2(u.x, u.z, player.x, player.z) < 9); if (g) travel(g.to(), g.toName); else interact(); }
   if (e.code === 'KeyU') toggleSkills();
   if (skillEl.style.display !== 'none' && /^Digit[1-7]$/.test(e.code)) buySkill(SKILLS[+e.code[5] - 1][0]);
   if (e.code === 'KeyM') audio.toggleMute();

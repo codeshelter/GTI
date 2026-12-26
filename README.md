@@ -229,3 +229,12 @@ Nusantara (the whole archipelago) is drawn 1,500 times smaller than life, so it 
 - The missions are fiction about issues each place is known for. No real office or person is accused of anything. The facts shown were written from general knowledge and not checked against sources.
 
 Data: Overture Maps release 2026-12-16.0, built on OpenStreetMap (© OpenStreetMap contributors, ODbL). `tools/fetch_cities.py` and `tools/build_cities.py` regenerate `src/kota.js`.
+
+## Going everywhere, with or without a vehicle
+
+- **On foot:** you can swim any distance; there is no drowning. Every island and district is in the same sea.
+- **By boat:** boats wait off the north and south shore of every city district, at every Nusantara island post, and around Nusa Kirana.
+- **By air:** a helicopter stands in every city district and at every island post; the plane is at the Nusa Kirana airstrip.
+- **From the map (`P`):** choose any of 18 places with `Q` / `E` and press `Enter` (or `1`-`9` for the first nine): Nusa Kirana, Jakarta, the seven cities, the forest, Muara Kayu and the seven Nusantara islands. If you are in a vehicle it comes with you: cars and motorbikes by ferry, boats are moored in the nearest water, aircraft are set down at the arrival point.
+- **Gates:** pressing `E` at a red-and-white gate also works from the driver's seat.
+- Travel is refused while the police or the regent's men are after you.
