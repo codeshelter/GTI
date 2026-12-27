@@ -62,9 +62,10 @@ export function createUsers({ collect, apply, describe, changed }) {
   // called once, when play is first pressed: returns the player's name, or null if a PIN is still needed
   function enter() {
     if (active) return find(active)?.name || '';
-    const d = read(); let p = current() || create('Pemain', '');
+    const p = current() || create('Pemain', '');
     if (!p) return '';
     if (locked(p)) { selected = p.id; draw(`Type the PIN for ${p.name}, then press play.`); ui.pinIn.focus(); return null; }
+    const d = read();      // read after create(), or writing it back would drop the new player
     active = selected = p.id; mine = p.n || 0; d.last = p.id; write(d);
     apply(sanitize(pending && (pending.id === p.id || !persistent) ? pending.save : p.save)); pending = null;      // a copy carried over a reload is only for its own player
     save(); draw();
