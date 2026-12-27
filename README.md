@@ -287,3 +287,7 @@ The title and pause screens have a **Player** panel. Each player has their own p
 - **PIN:** it stops others on a shared computer from picking your player. It is not real security: the data is readable in the browser's storage. A forgotten PIN cannot be reset from the game.
 
 The code is in `src/users.js`.
+
+## Sign-in and online saves
+Run your own server and players can register with Google, GitHub or Microsoft and keep their progress across devices.
+See [server/README.md](server/README.md). The plain `index.html` works as before, without accounts.
