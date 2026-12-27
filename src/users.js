@@ -99,7 +99,7 @@ export function createUsers({ collect, apply, describe, changed }) {
   const byAccount = (d, uid) => d.list.find(q => q.acct === uid);
   function account(uid) {
     const p = byAccount(read(), uid);
-    return p ? { name: p.name, save: p.save, sent: p.sent, rev: p.rev || 0, at: p.at, dirty: !!p.dirty, chosen: (active || current()?.id) === p.id } : null;
+    return p ? { name: p.name, save: p.save, tag: p.tag, rev: p.rev || 0, at: p.at, dirty: !!p.dirty, chosen: (active || current()?.id) === p.id } : null;
   }
   const guest = () => { const p = current(); return p && !p.acct && !locked(p) ? p.save : null; };      // progress a new account may take along
   // `save` replaces the local copy (null keeps it); `activate` also makes it the current player
@@ -116,7 +116,8 @@ export function createUsers({ collect, apply, describe, changed }) {
     else if (activate) switchTo(p); else draw();
   }
   const signedIn = uid => { owner = uid || null; draw(); };
-  const sending = (uid, tag) => { const d = read(), p = byAccount(d, uid); if (p) { p.sent = tag; write(d); } };      // to know our own upload again
+  // uploads carry this browser's tag, so it knows its own copy again even when the server's reply was lost
+  const tag = uid => { const d = read(), p = byAccount(d, uid); if (p && !p.tag) { p.tag = newId(); write(d); } return p?.tag; };
   // leave an account's player that must stay in this browser: the next person starts somewhere else
   const leave = uid => { if (active && find(active)?.acct === uid) { save(); active = null; location.reload(); } };
   function synced(uid, rev, at) { const d = read(), p = byAccount(d, uid); if (!p) return; p.rev = rev; if (p.at === at) p.dirty = false; write(d); }
@@ -192,5 +193,5 @@ export function createUsers({ collect, apply, describe, changed }) {
   const returned = () => { const p = active && find(active); if (active && !document.hidden && (!p || (p.n || 0) !== mine)) behind(); };
   document.addEventListener('visibilitychange', returned);
 
-  return { mount, enter, save, tick, show, signedIn, sending, leave, account, guest, link, synced, detach, restore: c => { pending = c; }, get name() { return active ? find(active)?.name : null; }, get active() { return active; } };
+  return { mount, enter, save, tick, show, signedIn, tag, leave, account, guest, link, synced, detach, restore: c => { pending = c; }, get name() { return active ? find(active)?.name : null; }, get active() { return active; } };
 }

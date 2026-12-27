@@ -34,7 +34,7 @@ export function createAccount({ users, host, before, changed }) {
     try { rec = await saves().getFirstListItem(`owner="${uid}"`); } catch (e) { if (e.status !== 404) throw e; }
     users.save();
     let local = users.account(uid);
-    if (rec && local?.sent && rec.data?.up === local.sent && local.rev !== rec.rev) {      // our own upload, whose reply was lost
+    if (local?.tag && rec.data?.up === local.tag && rec.rev > local.rev) {      // our own upload, whose reply was lost
       users.synced(uid, rec.rev, null); local = users.account(uid);
     }
     if (!rec) {      // first time: bring the progress along
@@ -58,8 +58,7 @@ export function createAccount({ users, host, before, changed }) {
     const uid = me(); if (!uid) return;
     if (!recId) return pull(false);      // the first conversation failed: start over
     const local = users.account(uid); if (!local || !local.dirty) return;
-    const up = Math.random().toString(36).slice(2);
-    users.sending(uid, up);
+    const up = users.tag(uid);
     try {
       const rec = await saves().update(recId, { data: { ...local.save, v: 1, up }, rev: local.rev + 1 }, keepalive ? { keepalive: true } : {});
       users.synced(uid, rec.rev, local.at);
