@@ -122,14 +122,17 @@ export function createAccount({ users, host, before, changed }) {
   users.signedIn(me());
   pb.authStore.onChange(() => users.signedIn(me()));
   draw();
-  pb.collection('users').listAuthMethods().then(m => { providers = m.oauth2.providers; draw(); }, () => draw(OFFLINE));
+  // asked again while there are none: the server may have been out of reach when the page loaded
+  const findProviders = () => { if (!providers.length) pb.collection('users').listAuthMethods().then(m => { providers = m.oauth2.providers; draw(); }, () => draw(OFFLINE)); };
+  findProviders();
+  addEventListener('online', findProviders);
   serial(() => pull(false)).then(() => draw());
-  setInterval(() => flush(), 20000);
+  setInterval(() => { findProviders(); flush(); }, 20000);
   addEventListener('pagehide', () => flush(true));
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) flush(true);
     else if (Date.now() - pulled > 10000) serial(() => pull(false));      // coming back: another device may have played
   });
 
-  return { flush, pull: () => serial(() => pull(false)), show: () => { armed = false; draw(''); } };
+  return { flush, pull: () => serial(() => pull(false)), show: () => { armed = false; draw(''); findProviders(); } };
 }
