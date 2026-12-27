@@ -51,6 +51,7 @@ try {
   const loaded = a.waitForEvent('load');
   await signIn(a, ANI); await loaded; await a.waitForFunction(() => window.__game);
   await until('first upload', async () => (await server())?.data.cash === 500);
+  assert.ok(await a.evaluate(() => JSON.parse(localStorage.getItem('nk_users')).list.find(q => q.acct).tag), 'the upload tag exists before any tab needs it');
   await account(a); await a.waitForSelector('#aOut'); await play(a); assert.equal(await cash(a), 500); step('first sign-in takes the guest progress to the account');
 
   const b = await device();
@@ -100,9 +101,9 @@ try {
   await until('second tab has the newer copy', async () => /99000/.test(await stored(two)));
   await one.evaluate(async () => { await window.__game.account?.pull(); }).catch(() => {});
   await until('old tab reloaded', async () => one.evaluate(() => window.__game && !window.__game.state.started).catch(() => false));
+  await two.close();
   await one.evaluate(() => window.__game.account.flush());
   assert.equal((await cara()).data.cash, 99000); await play(one); assert.equal(await cash(one), 99000); step('an old tab cannot put old progress back');
-  await two.close();
 
   // the upload arrives but the reply is lost
   const patch = '**/api/collections/saves/records/*';
@@ -111,6 +112,11 @@ try {
   assert.equal((await cara()).data.cash, 600); await one.unroute(patch);
   await earn(one, 5000); await one.evaluate(() => window.__game.account.flush()); await one.waitForTimeout(1500);
   assert.equal(await cash(one), 5000); assert.equal((await cara()).data.cash, 5000); step('a lost reply does not undo later play');
+
+  // another tab uploaded, and this one has not seen the new revision number yet
+  await one.evaluate(() => { const d = JSON.parse(localStorage.getItem('nk_users')); d.list.find(q => q.acct).rev--; localStorage.setItem('nk_users', JSON.stringify(d)); });
+  await earn(one, 5050); await one.evaluate(() => window.__game.account.flush()); await one.waitForTimeout(1500);
+  assert.equal((await cara()).data.cash, 5050); assert.equal(await cash(one), 5050); step('a late view of the revision number loses nothing');
 
   // the first conversation with the server fails
   await one.route('**/api/collections/saves/**', r => r.abort());

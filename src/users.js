@@ -76,7 +76,7 @@ export function createUsers({ collect, apply, describe, changed }) {
     if (!active) return false;
     const data = collect(); if (!data) return false;
     const d = read(), p = d.list.find(q => q.id === active);
-    if (!p || (p.n || 0) !== mine) return behind();      // another tab, or the server, has moved this player on
+    if (!p || (p.n || 0) > mine) return behind();      // another tab, or the server, has moved this player on
     if (p.acct && JSON.stringify(data) !== JSON.stringify(p.save)) p.dirty = true;      // not yet on the server
     p.save = data; p.at = Date.now(); p.n = ++mine; savedAt = p.at; return write(d);
   }
@@ -105,7 +105,7 @@ export function createUsers({ collect, apply, describe, changed }) {
   // `save` replaces the local copy (null keeps it); `activate` also makes it the current player
   function link(uid, name, save, rev, activate) {
     const d = read(); let p = byAccount(d, uid);
-    if (!p) { p = { id: newId(), name: freeName(d, name), pin: '', save: {}, at: 0, acct: uid }; d.list.push(p); }
+    if (!p) { p = { id: newId(), name: freeName(d, name), pin: '', save: {}, at: 0, acct: uid, tag: newId() }; d.list.push(p); }      // one tag per browser, made before two tabs can each invent one
     const stale = !!save && active === p.id;
     if (stale) active = null;      // the running game holds the old copy: stop it saving before the reload
     if (save) { p.save = sanitize(save); p.dirty = false; p.at = Date.now(); p.n = (p.n || 0) + 1; }
@@ -190,7 +190,7 @@ export function createUsers({ collect, apply, describe, changed }) {
   // the pause screen always opens on the player who is playing
   const show = () => { if (active) selected = active; armed = null; if (ui.code) { ui.code.hidden = ui.load.hidden = true; ui.pinIn.value = ''; } draw(); };
 
-  const returned = () => { const p = active && find(active); if (active && !document.hidden && (!p || (p.n || 0) !== mine)) behind(); };
+  const returned = () => { const p = active && find(active); if (active && !document.hidden && (!p || (p.n || 0) > mine)) behind(); };
   document.addEventListener('visibilitychange', returned);
 
   return { mount, enter, save, tick, show, signedIn, tag, leave, account, guest, link, synced, detach, restore: c => { pending = c; }, get name() { return active ? find(active)?.name : null; }, get active() { return active; } };
