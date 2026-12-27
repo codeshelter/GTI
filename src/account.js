@@ -8,7 +8,7 @@ import { sanitize } from './users.js';
 
 const NOTE = 'nk_note', OFFLINE = 'Cannot reach the server. Your progress is kept on this device and uploads later.';
 
-export function createAccount({ users, host, before }) {
+export function createAccount({ users, host, before, changed }) {
   if (!document.querySelector('meta[name="nk-accounts"]')) return null;
   const pb = new PocketBase(location.origin);
   pb.autoCancellation(false);
@@ -99,11 +99,9 @@ export function createAccount({ users, host, before }) {
   const button = (textContent, onclick, id) => el('button', { type: 'button', textContent, onclick, ...(id && { id }) });
   const panel = el('div', { id: 'accountPanel' });
   host.insertBefore(panel, before);
-  // buttons are redrawn while their click is still bubbling, so the title screen must never see it: it would start the game
-  panel.addEventListener('click', e => e.stopPropagation());
 
   function draw(text = message) {
-    message = text;
+    message = text; changed?.(message, me() && displayName());
     const uid = me(), mine = uid && users.account(uid);
     const row = el('div', {}, el('label', { textContent: 'ACCOUNT' }));
     if (uid) {

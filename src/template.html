@@ -44,7 +44,7 @@
   #banner small { display: block; font-size: 24px; letter-spacing: 1px; font-style: normal; margin-top: 6px; }
   #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .8s; }
   #overlay { position: fixed; inset: 0; display: flex; overflow-y: auto;
-    background: linear-gradient(160deg, rgba(20,8,50,.88), rgba(255,90,120,.55)); cursor: pointer; }
+    background: linear-gradient(160deg, rgba(20,8,50,.88), rgba(255,90,120,.55)); }
   #panel { text-align: center; max-width: 720px; padding: 20px; margin: auto; }
   #userPanel { margin-top: 14px; background: rgba(0,0,0,.5); padding: 10px 16px; border-radius: 8px; cursor: default; font-size: 14px; }
   #userPanel label { font-weight: 800; letter-spacing: 2px; color: #ffd23f; }
@@ -59,24 +59,34 @@
   #accountPanel button { font: inherit; font-weight: 800; padding: 6px 12px; margin: 3px; border-radius: 5px; border: 0; background: #fff; color: #1a1a1a; cursor: pointer; }
   #accountPanel a { color: #9fe8ff; }
   #accountPanel small { display: block; color: #9fe8ff; }
-  #panel h1 { font-size: 62px; margin: 0; font-style: italic; letter-spacing: 6px;
+  #panel h1 { font-size: clamp(40px, 9vw, 62px); margin: 0; font-style: italic; letter-spacing: 6px;
     background: linear-gradient(#ffe9a8, #ff7ac8); -webkit-background-clip: text; background-clip: text; color: transparent;
     filter: drop-shadow(0 4px 0 rgba(0,0,0,.45)); }
-  #panel h2 { margin: 2px 0 14px; font-weight: 400; letter-spacing: 3px; font-size: 17px; opacity: .9; }
-  #keys { display: grid; grid-template-columns: auto auto; gap: 4px 22px; text-align: left; font-size: 14px;
-    background: rgba(0,0,0,.45); padding: 12px 22px; border-radius: 8px; justify-content: center; }
-  #keys b { color: #ffd23f; text-align: right; }
+  #panel h2 { margin: 4px 0 22px; font-weight: 400; letter-spacing: 1px; font-size: 17px; opacity: .9; }
+  body.menu .hud { visibility: hidden; }      /* nothing but the menu until the game is being played */
+  #panel [hidden] { display: none !important; }
+  #panel nav button, #back, #go { font: inherit; cursor: pointer; border: 0; color: #fff; }
+  #go { font-size: 30px; font-weight: 900; letter-spacing: 4px; padding: 16px 80px; border-radius: 40px; background: #ffd23f; color: #1a1a1a; box-shadow: 0 6px 0 rgba(0,0,0,.35); }
+  #go:hover { filter: brightness(1.1); }
+  #hWho { margin: 18px 0 0; font-size: 15px; } #hNote { margin: 4px 0 0; font-size: 14px; color: #9fe8ff; min-height: 18px; }
+  #panel nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 22px; }
+  #panel nav button, #back { font-weight: 800; padding: 10px 20px; border-radius: 8px; background: rgba(0,0,0,.5); }
+  #panel nav button:hover, #back:hover { background: rgba(0,0,0,.75); }
+  #help { background: rgba(0,0,0,.45); padding: 6px 22px 14px; border-radius: 8px; margin-top: 14px; font-size: 14px; text-align: left; }
+  #help ul { padding-left: 18px; line-height: 1.7; } #help li b { color: #ffd23f; }
+  #keys, #moreKeys { display: grid; grid-template-columns: auto auto; gap: 4px 22px; justify-content: center; }
+  #keys b, #moreKeys b { color: #ffd23f; text-align: right; }
+  #help summary { cursor: pointer; margin: 12px 0 8px; font-weight: 800; text-align: center; }
+  #help details:not([open]) #moreKeys { display: none; }
   #radioPanel { margin-top: 14px; background: rgba(0,0,0,.5); padding: 12px 16px; border-radius: 8px; cursor: default; font-size: 14px; }
   #radioPanel label { font-weight: 800; letter-spacing: 2px; color: #9fe8ff; }
   #radioPanel select, #radioPanel input, #radioPanel button { font: inherit; padding: 6px 8px; margin: 4px 3px; border-radius: 5px; border: 1px solid #5a6a8a; background: #131a2e; color: #fff; }
   #radioPanel select { min-width: 280px; } #rUrl { width: 300px; } #rName { width: 130px; }
   #radioPanel button { background: #ffd23f; color: #1a1a1a; font-weight: 800; cursor: pointer; border: 0; }
   #radioPanel small { display: block; min-height: 16px; color: #ffb4b4; }
-  #go { margin-top: 18px; font-size: 24px; font-weight: 800; letter-spacing: 3px; animation: pulse 1.2s infinite; }
-  @keyframes pulse { 50% { opacity: .45; } }
 </style>
 </head>
-<body>
+<body class="menu">
 <canvas id="c"></canvas>
 
 <div id="tl" class="hud"><div id="job"></div><div id="timer"></div></div>
@@ -98,30 +108,58 @@
 <div id="overlay">
   <div id="panel">
     <h1>NUSA KIRANA</h1>
-    <h2>OPEN-WORLD ISLAND CITY &middot; JALAN-JALAN, KERJA, KABUR</h2>
-    <div id="keys">
-      <b>W A S D</b><span>Walk / drive</span>
-      <b>Mouse</b><span>Look around (arrow keys also work)</span>
-      <b>Shift</b><span>Run (press <b style="color:#ffd23f">X</b> to always run)</span>
-      <b>Space</b><span>Handbrake · hold at a wall, tree or post to climb · aircraft up</span>
-      <b>C</b><span>Hide against a building · hold to climb down · aircraft down</span>
-      <b>F</b><span>Get in / out of any vehicle or boat</span>
-      <b>P</b><span>World map: zoom with the wheel or + / −, move with WASD or the mouse</span>
-      <b>E</b><span>Interact: talk, help, give, eat at a warung, hospital, pay a fine</span>
-      <b>R</b><span>Next radio station</span>
-      <b>T</b><span>Switch game radio / live streams</span>
-      <b>H</b><span>Horn / bell</span>
-      <b>U</b><span>Upgrade skills with your cash</span>
-      <b>M</b><span>Mute sound</span>
-      <b>G</b><span>Graphics high / fast</span>
-      <b>Esc</b><span>Pause</span>
+    <h2>Explore Indonesia: drive, work and stay out of trouble</h2>
+    <div id="vHome">
+      <button id="go" type="button">PLAY</button>
+      <p id="hWho"></p>
+      <p id="hNote"></p>
+      <nav>
+        <button type="button" data-view="player">Player</button>
+        <button type="button" data-view="radio">Radio</button>
+        <button type="button" data-view="help">How to play</button>
+      </nav>
     </div>
-    <div id="radioPanel">
-      <label>RADIO <select id="radioSel"></select></label>
-      <div><input id="rName" placeholder="Station name" maxlength="40"><input id="rUrl" placeholder="https://... stream address (MP3 / AAC)"><button id="rAdd" type="button">Add stream</button></div>
-      <small id="rMsg"></small>
+    <button id="back" type="button" hidden>&larr; Back</button>
+    <div id="vPlayer" hidden></div>
+    <div id="vRadio" hidden>
+      <div id="radioPanel">
+        <label>RADIO <select id="radioSel"></select></label>
+        <div><input id="rName" placeholder="Station name" maxlength="40"><input id="rUrl" placeholder="https://... stream address (MP3 / AAC)"><button id="rAdd" type="button">Add stream</button></div>
+        <small id="rMsg"></small>
+      </div>
     </div>
-    <div id="go">CLICK TO PLAY</div>
+    <div id="vHelp" hidden>
+      <div id="help">
+        <ul>
+          <li>Follow the <b>blue beam</b> to get a job and earn rupiah.</li>
+          <li>Open the world map with <b>P</b> to travel to other cities and islands.</li>
+          <li>Break the law and the police come after you.</li>
+        </ul>
+        <div id="keys">
+          <b>W A S D</b><span>Walk / drive</span>
+          <b>Mouse</b><span>Look around (arrow keys also work)</span>
+          <b>Shift</b><span>Run</span>
+          <b>F</b><span>Get in / out of any vehicle or boat</span>
+          <b>E</b><span>Talk, help, buy, pay a fine</span>
+          <b>Esc</b><span>Pause</span>
+        </div>
+        <details>
+          <summary>More controls</summary>
+          <div id="moreKeys">
+            <b>X</b><span>Always run</span>
+            <b>Space</b><span>Handbrake · hold at a wall, tree or post to climb · aircraft up</span>
+            <b>C</b><span>Hide against a building · hold to climb down · aircraft down</span>
+            <b>P</b><span>World map: zoom with the wheel or + / −, move with WASD or the mouse</span>
+            <b>U</b><span>Upgrade skills with your cash</span>
+            <b>R</b><span>Next radio station</span>
+            <b>T</b><span>Switch game radio / live streams</span>
+            <b>H</b><span>Horn / bell</span>
+            <b>M</b><span>Mute sound</span>
+            <b>G</b><span>Graphics high / fast</span>
+          </div>
+        </details>
+      </div>
+    </div>
     <small style="display:block;margin-top:10px;opacity:.7;font-size:11px">Jakarta Pusat (north, over the bridge) and Nusantara, the Indonesian archipelago (south, by air or sea): map data &copy; OpenStreetMap contributors, via Overture Maps &middot; ODbL</small>
   </div>
 </div>

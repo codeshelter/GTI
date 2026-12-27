@@ -22,25 +22,26 @@ async function device() {
   await p.goto(s.url); await p.waitForFunction(() => window.__game);
   return p;
 }
-const play = async p => { await p.click('#go'); await p.waitForFunction(() => window.__game.state.started); };
+const play = async p => { if (await p.locator('#back').isVisible()) await p.click('#back'); await p.click('#go'); await p.waitForFunction(() => window.__game.state.started); };
 const pause = p => p.evaluate(() => window.__game.setPaused(true));      // Esc pauses through pointer lock, which headless lacks
 const cash = p => p.evaluate(() => window.__game.state.cash);
 const earn = (p, n) => p.evaluate(n => { window.__game.state.cash = n; window.__game.users.save(); }, n);
 const server = async () => (await s.api('/api/collections/saves/records', { token: s.admin })).body.items[0];
 const until = async (what, fn) => { for (let i = 0; i < 600; i++) { if (await fn()) return; await new Promise(r => setTimeout(r, 200)); } throw new Error('timed out: ' + what); };
-const signIn = async (p, who) => { s.mock.who = who; await p.click('#a_oidc'); };
+const account = async p => { if (await p.locator('[data-view=player]').isVisible()) await p.click('[data-view=player]'); };
+const signIn = async (p, who) => { s.mock.who = who; await account(p); await p.click('#a_oidc'); };
 const msg = p => p.textContent('#aMsg');
 const ANI = { sub: 'a1', name: 'Ani', email: 'ani@test.local' };
 
 try {
   const a = await device();
-  await a.waitForSelector('#a_oidc');
+  await account(a); await a.waitForSelector('#a_oidc');
   assert.equal(await a.textContent('#a_oidc'), 'Continue with Test'); step('providers are offered');
 
   await a.evaluate(() => { window.open = () => null; }); await a.click('#a_oidc');
   assert.match(await msg(a), /blocked the sign-in window/); step('blocked pop-up is explained');
   assert.equal(await a.evaluate(() => window.__game.state.started), false); step('using the account panel does not start the game');
-  await a.reload(); await a.waitForFunction(() => window.__game); await a.waitForSelector('#a_oidc');
+  await a.reload(); await a.waitForFunction(() => window.__game); await account(a); await a.waitForSelector('#a_oidc');
 
   s.mock.denied = true; await signIn(a, ANI);
   await until('refusal message', async () => /did not finish/.test(await msg(a)));
@@ -50,7 +51,7 @@ try {
   const loaded = a.waitForEvent('load');
   await signIn(a, ANI); await loaded; await a.waitForFunction(() => window.__game);
   await until('first upload', async () => (await server())?.data.cash === 500);
-  await a.waitForSelector('#aOut'); await play(a); assert.equal(await cash(a), 500); step('first sign-in takes the guest progress to the account');
+  await account(a); await a.waitForSelector('#aOut'); await play(a); assert.equal(await cash(a), 500); step('first sign-in takes the guest progress to the account');
 
   const b = await device();
   await signIn(b, ANI);
@@ -59,6 +60,7 @@ try {
 
   await earn(b, 900); await b.evaluate(() => window.__game.account.flush());
   assert.equal((await server()).data.cash, 900); step('progress uploads');
+  await pause(b);      // left on the main page while the first device plays on
 
   const reloaded = a.waitForEvent('load');
   await earn(a, 100); await a.evaluate(() => { window.__game.account.flush(); }); await reloaded;
@@ -66,15 +68,15 @@ try {
   await play(a); assert.equal(await cash(a), 900); assert.equal((await server()).data.cash, 900); step('an older device takes the newer copy and does not overwrite it');
 
   await a.route('**/api/**', r => r.abort()); await earn(a, 950); await a.evaluate(() => window.__game.account.flush());
-  await pause(a); await a.evaluate(() => window.__game.account.flush());
+  await pause(a); await account(a); await a.evaluate(() => window.__game.account.flush());
   assert.match(await msg(a), /Cannot reach the server/); assert.equal(await cash(a), 950); await a.unroute('**/api/**');
   await a.evaluate(() => window.__game.account.flush()); assert.equal((await server()).data.cash, 950); step('works offline and uploads later');
 
-  await pause(b); const out = b.waitForEvent('load'); await b.click('#aOut'); await out; await b.waitForFunction(() => window.__game); await b.waitForSelector('#a_oidc');
+  await account(b); const out = b.waitForEvent('load'); await b.click('#aOut'); await out; await b.waitForFunction(() => window.__game); await account(b); await b.waitForSelector('#a_oidc');
   await play(b); assert.equal(await cash(b), 50000);      // a new game, not the 900 of the account
   assert.ok(!(await b.evaluate(() => localStorage.getItem('nk_users'))).includes('"acct"')); step('sign out leaves nothing of the account on a shared computer');
 
-  await a.click('#aDelete'); assert.match(await msg(a), /cannot be undone/);
+  await account(a); await a.click('#aDelete'); assert.match(await msg(a), /cannot be undone/);
   await a.click('#aDelete'); await a.waitForSelector('#a_oidc');
   assert.equal(await server(), undefined);
   assert.equal((await s.api('/api/collections/users/records', { token: s.admin })).body.totalItems, 0);

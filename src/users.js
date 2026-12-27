@@ -25,7 +25,7 @@ export function sanitize(v) {
   return out;
 }
 
-export function createUsers({ collect, apply, describe }) {
+export function createUsers({ collect, apply, describe, changed }) {
   let memory = { v: 1, last: null, list: [] }, persistent = true, active = null, selected = null, clock = 0, savedAt = 0, pending = null;
   const unlocked = new Set();
   try { const id = sessionStorage.getItem('nk_unlock'); if (id) unlocked.add(id); sessionStorage.removeItem('nk_unlock'); } catch (e) { /* ask for the PIN again */ }
@@ -162,6 +162,7 @@ export function createUsers({ collect, apply, describe }) {
   function draw(message = '') {
     if (!ui.panel) return;
     const d = read(), p = current();
+    changed?.(p ? { name: p.name, info: locked(p) ? 'Locked with a PIN.' : describe(sanitize(p.save)) } : null);
     ui.sel.replaceChildren(...d.list.map(q => el('option', { value: q.id, textContent: (q.pin ? '🔒 ' : '') + q.name, selected: p && q.id === p.id })));
     if (!d.list.length) ui.sel.append(el('option', { textContent: 'Pemain (new)' }));
     ui.pinIn.hidden = !locked(p);

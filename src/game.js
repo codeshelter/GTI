@@ -2938,7 +2938,8 @@ const perf = { t: 0, n: 0, done: false };
 function setPaused(p) {
   state.paused = p; el.overlay.style.display = p ? 'flex' : 'none';
   if (p && state.started) { users.save(); users.show(); account?.flush(); account?.show(); }
-  if (p) { el.go.textContent = 'PAUSED - CLICK TO CONTINUE'; if (document.pointerLockElement) document.exitPointerLock(); }
+  document.body.classList.toggle('menu', p); showView('home');
+  if (p) { el.go.textContent = 'CONTINUE'; if (document.pointerLockElement) document.exitPointerLock(); }
 }
 /* ------------------------------------------------------------ players and saved progress */
 let spot = null, played = 0;      // the last safe place to put the player back
@@ -2984,23 +2985,33 @@ function applySave(v) {
   }
 }
 const describe = v => v.cash === undefined ? 'New game.' : `${rupiah(v.cash)} · ${v.jobs || 0} jobs · ♥ ${v.rep || 0} · ${(v.tokens || []).length}/${tokens.length} tokens · ${Math.floor((v.played || 0) / 60)} min played`;
-const users = createUsers({ collect, apply: applySave, describe });
-users.mount(document.getElementById('panel'), document.getElementById('radioPanel'));
-const account = createAccount({ users, host: document.getElementById('panel'), before: document.getElementById('radioPanel') });      // null unless a game server serves the page
+/* the menu: a main page with one big Play button, and a page each for the player, the radio and the controls */
+function showView(name) {
+  for (const [k, id] of [['home', 'vHome'], ['player', 'vPlayer'], ['radio', 'vRadio'], ['help', 'vHelp']]) $(id).hidden = k !== name;
+  $('back').hidden = name === 'home'; el.overlay.scrollTop = 0;
+}
+const users = createUsers({ collect, apply: applySave, describe, changed: p => { $('hWho').textContent = p ? `${p.name} · ${p.info}` : 'New game'; } });
+users.mount($('vPlayer'), null);
+const account = createAccount({ users, host: $('vPlayer'), before: $('userPanel'),      // null unless a game server serves the page
+  changed: (message, name) => { $('hNote').textContent = message || (name ? `Signed in as ${name}.` : 'Sign in to keep your progress on every device.'); } });
+if (account) document.querySelector('[data-view=player]').textContent = 'Sign in / Player';
 { const hot = window.claude && window.claude.hot;      // a new version of the page reloads it: carry the progress across even if storage is off
   try { hot?.snapshot?.(() => { const d = collect(); return d && users.active ? { id: users.active, save: d } : {}; });
     const back = d => { if (d && d.save) users.restore(d); }; if (hot?.ready) hot.ready(back); else back(hot?.data); } catch (e) { /* optional */ } }
 
 function begin() {
   let name = null;
-  if (!state.started) { name = users.enter(); if (name === null) return; }      // a PIN is still needed
+  if (!state.started) { name = users.enter(); if (name === null) { showView('player'); $('uPin').focus(); return; } }      // a PIN is still needed
   document.activeElement?.blur?.();
   audio.init(); audio.resume(); audio.loadLive();
   if (!state.started) { state.started = true; newJobSpot(); banner('NUSA KIRANA', `Selamat datang, ${name || 'Pemain'}. Your progress saves by itself.`, '#ffe9a8', 5); users.save(); }
   setPaused(false);
   try { const r = renderer.domElement.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* mouse look is optional */ }
 }
-el.overlay.addEventListener('click', e => { if (!e.target.closest('#radioPanel, #userPanel')) begin(); });
+el.go.addEventListener('click', begin);
+$('back').addEventListener('click', () => showView('home'));
+for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => showView(b.dataset.view));
+window.addEventListener('keydown', e => { if (e.code === 'Escape' && state.paused) showView('home'); });
 const rSel = $('radioSel'), rMsg = $('rMsg');
 function fillRadio() {
   rSel.textContent = '';
