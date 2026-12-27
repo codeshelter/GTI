@@ -43,12 +43,12 @@ export function createUsers({ collect, apply, describe }) {
     try { localStorage.setItem(KEY, JSON.stringify(d)); return true; } catch (e) { persistent = false; return false; }
   }
   const find = id => read().list.find(p => p.id === id);
+  const freeName = (d, name) => { let base = cleanName(name) || 'Pemain', n = base, k = 2; while (d.list.some(p => p.name === n)) n = base.slice(0, 17) + ' ' + k++; return n; };
   const locked = p => !!(p && p.pin && !unlocked.has(p.id));
 
   function create(name, pin, save) {
-    const d = read(); if (d.list.length >= MAX) return null;
-    let base = cleanName(name) || 'Pemain', n = base, k = 2; while (d.list.some(p => p.name === n)) n = base.slice(0, 17) + ' ' + k++;
-    const p = { id: newId(), name: n, pin: '', save: save || {}, at: 0 };
+    const d = read(); if (d.list.filter(q => !q.acct).length >= MAX) return null;
+    const p = { id: newId(), name: freeName(d, name), pin: '', save: save || {}, at: 0 };
     if (pin) { p.pin = hash(pin + p.id); unlocked.add(p.id); }
     if (!d.list.length && !save) {      // skills bought before profiles existed belong to the first player
       try { const s = JSON.parse(localStorage.getItem('nk_skills') || 'null'); if (s) p.save = sanitize({ skill: s }); } catch (e) { /* nothing to carry over */ }
@@ -71,6 +71,7 @@ export function createUsers({ collect, apply, describe }) {
     if (!active) return false;
     const data = collect(); if (!data) return false;
     const d = read(), p = d.list.find(q => q.id === active); if (!p) return false;
+    if (p.acct && JSON.stringify(data) !== JSON.stringify(p.save)) p.dirty = true;      // not yet on the server
     p.save = data; p.at = Date.now(); savedAt = p.at; return write(d);
   }
   function tick(dt) { clock += dt; if (clock > 4) { clock = 0; save(); } }
@@ -83,6 +84,37 @@ export function createUsers({ collect, apply, describe }) {
     const d = read(); d.last = p.id; write(d); active = null;      // stop saving into the old profile
     try { if (unlocked.has(p.id)) sessionStorage.setItem('nk_unlock', p.id); } catch (e) { /* ask for the PIN again */ }
     draw(`Loading ${p.name}…`); setTimeout(() => draw(`Reload this page to continue as ${p.name}.`), 2500); location.reload();
+  }
+
+  /* ---- signed-in accounts: each keeps a copy of its server save here, as one more profile ---- */
+  const byAccount = (d, uid) => d.list.find(q => q.acct === uid);
+  function account(uid) {
+    const p = byAccount(read(), uid);
+    return p ? { name: p.name, save: p.save, rev: p.rev || 0, at: p.at, dirty: !!p.dirty, chosen: (active || current()?.id) === p.id } : null;
+  }
+  const guest = () => { const p = current(); return p && !p.acct && !locked(p) ? p.save : null; };      // progress a new account may take along
+  // `save` replaces the local copy (null keeps it); `activate` also makes it the current player
+  function link(uid, name, save, rev, activate) {
+    const d = read(); let p = byAccount(d, uid);
+    if (!p) { p = { id: newId(), name: freeName(d, name), pin: '', save: {}, at: 0, acct: uid }; d.list.push(p); }
+    const stale = !!save && active === p.id;
+    if (stale) active = null;      // the running game holds the old copy: stop it saving before the reload
+    if (save) { p.save = sanitize(save); p.dirty = false; p.at = Date.now(); }
+    p.rev = rev;
+    if (stale) d.last = p.id;
+    write(d);
+    if (stale) { if (persistent) location.reload(); else draw('Reload this page to load your newer progress.'); }
+    else if (activate) switchTo(p); else draw();
+  }
+  function synced(uid, rev, at) { const d = read(), p = byAccount(d, uid); if (!p) return; p.rev = rev; if (p.at === at) p.dirty = false; write(d); }
+  // `keep` turns the profile into an ordinary one on this device; otherwise the local copy goes away
+  function detach(uid, keep) {
+    const d = read(), p = byAccount(d, uid); if (!p) return;
+    if (keep) { delete p.acct; delete p.rev; delete p.dirty; write(d); return draw(); }
+    const running = active === p.id; if (running) active = null;
+    d.list = d.list.filter(q => q !== p); if (d.last === p.id) d.last = d.list[0]?.id || null;
+    if (selected === p.id) selected = null;
+    write(d); if (running) location.reload(); else draw();
   }
 
   /* ---- panel on the title / pause screen ---- */
@@ -134,7 +166,7 @@ export function createUsers({ collect, apply, describe }) {
     if (!d.list.length) ui.sel.append(el('option', { textContent: 'Pemain (new)' }));
     ui.pinIn.hidden = !locked(p);
     ui.info.textContent = !p ? 'Press play to start, or make a player with your name.' : locked(p) ? 'Locked with a PIN.' : (describe(sanitize(p.save)) + (p.id === active && savedAt ? ' · saved ' + new Date(savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : ''));
-    ui.msg.textContent = message || (persistent ? 'Progress saves by itself, in this browser only.' : 'This browser will not keep saves: copy your save code before closing.');
+    ui.msg.textContent = message || (persistent ? (p?.acct ? 'Progress saves by itself, here and in your account.' : 'Progress saves by itself, in this browser only.') : 'This browser will not keep saves: copy your save code before closing.');
   }
 
   const flush = () => save();
@@ -143,5 +175,5 @@ export function createUsers({ collect, apply, describe }) {
   // the pause screen always opens on the player who is playing
   const show = () => { if (active) selected = active; armed = null; if (ui.code) { ui.code.hidden = ui.load.hidden = true; ui.pinIn.value = ''; } draw(); };
 
-  return { mount, enter, save, tick, show, restore: c => { pending = c; }, get name() { return active ? find(active)?.name : null; }, get active() { return active; } };
+  return { mount, enter, save, tick, show, account, guest, link, synced, detach, restore: c => { pending = c; }, get name() { return active ? find(active)?.name : null; }, get active() { return active; } };
 }

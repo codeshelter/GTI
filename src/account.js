@@ -1,0 +1,129 @@
+/* Sign-in with Google, GitHub or Microsoft, and saves kept on the game's own server (PocketBase).
+ * Only the copy served by that server does any of this: setup.sh marks its page with <meta name="nk-accounts">.
+ * The browser profile in users.js stays the thing being played; this keeps it in step with the server.
+ * Each upload names the revision after the one it last saw, so a device holding an older copy is refused and takes
+ * the server's copy instead. */
+import PocketBase from 'pocketbase';
+import { sanitize } from './users.js';
+
+const NOTE = 'nk_note', OFFLINE = 'Cannot reach the server. Your progress is kept on this device and uploads later.';
+
+export function createAccount({ users, host, before }) {
+  if (!document.querySelector('meta[name="nk-accounts"]')) return null;
+  const pb = new PocketBase(location.origin);
+  pb.autoCancellation(false);
+  const saves = () => pb.collection('saves');
+  const me = () => (pb.authStore.isValid ? pb.authStore.record?.id : null);
+  let providers = [], recId = null, message = '', armed = false, pulled = 0, queue = Promise.resolve();
+  try { message = sessionStorage.getItem(NOTE) || ''; sessionStorage.removeItem(NOTE); } catch (e) { /* no note to show */ }
+  const note = text => { try { sessionStorage.setItem(NOTE, text); } catch (e) { /* lost on reload */ } };
+  const displayName = () => pb.authStore.record?.name || 'Pemain';
+
+  function expired() { pb.authStore.clear(); recId = null; draw('Your sign-in has ended. Sign in again to keep uploading.'); }
+  // one server conversation at a time, and no failure may stop the game
+  const serial = job => (queue = queue.then(job).then(() => true, e => {
+    if (e?.status === 401 || e?.status === 403) expired();
+    else draw(e?.status ? 'The server did not accept that. Trying again later.' : OFFLINE);
+    return false;
+  }));
+
+  async function pull(activate) {
+    const uid = me(); if (!uid) return;
+    try { await pb.collection('users').authRefresh(); } catch (e) { if (e.status === 401 || e.status === 404) return expired(); throw e; }
+    let rec = null;
+    try { rec = await saves().getFirstListItem(`owner="${uid}"`); } catch (e) { if (e.status !== 404) throw e; }
+    users.save();
+    let local = users.account(uid);
+    if (!rec) {      // first time: bring the progress along
+      const data = local?.save ?? users.guest() ?? {};
+      rec = await saves().create({ owner: uid, data: { ...data, v: 1 }, rev: 1 });
+      recId = rec.id;
+      return users.link(uid, displayName(), local ? null : data, rec.rev, activate);
+    }
+    recId = rec.id;
+    pulled = Date.now();
+    if (!local || local.rev !== rec.rev) {
+      if (local) { message = 'Loaded newer progress from your account.'; note(message); }
+      users.link(uid, displayName(), sanitize(rec.data), rec.rev, activate);
+    } else {
+      if (activate) users.link(uid, displayName(), null, rec.rev, true);
+      await push();
+    }
+  }
+
+  async function push(keepalive) {
+    const uid = me(); if (!uid || !recId) return;
+    const local = users.account(uid); if (!local || !local.dirty) return;
+    try {
+      const rec = await saves().update(recId, { data: { ...local.save, v: 1 }, rev: local.rev + 1 }, keepalive ? { keepalive: true } : {});
+      users.synced(uid, rec.rev, local.at);
+    } catch (e) {
+      if (e.status !== 404) throw e;      // 404: someone else uploaded first
+      await pull(false);
+    }
+  }
+
+  function signIn(provider) {
+    const win = window.open('', 'nk_signin', 'width=520,height=680');      // opened inside the click so it is not blocked
+    if (!win) return draw('Your browser blocked the sign-in window. Allow pop-ups for this site and press the button again.');
+    draw('Finish signing in in the window that opened. If you closed it, press the button again.');
+    pb.collection('users').authWithOAuth2({ provider, urlCallback: url => { win.location.href = url; } })
+      .then(() => { win.close(); draw('Signed in.'); return serial(() => pull(true)); })
+      .catch(e => { win.close(); draw(e?.response?.message?.includes('already has an account') ? e.response.message : 'Sign-in did not finish. Please try again.'); });
+  }
+
+  const flush = keepalive => serial(() => push(keepalive));
+
+  async function signOut() {
+    const uid = me(); if (!uid) return;
+    users.save();
+    const uploaded = await flush() && !users.account(uid)?.dirty;
+    pb.authStore.clear(); recId = null;
+    const text = uploaded ? 'Signed out.' : 'Signed out. Some progress has not reached the server, so it stays in this browser until you sign in again.';
+    note(text); if (uploaded) users.detach(uid, false);
+    draw(text);
+  }
+
+  function remove() {
+    if (!armed) { armed = true; return draw('Press Delete account again to erase your account and online save. This cannot be undone.'); }
+    armed = false;
+    serial(async () => {
+      const uid = me(); if (!uid) return;
+      await pb.collection('users').delete(uid);
+      pb.authStore.clear(); recId = null; users.detach(uid, true);
+      draw('Account deleted. Your progress stays on this device.');
+    });
+  }
+
+  const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+  const button = (textContent, onclick, id) => el('button', { type: 'button', textContent, onclick, ...(id && { id }) });
+  const panel = el('div', { id: 'accountPanel' });
+  host.insertBefore(panel, before);
+  // buttons are redrawn while their click is still bubbling, so the title screen must never see it: it would start the game
+  panel.addEventListener('click', e => e.stopPropagation());
+
+  function draw(text = message) {
+    message = text;
+    const uid = me(), mine = uid && users.account(uid);
+    const row = el('div', {}, el('label', { textContent: 'ACCOUNT' }));
+    if (uid) {
+      row.append(el('span', { textContent: `Signed in as ${displayName()} ` }));
+      if (mine && !mine.chosen) row.append(button(`Play as ${mine.name}`, () => serial(() => pull(true)), 'aPlay'));
+      row.append(button('Sign out', signOut, 'aOut'), button('Delete account', remove, 'aDelete'));
+    } else if (providers.length) row.append(...providers.map(p => button(`Continue with ${p.displayName}`, () => signIn(p.name), 'a_' + p.name)));
+    else row.append(el('span', { textContent: 'Sign-in is not available right now.' }));
+    panel.replaceChildren(row, el('a', { href: 'privacy.html', target: '_blank', textContent: 'Privacy' }), el('small', { id: 'aMsg', textContent: message }));
+  }
+
+  draw();
+  pb.collection('users').listAuthMethods().then(m => { providers = m.oauth2.providers; draw(); }, () => draw(OFFLINE));
+  serial(() => pull(false)).then(() => draw());
+  setInterval(() => flush(), 20000);
+  addEventListener('pagehide', () => flush(true));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) flush(true);
+    else if (Date.now() - pulled > 10000) serial(() => pull(false));      // coming back: another device may have played
+  });
+
+  return { flush, pull: () => serial(() => pull(false)), show: () => { armed = false; draw(''); } };
+}

@@ -9,6 +9,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { createAudio } from './audio.js';
 import { createUsers } from './users.js';
+import { createAccount } from './account.js';
 import JK from './jakarta.js';
 import NUS from './nusantara.js';
 import KT from './kota.js';
@@ -2936,7 +2937,7 @@ function setQuality(hq) {
 const perf = { t: 0, n: 0, done: false };
 function setPaused(p) {
   state.paused = p; el.overlay.style.display = p ? 'flex' : 'none';
-  if (p && state.started) { users.save(); users.show(); }
+  if (p && state.started) { users.save(); users.show(); account?.flush(); account?.show(); }
   if (p) { el.go.textContent = 'PAUSED - CLICK TO CONTINUE'; if (document.pointerLockElement) document.exitPointerLock(); }
 }
 /* ------------------------------------------------------------ players and saved progress */
@@ -2985,6 +2986,7 @@ function applySave(v) {
 const describe = v => v.cash === undefined ? 'New game.' : `${rupiah(v.cash)} · ${v.jobs || 0} jobs · ♥ ${v.rep || 0} · ${(v.tokens || []).length}/${tokens.length} tokens · ${Math.floor((v.played || 0) / 60)} min played`;
 const users = createUsers({ collect, apply: applySave, describe });
 users.mount(document.getElementById('panel'), document.getElementById('radioPanel'));
+const account = createAccount({ users, host: document.getElementById('panel'), before: document.getElementById('radioPanel') });      // null unless a game server serves the page
 { const hot = window.claude && window.claude.hot;      // a new version of the page reloads it: carry the progress across even if storage is off
   try { hot?.snapshot?.(() => { const d = collect(); return d && users.active ? { id: users.active, save: d } : {}; });
     const back = d => { if (d && d.save) users.restore(d); }; if (hot?.ready) hot.ready(back); else back(hot?.data); } catch (e) { /* optional */ } }
@@ -3035,5 +3037,5 @@ function frame(now) {
 }
 updateHUD();
 requestAnimationFrame(frame);
-window.__game = { users, collect, applySave, SITES, WORKSHOPS, muara, startAmbulance, newJobSpot, civicPark, die, officers, lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
+window.__game = { setPaused, account, users, collect, applySave, SITES, WORKSHOPS, muara, startAmbulance, newJobSpot, civicPark, die, officers, lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
   isLand, surfaceAt, toggleHide, isLand2: isLand, rimba, rimbaObj, startRimba, CAMPS, muaraObj, blackCar, superCar, logTruck, POST, YARD, CAMP, zoneName, downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };
