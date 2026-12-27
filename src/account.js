@@ -112,7 +112,8 @@ export function createAccount({ users, host, before }) {
       row.append(button('Sign out', signOut, 'aOut'), button('Delete account', remove, 'aDelete'));
     } else if (providers.length) row.append(...providers.map(p => button(`Continue with ${p.displayName}`, () => signIn(p.name), 'a_' + p.name)));
     else row.append(el('span', { textContent: 'Sign-in is not available right now.' }));
-    panel.replaceChildren(row, el('a', { href: 'privacy.html', target: '_blank', textContent: 'Privacy' }), el('small', { id: 'aMsg', textContent: message }));
+    row.append(' ', el('a', { href: 'privacy.html', target: '_blank', textContent: 'Privacy' }));
+    panel.replaceChildren(row, el('small', { id: 'aMsg', textContent: message }));
   }
 
   draw();
