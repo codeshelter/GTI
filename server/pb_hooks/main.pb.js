@@ -21,8 +21,6 @@ onRecordAuthWithPasswordRequest((e) => {
 // set any email, so only a provider that is already linked may open an existing account.
 onRecordAuthWithOAuth2Request((e) => {
   e.createData = {};      // nothing the browser sends may describe the new account: it could claim anyone's email
-  // Microsoft does not check the address it reports, so it is not kept: it could be used to block its real owner.
-  if (!e.record && e.providerName === 'microsoft') e.oAuth2User.email = '';
   if (e.record) {
     try {
       $app.findFirstExternalAuthByExpr($dbx.hashExp({ collectionRef: e.collection.id, recordRef: e.record.id, provider: e.providerName, providerId: e.oAuth2User.id }));
@@ -30,5 +28,8 @@ onRecordAuthWithOAuth2Request((e) => {
       throw new BadRequestError('This email already has an account. Sign in the way you did the first time.');
     }
   }
+  // Microsoft does not check the address it reports, so it is never kept: it could be used to block its real owner.
+  // Every sign-in, because PocketBase fills in a missing address the next time round.
+  if (e.providerName === 'microsoft') e.oAuth2User.email = '';
   e.next();
 }, 'users');
