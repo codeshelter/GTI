@@ -26,8 +26,10 @@ The owner hosts the game, logins and saves on their own Proxmox server.
 - A player can read and write only their own save.
 - Accounts are created only by provider sign-in.
 - An email that already has an account through one provider cannot be taken over through another.
+- Microsoft addresses are not stored, because Microsoft does not check them.
+- An account's player in a browser can only be played while signed in to that account.
 - The administrator cannot sign in through the tunnel, only from the home network.
-- Stored per player: name, email, provider id, game save.
+- Stored per player: name, email (not from Microsoft), provider id, game save.
 
 ## Not doing
 Name/password login, email sending, friends, leaderboards, cheat prevention (the game runs in the browser).

@@ -6,6 +6,7 @@ migrate((app) => {
   users.otp.enabled = false;
   users.createRule = '@request.context = "oauth2"';
   users.updateRule = null;
+  users.fields.getByName('email').required = false;      // not every provider's address is kept
   users.oauth2.enabled = true;
   users.oauth2.mappedFields.name = 'name';
   users.oauth2.mappedFields.avatarURL = '';      // no pictures: store as little as possible

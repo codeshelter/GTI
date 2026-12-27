@@ -10,7 +10,7 @@ const post = (user, body) => s.api(saves, { method: 'POST', token: user.token, b
 const patch = (user, id, body) => s.api(`${saves}/${id}`, { method: 'PATCH', token: user.token, body });
 let rec;
 
-before(async () => { s = await startServer({ dirs }); ani = (await s.signIn(ANI)).body; budi = (await s.signIn(BUDI)).body; });
+before(async () => { s = await startServer({ dirs, providers: ['oidc', 'oidc2', 'microsoft'] }); ani = (await s.signIn(ANI)).body; budi = (await s.signIn(BUDI)).body; });
 after(() => s?.stop());
 
 test('rate limiting and the tunnel client address are on by default', () => {
@@ -70,6 +70,25 @@ test('the administrator cannot sign in or act through the tunnel', async () => {
   assert.equal((await s.api('/api/settings', { token: s.admin, headers })).status, 403, 'a token made at home');
   assert.equal((await s.api('/api/settings', { token: s.admin })).status, 200);
   assert.equal((await s.api(saves, { token: ani.token, headers })).status, 200, 'players are not affected');
+});
+
+test('a sign-in cannot claim someone else\'s email', async () => {
+  const code = Buffer.from(JSON.stringify({ sub: 'evil', name: 'Evil', email: 'evil@test.local' })).toString('base64url');
+  const r = await s.api('/api/collections/users/auth-with-oauth2', { method: 'POST', body: { provider: 'oidc', code, codeVerifier: 'x'.repeat(43), redirectURL: s.url + '/api/oauth2-redirect', createData: { email: 'victim@test.local' } } });
+  assert.equal(r.status, 200); assert.equal(r.body.record.email, 'evil@test.local');
+  assert.equal((await s.signIn({ sub: 'v1', name: 'Victim', email: 'victim@test.local' })).status, 200);
+});
+
+test('an unchecked Microsoft address is not stored, so it cannot block anyone', async () => {
+  const r = await s.signIn({ id: 'm1', displayName: 'Mallory', mail: 'owner@test.local' }, 'microsoft');
+  assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(r.body.record.email, '');
+  assert.equal((await s.signIn({ sub: 'o1', name: 'Owner', email: 'owner@test.local' })).status, 200);
+  assert.equal((await s.signIn({ id: 'm1', displayName: 'Mallory', mail: 'owner@test.local' }, 'microsoft')).body.record.id, r.body.record.id);
+});
+
+test('the administrator password cannot be guessed through the tunnel', async () => {
+  const r = await s.api('/api/collections/_superusers/auth-with-password', { method: 'POST', body: { identity: 'admin@test.local', password: 'wrong-password' }, headers: { 'Cf-Connecting-Ip': '203.0.113.9' } });
+  assert.equal(r.status, 403, 'right and wrong passwords must look the same');
 });
 
 test('deleting the account removes the save', async () => {

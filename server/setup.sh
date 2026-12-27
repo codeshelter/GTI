@@ -35,9 +35,7 @@ if [ "$("$DIR/pocketbase" --version 2>/dev/null || true)" != "pocketbase version
 fi
 
 [ "$USE_SYSTEMD" = 1 ] && systemctl stop $SERVICE 2>/dev/null || true
-FIRST=1
 if [ -d "$DIR/pb_data" ]; then
-  FIRST=0
   mkdir -p "$DIR/backups"
   tar -czf "$DIR/backups/before-update-$(date +%Y%m%d-%H%M%S).tar.gz" -C "$DIR" pb_data
 fi
@@ -50,11 +48,13 @@ sed '0,/<head>/s//<head>\n<meta name="nk-accounts">/' "$SRC/index.html" > "$DIR/
 FLAGS=(--dir="$DIR/pb_data" --migrationsDir="$DIR/pb_migrations" --hooksDir="$DIR/pb_hooks" --automigrate=false)
 "$DIR/pocketbase" migrate up "${FLAGS[@]}" >/dev/null
 
-if [ "$FIRST" = 1 ]; then
+# the marker is written only once the administrator exists, so an interrupted first run asks again
+if [ ! -f "$DIR/.admin-created" ]; then
   EMAIL="${NK_ADMIN_EMAIL:-}"; PASS="${NK_ADMIN_PASSWORD:-}"
   [ -n "$EMAIL" ] || read -rp "Administrator email: " EMAIL
   [ -n "$PASS" ] || { read -rsp "Administrator password (10 or more characters): " PASS; echo; }
-  "$DIR/pocketbase" superuser upsert "$EMAIL" "$PASS" "${FLAGS[@]}" >/dev/null || { rm -rf "$DIR/pb_data"; echo "Could not create the administrator. Run the script again." >&2; exit 1; }
+  "$DIR/pocketbase" superuser upsert "$EMAIL" "$PASS" "${FLAGS[@]}" >/dev/null || { echo "Could not create the administrator. Run the script again." >&2; exit 1; }
+  touch "$DIR/.admin-created"
 fi
 
 if [ "$USE_SYSTEMD" = 1 ]; then
@@ -81,6 +81,8 @@ WantedBy=multi-user.target
 UNIT
   systemctl daemon-reload
   systemctl enable --now $SERVICE
+  sleep 3
+  systemctl is-active --quiet $SERVICE || { echo "The service did not stay up. See: journalctl -u $SERVICE" >&2; exit 1; }
   echo "Running. On your home network open http://$(hostname -I | awk '{print $1}'):$PORT/ for the game and add /_/ for administration."
 else
   echo "Installed in $DIR. Start it with:"

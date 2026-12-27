@@ -34,6 +34,9 @@ export function createAccount({ users, host, before, changed }) {
     try { rec = await saves().getFirstListItem(`owner="${uid}"`); } catch (e) { if (e.status !== 404) throw e; }
     users.save();
     let local = users.account(uid);
+    if (rec && local?.sent && rec.data?.up === local.sent && local.rev !== rec.rev) {      // our own upload, whose reply was lost
+      users.synced(uid, rec.rev, null); local = users.account(uid);
+    }
     if (!rec) {      // first time: bring the progress along
       const data = local?.save ?? users.guest() ?? {};
       rec = await saves().create({ owner: uid, data: { ...data, v: 1 }, rev: 1 });
@@ -52,10 +55,13 @@ export function createAccount({ users, host, before, changed }) {
   }
 
   async function push(keepalive) {
-    const uid = me(); if (!uid || !recId) return;
+    const uid = me(); if (!uid) return;
+    if (!recId) return pull(false);      // the first conversation failed: start over
     const local = users.account(uid); if (!local || !local.dirty) return;
+    const up = Math.random().toString(36).slice(2);
+    users.sending(uid, up);
     try {
-      const rec = await saves().update(recId, { data: { ...local.save, v: 1 }, rev: local.rev + 1 }, keepalive ? { keepalive: true } : {});
+      const rec = await saves().update(recId, { data: { ...local.save, v: 1, up }, rev: local.rev + 1 }, keepalive ? { keepalive: true } : {});
       users.synced(uid, rec.rev, local.at);
     } catch (e) {
       if (e.status !== 404) throw e;      // 404: someone else uploaded first
@@ -80,7 +86,7 @@ export function createAccount({ users, host, before, changed }) {
     const uploaded = await flush() && !users.account(uid)?.dirty;
     pb.authStore.clear(); recId = null;
     const text = uploaded ? 'Signed out.' : 'Signed out. Some progress has not reached the server, so it stays in this browser until you sign in again.';
-    note(text); if (uploaded) users.detach(uid, false);
+    note(text); if (uploaded) users.detach(uid, false); else users.leave(uid);
     draw(text);
   }
 
@@ -114,6 +120,8 @@ export function createAccount({ users, host, before, changed }) {
     panel.replaceChildren(row, el('small', { id: 'aMsg', textContent: message }));
   }
 
+  users.signedIn(me());
+  pb.authStore.onChange(() => users.signedIn(me()));
   draw();
   pb.collection('users').listAuthMethods().then(m => { providers = m.oauth2.providers; draw(); }, () => draw(OFFLINE));
   serial(() => pull(false)).then(() => draw());

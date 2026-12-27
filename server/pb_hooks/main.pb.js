@@ -11,9 +11,18 @@ onRecordAuthRequest((e) => {
   e.next();
 }, '_superusers');
 
+// Checked before the password is, so that from the internet a right and a wrong password look the same.
+onRecordAuthWithPasswordRequest((e) => {
+  if (e.requestInfo().headers['cf_connecting_ip']) throw new ForbiddenError('Administration is only possible from the home network.');
+  e.next();
+}, '_superusers');
+
 // PocketBase would attach a new provider to whichever account has the same email. Some providers let people
 // set any email, so only a provider that is already linked may open an existing account.
 onRecordAuthWithOAuth2Request((e) => {
+  e.createData = {};      // nothing the browser sends may describe the new account: it could claim anyone's email
+  // Microsoft does not check the address it reports, so it is not kept: it could be used to block its real owner.
+  if (!e.record && e.providerName === 'microsoft') e.oAuth2User.email = '';
   if (e.record) {
     try {
       $app.findFirstExternalAuthByExpr($dbx.hashExp({ collectionRef: e.collection.id, recordRef: e.record.id, provider: e.providerName, providerId: e.oAuth2User.id }));

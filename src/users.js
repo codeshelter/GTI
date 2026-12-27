@@ -28,6 +28,7 @@ export function sanitize(v) {
 export function createUsers({ collect, apply, describe, changed }) {
   let memory = { v: 1, last: null, list: [] }, persistent = true, active = null, selected = null, clock = 0, savedAt = 0, pending = null;
   const unlocked = new Set();
+  let owner = null, mine = 0;      // signed-in account id; write count of the running player as this tab last saw it
   try { const id = sessionStorage.getItem('nk_unlock'); if (id) unlocked.add(id); sessionStorage.removeItem('nk_unlock'); } catch (e) { /* ask for the PIN again */ }
 
   function read() {
@@ -45,6 +46,8 @@ export function createUsers({ collect, apply, describe, changed }) {
   const find = id => read().list.find(p => p.id === id);
   const freeName = (d, name) => { let base = cleanName(name) || 'Pemain', n = base, k = 2; while (d.list.some(p => p.name === n)) n = base.slice(0, 17) + ' ' + k++; return n; };
   const locked = p => !!(p && p.pin && !unlocked.has(p.id));
+  const away = p => !!(p && p.acct && p.acct !== owner);      // an account's player is only for whoever is signed in to it
+  const signInFirst = p => `Sign in to play ${p.name}.`;
 
   function create(name, pin, save) {
     const d = read(); if (d.list.filter(q => !q.acct).length >= MAX) return null;
@@ -59,24 +62,29 @@ export function createUsers({ collect, apply, describe, changed }) {
   // called once, when play is first pressed: returns the player's name, or null if a PIN is still needed
   function enter() {
     if (active) return find(active)?.name || '';
-    const d = read(); let p = find(selected || d.last) || d.list[0] || create('Pemain', '');
+    const d = read(); let p = current() || create('Pemain', '');
     if (!p) return '';
     if (locked(p)) { selected = p.id; draw(`Type the PIN for ${p.name}, then press play.`); ui.pinIn.focus(); return null; }
-    active = selected = p.id; d.last = p.id; write(d);
-    apply(sanitize(pending && (pending.id === p.id || !persistent) ? pending.save : p.save)); pending = null;      // a copy carried over a reload is only for its own player save(); draw();
+    active = selected = p.id; mine = p.n || 0; d.last = p.id; write(d);
+    apply(sanitize(pending && (pending.id === p.id || !persistent) ? pending.save : p.save)); pending = null;      // a copy carried over a reload is only for its own player
+    save(); draw();
     return p.name;
   }
 
   function save() {
     if (!active) return false;
     const data = collect(); if (!data) return false;
-    const d = read(), p = d.list.find(q => q.id === active); if (!p) return false;
+    const d = read(), p = d.list.find(q => q.id === active);
+    if (!p || (p.n || 0) !== mine) return behind();      // another tab, or the server, has moved this player on
     if (p.acct && JSON.stringify(data) !== JSON.stringify(p.save)) p.dirty = true;      // not yet on the server
-    p.save = data; p.at = Date.now(); savedAt = p.at; return write(d);
+    p.save = data; p.at = Date.now(); p.n = ++mine; savedAt = p.at; return write(d);
   }
+  // never save an old game over newer progress: load the newer one, once this tab is being looked at
+  function behind() { if (document.visibilityState === 'visible') { active = null; location.reload(); } return false; }
   function tick(dt) { clock += dt; if (clock > 4) { clock = 0; save(); } }
 
   function switchTo(p) {
+    if (away(p)) return draw(signInFirst(p));
     if (!active) { selected = p.id; const d = read(); d.last = p.id; write(d); draw(); return; }
     if (p.id === active) return draw();
     save();
@@ -90,7 +98,7 @@ export function createUsers({ collect, apply, describe, changed }) {
   const byAccount = (d, uid) => d.list.find(q => q.acct === uid);
   function account(uid) {
     const p = byAccount(read(), uid);
-    return p ? { name: p.name, save: p.save, rev: p.rev || 0, at: p.at, dirty: !!p.dirty, chosen: (active || current()?.id) === p.id } : null;
+    return p ? { name: p.name, save: p.save, sent: p.sent, rev: p.rev || 0, at: p.at, dirty: !!p.dirty, chosen: (active || current()?.id) === p.id } : null;
   }
   const guest = () => { const p = current(); return p && !p.acct && !locked(p) ? p.save : null; };      // progress a new account may take along
   // `save` replaces the local copy (null keeps it); `activate` also makes it the current player
@@ -99,13 +107,17 @@ export function createUsers({ collect, apply, describe, changed }) {
     if (!p) { p = { id: newId(), name: freeName(d, name), pin: '', save: {}, at: 0, acct: uid }; d.list.push(p); }
     const stale = !!save && active === p.id;
     if (stale) active = null;      // the running game holds the old copy: stop it saving before the reload
-    if (save) { p.save = sanitize(save); p.dirty = false; p.at = Date.now(); }
+    if (save) { p.save = sanitize(save); p.dirty = false; p.at = Date.now(); p.n = (p.n || 0) + 1; }
     p.rev = rev;
     if (stale) d.last = p.id;
     write(d);
     if (stale) { if (persistent) location.reload(); else draw('Reload this page to load your newer progress.'); }
     else if (activate) switchTo(p); else draw();
   }
+  const signedIn = uid => { owner = uid || null; draw(); };
+  const sending = (uid, tag) => { const d = read(), p = byAccount(d, uid); if (p) { p.sent = tag; write(d); } };      // to know our own upload again
+  // leave an account's player that must stay in this browser: the next person starts somewhere else
+  const leave = uid => { if (active && find(active)?.acct === uid) { save(); active = null; location.reload(); } };
   function synced(uid, rev, at) { const d = read(), p = byAccount(d, uid); if (!p) return; p.rev = rev; if (p.at === at) p.dirty = false; write(d); }
   // `keep` turns the profile into an ordinary one on this device; otherwise the local copy goes away
   function detach(uid, keep) {
@@ -121,7 +133,7 @@ export function createUsers({ collect, apply, describe, changed }) {
   const ui = {};
   const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
   const button = (text, onclick) => el('button', { type: 'button', textContent: text, onclick });
-  const current = () => find(selected || active || read().last) || read().list[0];
+  const current = () => { const p = find(selected || active || read().last) || read().list[0]; return away(p) && p.id !== active ? read().list.find(q => !q.acct) : p; };
   let armed = null;
   function guard(p) {      // true when the PIN box must still be filled in
     if (!p) { draw('Make a player first.'); return true; }
@@ -131,7 +143,7 @@ export function createUsers({ collect, apply, describe, changed }) {
   const readPin = () => { const v = ui.newPin.value.trim(); if (v && !/^\d{4}$/.test(v)) { draw('A PIN is 4 digits.'); return null; } return v; };
 
   function mount(host, before) {
-    ui.sel = el('select', { id: 'uSel', onchange: () => { armed = null; const p = find(ui.sel.value); selected = p.id; if (locked(p)) { draw(`Type the PIN for ${p.name}.`); ui.pinIn.focus(); } else switchTo(p); } });
+    ui.sel = el('select', { id: 'uSel', onchange: () => { armed = null; const p = find(ui.sel.value); if (away(p) && p.id !== active) return draw(signInFirst(p)); selected = p.id; if (locked(p)) { draw(`Type the PIN for ${p.name}.`); ui.pinIn.focus(); } else switchTo(p); } });
     ui.pinIn = el('input', { id: 'uPin', type: 'password', inputMode: 'numeric', maxLength: 4, placeholder: 'PIN', autocomplete: 'off', oninput: () => { const p = current(); if (ui.pinIn.value.length === 4 && p) { if (hash(ui.pinIn.value + p.id) === p.pin) { unlocked.add(p.id); ui.pinIn.value = ''; switchTo(p); } else { ui.pinIn.value = ''; draw('Wrong PIN.'); ui.pinIn.focus(); } } } });
     ui.name = el('input', { id: 'uName', maxLength: 20, placeholder: 'Player name', autocomplete: 'off' });
     ui.newPin = el('input', { id: 'uNewPin', type: 'password', inputMode: 'numeric', maxLength: 4, placeholder: 'PIN (optional)', autocomplete: 'off' });
@@ -163,8 +175,8 @@ export function createUsers({ collect, apply, describe, changed }) {
     if (!ui.panel) return;
     const d = read(), p = current();
     changed?.(p ? { name: p.name, info: locked(p) ? 'Locked with a PIN.' : describe(sanitize(p.save)) } : null);
-    ui.sel.replaceChildren(...d.list.map(q => el('option', { value: q.id, textContent: (q.pin ? '🔒 ' : '') + q.name, selected: p && q.id === p.id })));
-    if (!d.list.length) ui.sel.append(el('option', { textContent: 'Pemain (new)' }));
+    ui.sel.replaceChildren(...d.list.map(q => el('option', { value: q.id, textContent: (q.pin || away(q) ? '🔒 ' : '') + q.name, selected: p && q.id === p.id })));
+    if (!p) ui.sel.append(el('option', { textContent: 'Pemain (new)', selected: true }));
     ui.pinIn.hidden = !locked(p);
     ui.info.textContent = !p ? 'Press play to start, or make a player with your name.' : locked(p) ? 'Locked with a PIN.' : (describe(sanitize(p.save)) + (p.id === active && savedAt ? ' · saved ' + new Date(savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : ''));
     ui.msg.textContent = message || (persistent ? (p?.acct ? 'Progress saves by itself, here and in your account.' : 'Progress saves by itself, in this browser only.') : 'This browser will not keep saves: copy your save code before closing.');
@@ -176,5 +188,8 @@ export function createUsers({ collect, apply, describe, changed }) {
   // the pause screen always opens on the player who is playing
   const show = () => { if (active) selected = active; armed = null; if (ui.code) { ui.code.hidden = ui.load.hidden = true; ui.pinIn.value = ''; } draw(); };
 
-  return { mount, enter, save, tick, show, account, guest, link, synced, detach, restore: c => { pending = c; }, get name() { return active ? find(active)?.name : null; }, get active() { return active; } };
+  const returned = () => { const p = active && find(active); if (active && !document.hidden && (!p || (p.n || 0) !== mine)) behind(); };
+  document.addEventListener('visibilitychange', returned);
+
+  return { mount, enter, save, tick, show, signedIn, sending, leave, account, guest, link, synced, detach, restore: c => { pending = c; }, get name() { return active ? find(active)?.name : null; }, get active() { return active; } };
 }

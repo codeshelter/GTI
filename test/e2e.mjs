@@ -83,6 +83,53 @@ try {
   assert.equal(await cash(a), 950); step('delete removes the account and save, progress stays on the device');
 
   await a.context().close(); await b.context().close();
+
+  const CARA = { sub: 'c1', name: 'Cara', email: 'cara@test.local' };
+  const ready = async p => { await p.waitForFunction(() => window.__game); };
+  const enter = async (p, who) => { const l = p.waitForEvent('load'); await signIn(p, who); await l; await ready(p); };      // from a paused game: it reloads as that player
+  const cara = async () => (await s.api('/api/collections/saves/records', { token: s.admin })).body.items[0];
+  const elsewhere = async n => { const r = await cara(); await s.api(`/api/collections/saves/records/${r.id}`, { method: 'PATCH', token: s.admin, body: { data: { v: 1, cash: n }, rev: r.rev + 1 } }); };
+  const stored = p => p.evaluate(() => localStorage.getItem('nk_users'));
+
+  // two tabs of one browser
+  const one = await device(); await play(one); await earn(one, 500); await pause(one); await enter(one, CARA);
+  await until('cara uploaded', async () => (await cara())?.data.cash === 500);
+  await play(one); await pause(one);
+  const two = await one.context().newPage(); two.on('pageerror', x => errors.push(x.message)); await two.goto(s.url); await ready(two);
+  await elsewhere(99000); await two.evaluate(() => window.__game.account.pull());
+  await until('second tab has the newer copy', async () => /99000/.test(await stored(two)));
+  await one.evaluate(async () => { await window.__game.account?.pull(); }).catch(() => {});
+  await until('old tab reloaded', async () => one.evaluate(() => window.__game && !window.__game.state.started).catch(() => false));
+  await one.evaluate(() => window.__game.account.flush());
+  assert.equal((await cara()).data.cash, 99000); await play(one); assert.equal(await cash(one), 99000); step('an old tab cannot put old progress back');
+  await two.close();
+
+  // the upload arrives but the reply is lost
+  const patch = '**/api/collections/saves/records/*';
+  await one.route(patch, async r => { if (r.request().method() !== 'PATCH') return r.continue(); await r.fetch(); await r.abort(); });
+  await earn(one, 600); await one.evaluate(() => window.__game.account.flush());
+  assert.equal((await cara()).data.cash, 600); await one.unroute(patch);
+  await earn(one, 5000); await one.evaluate(() => window.__game.account.flush()); await one.waitForTimeout(1500);
+  assert.equal(await cash(one), 5000); assert.equal((await cara()).data.cash, 5000); step('a lost reply does not undo later play');
+
+  // the first conversation with the server fails
+  await one.route('**/api/collections/saves/**', r => r.abort());
+  await one.reload(); await ready(one); await one.waitForTimeout(1500); await play(one); await one.unroute('**/api/collections/saves/**');
+  await earn(one, 5100); await one.evaluate(() => window.__game.account.flush());
+  assert.equal((await cara()).data.cash, 5100); step('uploading resumes after a failed first sync');
+
+  // signed out without a connection: the next person starts fresh
+  await one.route('**/api/**', r => r.abort()); await earn(one, 7777); await pause(one); await account(one);
+  const gone = one.waitForEvent('load'); await one.click('#aOut'); await gone; await ready(one);
+  await play(one); assert.equal(await cash(one), 50000); assert.match(await stored(one), /7777/);
+  await one.unroute('**/api/**'); await pause(one); await enter(one, CARA);
+  await until('held progress uploads', async () => (await cara()).data.cash === 7777); step('signed out offline, nobody else can play that progress, and it uploads on return');
+
+  // the sign-in has ended
+  await play(one); await pause(one);
+  await one.evaluate(() => localStorage.removeItem('pocketbase_auth')); await one.reload(); await ready(one);
+  assert.doesNotMatch(await one.textContent('#hWho'), /Cara/); await play(one); assert.equal(await cash(one), 50000); step('after a sign-in ends the next visit starts as a guest');
+  await one.context().close();
   const ctx = await browser.newContext(), c = await ctx.newPage(), asked = []; ctx.setDefaultTimeout(90000);
   c.on('request', r => { if (r.url().includes('/api/')) asked.push(r.url()); });
   c.on('pageerror', e => errors.push(e.message));

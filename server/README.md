@@ -67,7 +67,8 @@ The administrator can't sign in through the tunnel, only from your network.
 - **Guest:** plays at once; progress stays in that browser.
 - **Signed in:** progress follows them between devices. If two devices went different ways, the copy already on the
   server wins.
-- **Sign out** removes the account's copy from that browser once it has uploaded.
+- **Sign out** removes the account's copy from that browser once it has uploaded. If it can't upload, the copy stays
+  locked until that player signs in again.
 - **Delete account** removes the account and online save. A privacy note is at `/privacy.html`.
 
 Players' own progress is computed in their browser, so someone who knows how can edit their save.
