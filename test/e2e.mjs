@@ -121,14 +121,14 @@ try {
   // signed out without a connection: the next person starts fresh
   await one.route('**/api/**', r => r.abort()); await earn(one, 7777); await pause(one); await account(one);
   const gone = one.waitForEvent('load'); await one.click('#aOut'); await gone; await ready(one);
-  await play(one); assert.equal(await cash(one), 50000); assert.match(await stored(one), /7777/);
+  await play(one); assert.equal(await cash(one), 500); assert.match(await stored(one), /7777/);      // the device's own guest, not the account
   await one.unroute('**/api/**'); await pause(one); await enter(one, CARA);
   await until('held progress uploads', async () => (await cara()).data.cash === 7777); step('signed out offline, nobody else can play that progress, and it uploads on return');
 
   // the sign-in has ended
   await play(one); await pause(one);
   await one.evaluate(() => localStorage.removeItem('pocketbase_auth')); await one.reload(); await ready(one);
-  assert.doesNotMatch(await one.textContent('#hWho'), /Cara/); await play(one); assert.equal(await cash(one), 50000); step('after a sign-in ends the next visit starts as a guest');
+  assert.doesNotMatch(await one.textContent('#hWho'), /Cara/); await play(one); assert.equal(await cash(one), 500); step('after a sign-in ends the next visit starts as a guest');
   await one.context().close();
   const ctx = await browser.newContext(), c = await ctx.newPage(), asked = []; ctx.setDefaultTimeout(90000);
   c.on('request', r => { if (r.url().includes('/api/')) asked.push(r.url()); });
