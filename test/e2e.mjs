@@ -16,7 +16,7 @@ const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable
 const errors = [];
 const step = m => console.log('  ok', m);
 async function device() {
-  const ctx = await browser.newContext({ viewport: { width: 900, height: 800 } });
+  const ctx = await browser.newContext({ viewport: { width: 480, height: 640 } });
   ctx.setDefaultTimeout(90000);
   const p = await ctx.newPage(); p.on('pageerror', e => errors.push(e.message));
   await p.goto(s.url); await p.waitForFunction(() => window.__game);
