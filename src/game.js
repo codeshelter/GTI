@@ -8,6 +8,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { createAudio } from './audio.js';
+import { createUsers } from './users.js';
 import JK from './jakarta.js';
 import NUS from './nusantara.js';
 import KT from './kota.js';
@@ -2252,12 +2253,11 @@ function onCarImpact(a, b, v) {
 const SKILLS = [['lari', 'Stamina', 'run and sprint faster'], ['panjat', 'Climbing', 'climb walls and trees faster'], ['renang', 'Swimming', 'swim faster'], ['sehat', 'Health', '+20 health per level, quicker recovery'],
   ['setir', 'Driving', 'more acceleration and top speed in cars, bikes and boats'], ['pilot', 'Piloting', 'faster helicopters and planes'], ['siluman', 'Stealth', 'the police lose your trail sooner']];
 const skill = {}; for (const [k] of SKILLS) skill[k] = 0;
-try { const sv = JSON.parse(localStorage.getItem('nk_skills') || '{}'); for (const [k] of SKILLS) if (sv[k] > 0) skill[k] = Math.min(5, sv[k] | 0); } catch (e) { /* no storage here */ }
 const maxHp = () => 100 + 20 * skill.sehat, skillCost = k => 200000 * (skill[k] + 1);
 const skillEl = document.createElement('div'); skillEl.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;display:none;background:rgba(12,18,30,.92);color:#fff;padding:18px 22px;border-radius:12px;font:15px/1.5 system-ui,sans-serif;min-width:480px;border:2px solid #ffd23f'; document.body.appendChild(skillEl);
 function drawSkills() { skillEl.innerHTML = '<div style="font-size:22px;font-weight:900;color:#ffd23f">UPGRADE · ' + rupiah(state.cash) + '</div><div style="opacity:.75;margin-bottom:8px">Press a number to buy the next level. <b>U</b> closes.</div>' +
   SKILLS.map(([k, n, d], i) => `<div style="display:flex;gap:10px;align-items:center;padding:3px 0;cursor:pointer" data-k="${k}"><b style="color:#ffd23f;width:18px">${i + 1}</b><span style="width:92px;font-weight:700">${n}</span><span style="letter-spacing:2px;color:#7dffb0">${'■'.repeat(skill[k])}<span style="color:#55606e">${'■'.repeat(5 - skill[k])}</span></span><span style="flex:1;opacity:.8;font-size:13px">${d}</span><span style="color:${skill[k] >= 5 ? '#7dffb0' : state.cash >= skillCost(k) ? '#fff' : '#ff6b81'}">${skill[k] >= 5 ? 'MAX' : rupiah(skillCost(k))}</span></div>`).join(''); }
-function buySkill(k) { if (skill[k] >= 5) return false; const c = skillCost(k); if (state.cash < c) { sfx.fail(); return false; } state.cash -= c; skill[k]++; if (k === 'sehat') player.hp = Math.min(maxHp(), player.hp + 20); sfx.pass(); try { localStorage.setItem('nk_skills', JSON.stringify(skill)); } catch (e) { /* not saved */ } drawSkills(); return true; }
+function buySkill(k) { if (skill[k] >= 5) return false; const c = skillCost(k); if (state.cash < c) { sfx.fail(); return false; } state.cash -= c; skill[k]++; if (k === 'sehat') player.hp = Math.min(maxHp(), player.hp + 20); sfx.pass(); users.save(); drawSkills(); return true; }
 function toggleSkills(on = skillEl.style.display === 'none') { skillEl.style.display = on ? 'block' : 'none'; if (on) drawSkills(); }
 skillEl.addEventListener('click', e => { const r = e.target.closest('[data-k]'); if (r) buySkill(r.dataset.k); });
 function hurt(n) { if (!state.dead) player.hp -= n; }
@@ -2899,8 +2899,8 @@ function drawBigMap() {
 }
 window.addEventListener('wheel', e => { if (bm.on) zoomMap(e.deltaY < 0 ? 1.18 : 1 / 1.18); }, { passive: true });
 window.addEventListener('keydown', e => {
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && !(e.target && /INPUT|SELECT/.test(e.target.tagName))) e.preventDefault();
-  if (e.target && /INPUT|SELECT|BUTTON/.test(e.target.tagName)) return;
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && !(e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName))) e.preventDefault();
+  if (e.target && /INPUT|SELECT|BUTTON|TEXTAREA/.test(e.target.tagName)) return;
   if (e.repeat) return;
   keys[e.code] = true;
   if (!state.started || state.paused) return;
@@ -2936,15 +2936,69 @@ function setQuality(hq) {
 const perf = { t: 0, n: 0, done: false };
 function setPaused(p) {
   state.paused = p; el.overlay.style.display = p ? 'flex' : 'none';
+  if (p && state.started) { users.save(); users.show(); }
   if (p) { el.go.textContent = 'PAUSED - CLICK TO CONTINUE'; if (document.pointerLockElement) document.exitPointerLock(); }
 }
+/* ------------------------------------------------------------ players and saved progress */
+let spot = null, played = 0;      // the last safe place to put the player back
+function noteSpot() {
+  const c = player.car;
+  if (c) { if (!c.spec.air && !c.spec.boat && isLand(c.x, c.z)) spot = { pos: [c.x, c.z, c.h], veh: c.spec.key === 'polisi' ? '' : c.spec.key }; }
+  else if (!player.climbing && !state.hidden && isLand(player.x, player.z) && player.y < groundY(player.x, player.z) + 0.5) spot = { pos: [player.x, player.z, player.h], veh: '' };
+}
+function collect() {
+  if (!state.started || state.dead) return null;
+  noteSpot();
+  return { cash: state.cash, jobs: state.jobs, rep: state.rep, amb: state.amb, anger: state.anger, tax: state.tax, taxPaid: state.taxPaid, unrest: state.unrest, time: state.time, autoRun: state.autoRun, hq: state.hq,
+    hp: Math.max(1, player.hp), wanted: state.hunt ? 0 : state.wanted, played, tokens: tokens.flatMap((t, i) => t.got ? [i] : []), skill: { ...skill }, rimba: rimba.stage, camps: Object.fromEntries(CAMPS.map(k => [k.key, k.stage])), ...spot };
+}
+// scenery left behind by finished patrols and cases
+function restoreScenery() {
+  const done = (stage, n) => stage ? stage % n || n : 0, R = rimbaObj, M = muaraObj, r = done(rimba.stage, 7), kayu = done(CAMPS[0].stage, CAMPS[0].n), korup = done(CAMPS[1].stage, CAMPS[1].n);
+  if (r >= 1) R.fires.forEach(f => { f.on = false; }); if (r >= 2) R.dams.forEach(d => { d.g.visible = true; }); if (r >= 3) R.saws.forEach(o => { o.g.visible = false; });
+  if (r >= 5) { R.seals.forEach(o => { o.g.visible = true; }); R.tape.visible = true; } if (r >= 6) { placeOu(YARD.x, YARD.z + 9); R.ou.position.y = 0.2; } if (r >= 7) R.plots.forEach(o => { o.g.visible = true; });
+  if (kayu >= 2) M.stacks.forEach(o => { o.g.visible = true; }); if (kayu >= 3) M.sawOn = false; if (korup >= 4) M.seals.forEach(o => { o.g.visible = true; });
+}
+function applySave(v) {
+  const has = k => v[k] !== undefined;
+  for (const k of ['cash', 'jobs', 'rep', 'amb', 'anger', 'tax', 'taxPaid', 'unrest', 'time', 'autoRun', 'wanted']) if (has(k)) state[k] = v[k];
+  played = v.played || 0;
+  for (const [k] of SKILLS) if (v.skill && v.skill[k] > 0) skill[k] = Math.min(5, v.skill[k]);
+  player.hp = has('hp') ? Math.min(v.hp, maxHp()) : maxHp();
+  if (v.tokens) for (const i of v.tokens) if (tokens[i]) { tokens[i].got = true; tokens[i].m.visible = false; }
+  state.tokens = tokens.filter(t => t.got).length;
+  if (has('rimba')) rimba.stage = v.rimba;
+  if (v.camps) for (const k of CAMPS) if (Object.prototype.hasOwnProperty.call(v.camps, k.key)) k.stage = v.camps[k.key];
+  restoreScenery();
+  if (has('hq') && v.hq !== state.hq) { perf.done = true; setQuality(v.hq); }
+  if (v.pos) {
+    const [x, z, h] = v.pos;
+    if (isLand(x, z) && surfaceAt(x, z, 0.6) < 0.5) {
+      spot = { pos: v.pos, veh: v.veh || '' };
+      let px = x, pz = z;
+      const ride = v.veh && Object.prototype.hasOwnProperty.call(SPECS, v.veh) && !SPECS[v.veh].air && !SPECS[v.veh].boat && v.veh !== 'polisi';
+      if (ride) { addParked(v.veh, x, z, h); for (const side of [1.7, -1.7]) { const ax = x + Math.cos(h) * side, az = z - Math.sin(h) * side; if (isLand(ax, az) && surfaceAt(ax, az, 0.6) < 0.5) { px = ax; pz = az; break; } } }
+      player.x = px; player.z = pz; player.y = Math.max(groundY(px, pz), surfaceAt(px, pz, 0.6)); player.h = h; camYaw = h;
+    }
+  }
+}
+const describe = v => v.cash === undefined ? 'New game.' : `${rupiah(v.cash)} · ${v.jobs || 0} jobs · ♥ ${v.rep || 0} · ${(v.tokens || []).length}/${tokens.length} tokens · ${Math.floor((v.played || 0) / 60)} min played`;
+const users = createUsers({ collect, apply: applySave, describe });
+users.mount(document.getElementById('panel'), document.getElementById('radioPanel'));
+{ const hot = window.claude && window.claude.hot;      // a new version of the page reloads it: carry the progress across even if storage is off
+  try { hot?.snapshot?.(() => { const d = collect(); return d && users.active ? { id: users.active, save: d } : {}; });
+    const back = d => { if (d && d.save) users.restore(d); }; if (hot?.ready) hot.ready(back); else back(hot?.data); } catch (e) { /* optional */ } }
+
 function begin() {
+  let name = null;
+  if (!state.started) { name = users.enter(); if (name === null) return; }      // a PIN is still needed
+  document.activeElement?.blur?.();
   audio.init(); audio.resume(); audio.loadLive();
-  if (!state.started) { state.started = true; newJobSpot(); banner('NUSA KIRANA', 'Selamat datang. Grab the motor or the sports car beside you.', '#ffe9a8', 5); }
+  if (!state.started) { state.started = true; newJobSpot(); banner('NUSA KIRANA', `Selamat datang, ${name || 'Pemain'}. Your progress saves by itself.`, '#ffe9a8', 5); users.save(); }
   setPaused(false);
   try { const r = renderer.domElement.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* mouse look is optional */ }
 }
-el.overlay.addEventListener('click', e => { if (!e.target.closest('#radioPanel')) begin(); });
+el.overlay.addEventListener('click', e => { if (!e.target.closest('#radioPanel, #userPanel')) begin(); });
 const rSel = $('radioSel'), rMsg = $('rMsg');
 function fillRadio() {
   rSel.textContent = '';
@@ -2972,7 +3026,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const last0 = last, dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (!state.paused && !perf.done) { perf.t += (now - last0); perf.n++; if (perf.t > 6000) { perf.done = true; if (perf.t / perf.n > 42) setQuality(false); } }
-  if (bm.on) drawBigMap(); else if (!state.paused) { update(dt); updateSky(dt); } else if (!state.started) { camYaw += dt * 0.08; updateSky(0); }
+  if (bm.on) drawBigMap(); else if (!state.paused) { update(dt); updateSky(dt); played += dt; noteSpot(); users.tick(dt); } else if (!state.started) { camYaw += dt * 0.08; updateSky(0); }
   updateCamera(dt);
   hudT += dt; if (hudT > 0.1) { hudT = 0; updateHUD(); }
   audio.update(dt, audioInfo());
@@ -2981,5 +3035,5 @@ function frame(now) {
 }
 updateHUD();
 requestAnimationFrame(frame);
-window.__game = { SITES, WORKSHOPS, muara, startAmbulance, newJobSpot, civicPark, die, officers, lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
+window.__game = { users, collect, applySave, SITES, WORKSHOPS, muara, startAmbulance, newJobSpot, civicPark, die, officers, lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
   isLand, surfaceAt, toggleHide, isLand2: isLand, rimba, rimbaObj, startRimba, CAMPS, muaraObj, blackCar, superCar, logTruck, POST, YARD, CAMP, zoneName, downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };

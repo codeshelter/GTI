@@ -275,3 +275,15 @@ Real names and positions come from OpenStreetMap / Overture Maps places, placed 
 - **Garage** (green ring): drive in slowly to repair and respray, which also clears your stars (Rp 200.000).
 - **Ambulance calls:** in any ambulance press `E`, reach the patient, then get them to the nearest hospital before time runs out.
 - **Side jobs:** the blue beam now appears in the cities too: courier, ojek (passenger) and street race.
+
+## Players and saved progress
+
+The title and pause screens have a **Player** panel. Each player has their own progress.
+
+- **Players:** up to 8, each with a name and an optional 4-digit PIN. You can rename or delete them. Pressing play without choosing makes one called "Pemain".
+- **What is saved:** cash, skills, story and patrol stages, job and ambulance counts, reputation, collected tokens, anger and tax, time of day, health, wanted stars, the place you were standing and the road vehicle you were driving. Skills bought before this update go to the first player.
+- **When:** every few seconds while playing, on pause, and when the tab is closed or hidden. A mission you are in the middle of is not saved; it starts again from its marker.
+- **Where:** in this browser only (`localStorage`). There is no server account. **Copy save code** gives a text code that **Load a code** turns back into a player on another device or browser.
+- **PIN:** it stops others on a shared computer from picking your player. It is not real security: the data is readable in the browser's storage. A forgotten PIN cannot be reset from the game.
+
+The code is in `src/users.js`.
