@@ -45,6 +45,7 @@ cp -r "$SRC/server/pb_migrations" "$SRC/server/pb_hooks" "$SRC/server/pb_public"
 # the marker tells this copy of the game that it may offer accounts
 sed '0,/<head>/s//<head>\n<meta name="nk-accounts">/' "$SRC/index.html" > "$DIR/pb_public/index.html"
 cp -r "$SRC/jalan" "$DIR/pb_public/"      # pictures, shapes and light of the detailed street
+cp -r "$SRC/vehicles" "$DIR/pb_public/"   # the detailed vehicles
 
 FLAGS=(--dir="$DIR/pb_data" --migrationsDir="$DIR/pb_migrations" --hooksDir="$DIR/pb_hooks" --automigrate=false)
 "$DIR/pocketbase" migrate up "${FLAGS[@]}" >/dev/null

@@ -13,6 +13,7 @@ import { createAccount } from './account.js';
 import JK from './jakarta.js';
 import NUS from './nusantara.js';
 import KT from './kota.js';
+import { createVehicles } from './vehicles.js';
 import { createJalan } from './jalan/index.js';
 import { routePoints, lift, road as roadLine } from './jalan/line.js';
 
@@ -1080,9 +1081,10 @@ function clampBounds(o, r, sea) {
 }
 function pointFree(x, z, r) {
   if (Math.abs(x) > BOUND - r || Math.abs(z) > BOUND - r) return false;
-  for (const b of cells[cellIndex(x, z)]) if (x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r) return false;
-  return true;
+  return clearOf(x, z, r);
 }
+function clearOf(x, z, r) { for (const b of cells[cellIndex(x, z)]) if (x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r) return false; return true; }
+const standFree = (x, z, r) => (Math.abs(x) > BOUND - r || Math.abs(z) > BOUND - r ? isLand(x, z, -r) : true) && clearOf(x, z, r);      // room to stand beside a vehicle, on any island
 
 /* ------------------------------------------------------------------ people */
 const BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -1123,7 +1125,7 @@ function animPerson(m, phase, amp) {
 
 /* ---------------------------------------------------------------- vehicles */
 const SPECS = {
-  sedan: { name: 'Sedan Lestari', w: 1.9, l: 4.4, bh: 0.62, ch: 0.58, cab: 0.5, cz: -0.15, max: 46, acc: 13, grip: 7, turn: 2.2, hp: 100 },
+  sedan: { name: 'Lestari Keluarga', w: 1.9, l: 4.4, bh: 0.62, ch: 0.58, cab: 0.5, cz: -0.15, max: 46, acc: 13, grip: 7, turn: 2.2, hp: 100 },
   taksi: { name: 'Taksi Biru', w: 1.9, l: 4.4, bh: 0.62, ch: 0.58, cab: 0.5, cz: -0.15, max: 46, acc: 13, grip: 7, turn: 2.2, hp: 100 },
   sport: { name: 'Halilintar GT', w: 2.0, l: 4.5, bh: 0.5, ch: 0.45, cab: 0.4, cz: -0.25, max: 66, acc: 21, grip: 8.5, turn: 2.3, hp: 90 },
   angkot: { name: 'Angkot', w: 1.9, l: 4.3, bh: 0.7, ch: 0.85, cab: 0.82, cz: -0.2, max: 37, acc: 10.5, grip: 6.5, turn: 2.1, hp: 120 },
@@ -1316,7 +1318,8 @@ function addWheels(c, list) {
     m.userData.r = r; m.userData.steer = steer; m.name = 'wheel_' + (z > 0 ? 'f' : 'r') + (x > 0 ? 'l' : x < 0 ? 'r' : ''); c.g.add(m); c.wheels.push(m);
   }
 }
-function makeCarMesh(c) {
+let vehicles = null;      // the detailed becak, bemo, angkot and family car, once their files are in
+function makeCarMesh(c, plain) {
   const s = c.spec, g = new THREE.Group(), ch = new THREE.Group(); g.rotation.order = 'YXZ'; g.add(ch); c.g = g; c.chassis = ch; ch.name = 'chassis';
   const add = (geo, mat, shadow = true, name = '') => { const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; m.name = name; ch.add(m); return m; };
   c.paint = []; c.door = null; c.legs = null; c.rider = null; c.body = null;
@@ -1364,13 +1367,13 @@ function makeCarMesh(c) {
   c.fire = part(ch, fireMat, 0.6, 0.6, 0.6, 0, 1.1, s.bike || s.trad ? 0 : s.l * 0.3, SPH); c.fire.visible = false; c.fire.castShadow = false; c.fire.name = 'fx';
   g.traverse(m => { if (m.isMesh) m.userData.mat = m.material; });
   scene.add(g);
-  if (modelLib[s.key]) applyModel(c);
+  if (plain) return; if (modelLib[s.key]) applyModel(c); else vehicles?.apply(c);
 }
 function setPaint(c, hex) {
   c.color = hex;
   for (const m of c.paint) {
     if (c.lib) { const base = m.userData.mat0 || (m.userData.mat0 = m.material), k = base.uuid + hex; m.material = c.lib.paints[k] || (c.lib.paints[k] = Object.assign(base.clone(), { name: base.name })); m.material.color.setHex(hex); }
-    else m.material = bodyMat(hex);
+    else m.material = c.coach ? vehicles.paint(hex) : bodyMat(hex);
     m.userData.mat = m.material;
   }
 }
@@ -1394,7 +1397,7 @@ function applyModel(c) {
   for (const m of [...c.g.children]) c.g.remove(m);
   const ch = new THREE.Group(); c.g.add(ch); c.chassis = ch; ch.add(fire);
   const root = lib.scene.clone(true); root.scale.setScalar(lib.k); root.position.copy(lib.off); ch.add(root);
-  c.lib = lib; c.wheels = []; c.door = null; c.legs = null; c.rider = null; c.paint = []; c.body = null;
+  c.lib = lib; c.coach = null; c.wheels = []; c.door = null; c.legs = null; c.rider = null; c.paint = []; c.body = null;
   root.traverse(o => {
     const n = o.name.toLowerCase();
     if (/^wheel/.test(n)) { o.userData.q0 = o.quaternion.clone(); o.userData.steer = /^wheel_?f/.test(n) ? 1 : 0; c.wheels.push(o); }
@@ -1409,7 +1412,7 @@ function applyModel(c) {
   if (wreck) c.g.traverse(m => { if (m.isMesh && m !== fire) m.material = charMat; });
 }
 function exportModel(key) {      // the built-in model as a .glb template with the expected part names
-  const c = cars.find(k => k.spec.key === key && !k.lib); if (!c) return Promise.reject(new Error('no built-in ' + key));
+  if (!SPECS[key]) return Promise.reject(new Error('no built-in ' + key)); const c = { spec: SPECS[key], color: 0xd7263d }; makeCarMesh(c, true); scene.remove(c.g);
   const g = c.g.clone(true); g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); g.visible = true; g.traverse(o => { if (o.name === 'fx') o.visible = false; if (o.name === 'rider') o.visible = true; });
   return new Promise((res, rej) => new GLTFExporter().parse(g, res, rej, { binary: true }));
 }
@@ -1449,13 +1452,14 @@ function animateCar(c, dt, d) {
     spring(c, 'pitch', clamp(-acc * 0.0045, -0.07, 0.07), 70, 9, dt);
     spring(c, 'roll', clamp(c.steer * c.vF * 0.005, -0.09, 0.09) + (c.broken ? 0.28 : 0), 60, 8, dt);
     c.bobV = (c.bobV || 0) + (Math.random() - 0.5) * c.speed * 0.012; spring(c, 'bob', 0, 90, 10, dt);
-    c.chassis.rotation.x = c.pitch; c.chassis.rotation.z = c.roll; c.chassis.position.y = clamp(c.bob, -0.12, 0.15);
+    const q = c.coach ? c.coach.stiff : 1; c.chassis.rotation.x = c.pitch * q; c.chassis.rotation.z = c.roll * q; c.chassis.position.y = clamp(c.bob, -0.12, 0.15) * (c.coach ? 0.5 : 1) * q;
   }
   c.spin = (c.spin || 0) + c.vF * dt;
   for (const w of c.wheels) {
     const a = c.spin / w.userData.r, st = w.userData.steer * c.steer * 0.5;
     if (w.userData.q0) w.quaternion.copy(w.userData.q0).multiply(tmpQ.setFromEuler(tmpE.set(a, st, 0))); else w.rotation.set(a, st, 0);
   }
+  if (c.coach) vehicles.animate(c);
   if (c.legs) { const amp = 0.55 * Math.min(1, c.speed / 2.5), ph = c.spin * 2.2; c.legs.forEach((l, k) => { l.rotation.x = Math.sin(ph + (k === 0 || k === 3 ? 0 : Math.PI)) * amp; }); }
   if (c.door) {
     let a = 0; if (c.doorT > 0) { c.doorT -= dt; a = Math.sin(Math.PI * clamp(1 - c.doorT / 0.75, 0, 1)) * 1.15; }
@@ -1491,7 +1495,7 @@ function obbWorld(c) {
 const cars = [];
 function makeCar(type, color, role) {
   const c = { spec: SPECS[type], color, role, mode: 'idle', x: 0, z: 0, h: 0, vx: 0, vz: 0, vF: 0, speed: 0, steer: 0, hp: SPECS[type].hp,
-    wp: [], ni: 0, nj: 0, dx: 0, dz: 1, blockT: 0, ignoreT: 0, stuckT: 0, revT: 0, burnT: 0, hitCD: 0, y: 0, abandoned: false, home: null, temp: false };
+    wp: [], ni: 0, nj: 0, dx: 0, dz: 1, blockT: 0, ignoreT: 0, stuckT: 0, revT: 0, burnT: 0, hitCD: 0, y: 0, abandoned: false, home: null, temp: false, coach: null, shirt: 0 };      // same fields on every vehicle: browsers are much quicker with that
   makeCarMesh(c); cars.push(c); return c;
 }
 function placeCar(c, x, z, h, mode) {
@@ -2412,7 +2416,7 @@ function doorAnchor(c) {        // driver's side is the right, as in Indonesia
 }
 function tryEnter(c) {
   const a = doorAnchor(c);
-  if (c.speed > 3 || !pointFree(a[0], a[1], 0.4)) return enterCar(c);
+  if (c.speed > 3 || !standFree(a[0], a[1], 0.4)) return enterCar(c);
   player.x = a[0]; player.z = a[1]; player.y = groundY(a[0], a[1]); player.h = Math.atan2(c.x - a[0], c.z - a[1]); player.kx = player.kz = 0;
   player.entering = { c, t: c.door ? 0.4 : 0.18 }; c.doorT = 0.75; c.holdT = 0.7; if (c.door) sfx.door();
 }
@@ -2440,7 +2444,7 @@ function exitCar(force) {
   const fx = Math.sin(c.h), fz = Math.cos(c.h), side = c.spec.bike ? 1.3 : c.spec.w / 2 + 0.95, da = doorAnchor(c);
   c.doorT = 0.75;
   const opts = [[da[0] - c.x, da[1] - c.z], [-fz * side, fx * side], [fz * side, -fx * side], [-fx * 3.6, -fz * 3.6], [fx * 3.6, fz * 3.6]];
-  let o = opts.find(q => pointFree(c.x + q[0], c.z + q[1], 0.45)) || opts[0];
+  let o = opts.find(q => standFree(c.x + q[0], c.z + q[1], 0.45)) || opts[0];
   player.x = c.x + o[0]; player.z = c.z + o[1]; player.y = c.spec.air ? c.ay : groundY(player.x, player.z); player.h = c.h; player.vy = 0;
   player.car = null; player.mesh.g.visible = true; if (c.rider) c.rider.visible = false;
   if (c.mode === 'player') { c.mode = 'parked'; c.abandoned = true; }
@@ -2943,6 +2947,8 @@ document.addEventListener('mousemove', e => {
 jalan = createJalan({ scene, camera, renderer, sun, sky, JK, ox: JKT.x, oz: JKT.z, plain: jSpots.plain, addSolid: jSpots.add, dropSolids: jSpots.drop, lampSpots, note: () => { if (state.started) banner('', 'Jalan Veteran: loading the detailed street…', '#ffe9a8', 4); },
   extras: () => { const U = skyMat.uniforms, h = hemi.intensity, i = sun.intensity, s = trueSun.y, a = (state.time - 6) / 12 * 180; return { time: state.time, lit: state.lit || 0, night: state.nightF || 0, hemi: [hemi.color.r * h, hemi.color.g * h, hemi.color.b * h], top: U.top.value.toArray(), bot: U.bot.value.toArray(), sun: [sun.color.r * i, sun.color.g * i, sun.color.b * i], deg: s > 0.03 / 1.1 && a > 0 && a < 180 ? a : 62.2, actors: [player.mesh.g || player.mesh, ...cars.map(c => c.g), ...peds.map(p => p.m.g), ...officers.map(o => o.m.g)], always: [jSpots.mesh] }; } });
 window.addEventListener('resize', () => jalan.size());
+vehicles = createVehicles({ scene, camera, renderer, cars, specs: SPECS, shirt: () => mpick(SHIRT) }); const roadGlow = new THREE.Color();
+function updateVehicles(dt) { roadGlow.copy(sun.color).multiplyScalar(sun.intensity * Math.max(0, trueSun.y) * 0.03).add(tmpC.copy(hemi.color).multiplyScalar(hemi.intensity * 0.03)); vehicles.update(dt, state.hq, state.nightF || 0, roadGlow); }      // light thrown back by the road
 function setQuality(hq) {
   state.hq = hq; const pr = hq ? Math.min(window.devicePixelRatio || 1, 1.5) : 1;
   renderer.setPixelRatio(pr); composer.setPixelRatio(pr); renderer.setSize(window.innerWidth, window.innerHeight); composer.setSize(window.innerWidth, window.innerHeight); jalan.size();
@@ -3053,9 +3059,10 @@ let last = performance.now(), hudT = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const last0 = last, dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (!state.paused && !perf.done && jalan.state !== 'loading') { perf.t += Math.min(250, now - last0); perf.n++; if (perf.t > 6000) { perf.done = true; if (perf.t / perf.n > 42) setQuality(false); } }
+  if (!state.paused && !perf.done && jalan.state !== 'loading' && vehicles.state !== 'loading') { perf.t += Math.min(250, now - last0); perf.n++; if (perf.t > 6000) { perf.done = true; if (perf.t / perf.n > 42) setQuality(false); } }
   if (bm.on) drawBigMap(); else if (!state.paused) { update(dt); updateSky(dt); jalan.update(dt, state.hq, player.x, player.z, now - last0); played += dt; noteSpot(); users.tick(dt); } else if (!state.started) { camYaw += dt * 0.08; updateSky(0); }
   updateCamera(dt);
+  updateVehicles(dt);
   hudT += dt; if (hudT > 0.1) { hudT = 0; updateHUD(); }
   audio.update(dt, audioInfo());
   drawMap();
@@ -3063,5 +3070,6 @@ function frame(now) {
 }
 updateHUD();
 requestAnimationFrame(frame);
-window.__game = { jalan, camera, cells, cellIndex, groundY, setQuality, look: (y, p) => { camYaw = y; camPitch = p; }, setPaused, account, users, collect, applySave, SITES, WORKSHOPS, muara, startAmbulance, newJobSpot, civicPark, die, officers, lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
+vehicles.start();
+window.__game = { vehicles, updateVehicles, setPaint, explode, placeCar, registerModel, composer, jalan, camera, cells, cellIndex, groundY, setQuality, look: (y, p) => { camYaw = y; camPitch = p; }, setPaused, account, users, collect, applySave, SITES, WORKSHOPS, muara, startAmbulance, newJobSpot, civicPark, die, officers, lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
   isLand, surfaceAt, toggleHide, isLand2: isLand, rimba, rimbaObj, startRimba, CAMPS, muaraObj, blackCar, superCar, logTruck, POST, YARD, CAMP, zoneName, downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };

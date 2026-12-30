@@ -1,6 +1,7 @@
 # Custom vehicle models
 
-No model files ship with the game; every vehicle has a built-in procedural model that is used as the fallback.
+Every vehicle has a built-in simple model. Four of them (`sedan`, `angkot`, `bemo`, `becak`) are drawn with the detailed
+models in `vehicles/` when the game is served over http; your own model takes the place of either.
 To replace one, supply a `.glb` named after its type:
 
 `sedan` `taksi` `sport` `angkot` `polisi` `motor` `pedati` `delman` `onthel` `becak` `bemo` `bentor`
@@ -32,4 +33,4 @@ Open the browser console in the game and run:
 __game.downloadModel('sedan')
 ```
 
-This saves the built-in model as `sedan.glb` with all part names in place, ready to open in Blender.
+This saves the simple built-in model as `sedan.glb` with all part names in place, ready to open in Blender.

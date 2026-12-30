@@ -93,6 +93,11 @@ which swings open before you get in.
 Any vehicle can be replaced by your own glTF model: drop a file named after the vehicle type (for example `sedan.glb`)
 onto the game window. See [models/README.md](models/README.md) for the part names.
 
+The family car (Lestari Keluarga), angkot, bemo and becak are detailed models of our own, with a driver, turning wheels,
+opening doors (the becak has none) and lamps that light up at night. Their files live in `vehicles/` and are fetched after the game starts, so they
+need a web address; opened by double-click, or if a file is missing, the simple shapes stay. Each has three levels of
+detail chosen by distance. `src/vehicles.js` shows them, `tools/vehicles/` builds them, and `node test/vehicles.mjs` checks them.
+
 ## Develop
 
 ```bash

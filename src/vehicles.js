@@ -1,0 +1,115 @@
+// The detailed vehicles: becak, bemo, angkot and family car. Loads their files, builds each one from a few pieces and picks the level of detail.
+// Until the files are in (or when the game is opened by double-click) the simple built-in shapes stay.
+import * as THREE from 'three';
+const DIR = 'vehicles/', KEYS = { sedan: 'car', angkot: 'angkot', bemo: 'bemo', becak: 'becak' };
+const HINGE = { car: -0.80, bemo: -0.57, angkot: -0.74 };
+// where the becak turns and is pedalled (forward, up), before centring
+const PIVOT = -0.13, CRANK = [-0.52, 0.315], ARM = 0.165, HIP = [-0.705, 1.105], THIGH = 0.43, SHIN = 0.44;
+const U = { night: { value: 0 }, road: { value: new THREE.Color(0.05, 0.05, 0.05) } };
+
+/* one material for everything solid: colour, shine and lamps come with the points, only the paint colour differs */
+const VERT = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 tint, finish; varying vec4 vTint, vFin; varying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = vec4(tint.rgb * tint.rgb, tint.a); vFin = finish; vAt = position;'); };
+const HEAD = `#include <common>
+  varying vec4 vTint, vFin; varying vec3 vAt; uniform float vNight; uniform vec3 vRoad;
+  vec3 lampC(){ float l = vFin.w * 2.0 - 1.00392; return max(l, 0.0) * vec3(1.0, 0.92, 0.76) * (0.25 + vNight * 7.0) + max(-l, 0.0) * vec3(1.0, 0.025, 0.015) * (0.10 + vNight * 3.0); }
+  float vH(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+  float vN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(vH(i), vH(i + vec3(1,0,0)), f.x), mix(vH(i + vec3(0,1,0)), vH(i + vec3(1,1,0)), f.x), f.y), mix(mix(vH(i + vec3(0,0,1)), vH(i + vec3(1,0,1)), f.x), mix(vH(i + vec3(0,1,1)), vH(i + vec3(1,1,1)), f.x), f.y), f.z); }`;
+// the sky picture has no ground in it: whatever looks down sees the road, and along the horizon stand houses and trees; metal takes less of the sky's blue
+const MIRROR = k => `#include <lights_fragment_maps>
+  #if defined( RE_IndirectSpecular )
+  { vec3 rd = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix); float an = atan(rd.x, rd.z + 0.00001), rim = 0.20 + 0.10 * vN(vec3(an * 5.0, 1.5, 0.5)) + 0.10 * vN(vec3(an * 13.0, 4.5, 0.5)), soft = 0.05 + roughnessFactor * 0.5;
+    float up = smoothstep(rim - soft, rim + soft, rd.y), dn = smoothstep(soft, -soft, rd.y + 0.02), g = dot(radiance, vec3(0.2126, 0.7152, 0.0722)); vec3 near = mix(vRoad * 1.5 + g * vec3(0.10, 0.095, 0.08), vRoad, dn);
+    radiance = mix(near, mix(vec3(g), radiance, 0.45), up) * ${k};
+    #ifdef USE_CLEARCOAT
+    clearcoatRadiance = mix(near, clearcoatRadiance * 0.6, up);
+    #endif
+  }
+  #endif`;
+// one broken pixel would spread over the whole picture through the glow, so none may leave here
+const SAFE = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif (!(dot(normal, normal) > 0.25)) normal = normalize(vViewPosition);\nnonPerturbedNormal = normal;').replace('#include <tonemapping_fragment>', 'if (!(gl_FragColor.r + gl_FragColor.g + gl_FragColor.b < 1.0e4)) gl_FragColor = vec4(0.0, 0.0, 0.0, gl_FragColor.a < 1.0 ? 0.0 : 1.0);\n#include <tonemapping_fragment>'); };
+const uni = s => { s.uniforms.vNight = U.night; s.uniforms.vRoad = U.road; };
+function solidMat(hex) {
+  const m = new THREE.MeshPhysicalMaterial({ name: 'paint', color: hex, clearcoat: 1, clearcoatRoughness: 0.05, side: THREE.DoubleSide });
+  m.onBeforeCompile = s => { uni(s); VERT(s); SAFE(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', HEAD)
+    .replace('#include <color_fragment>', `float hi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), lo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)); vec3 deep = diffuseColor.rgb * mix(0.92, 0.68, (hi - lo) / max(hi, 0.01));      // strong colours stay strong in full sun
+      diffuseColor.rgb = mix(vTint.rgb, deep, vTint.a);
+      float dirt = smoothstep(0.35, 0.8, vN(vAt * 5.0) * 0.6 + vN(vAt * 17.0) * 0.4) * mix(1.0, 0.12, smoothstep(0.12, 0.85, vAt.y)) * 0.22 * step(0.0, vAt.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.125, 0.09), dirt);`)
+    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(vFin.x, 0.85, dirt);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFin.y * (1.0 - dirt);')
+    .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += lampC();').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= vFin.z * (1.0 - dirt);').replace('#include <lights_fragment_maps>', MIRROR('mix(0.22, 0.62, metalnessFactor)')); };
+  m.customProgramCacheKey = () => 'vehicle-solid'; return m;
+}
+function glassMat() {
+  const m = new THREE.MeshStandardMaterial({ name: 'glass', roughness: 0.04, metalness: 0, transparent: true, depthWrite: false });
+  m.onBeforeCompile = s => { uni(s); VERT(s); SAFE(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', HEAD).replace('#include <color_fragment>', 'diffuseColor = vec4(vTint.rgb, vTint.a);').replace('#include <lights_fragment_maps>', MIRROR('1.0'))
+    // glass: what it reflects is as strong as it is, however clear the pane
+    .replace('#include <opaque_fragment>', 'vec3 seen = totalSpecular + lampC(); float a0 = diffuseColor.a, a1 = clamp(a0 + max(seen.r, max(seen.g, seen.b)) * 0.8, 0.0, 1.0); gl_FragColor = vec4((totalDiffuse * a0 + seen) / max(a1, 0.001), a1);'); };
+  m.customProgramCacheKey = () => 'vehicle-glass'; return m;
+}
+
+export function createVehicles({ scene, camera, renderer, cars, specs, shirt }) {
+  const self = { lib: {}, state: 'idle', error: null, U }, paints = new Map(), glass = glassMat(); let art = null, pickT = 0;
+  const paint = self.paint = hex => { let m = paints.get(hex); if (!m) paints.set(hex, m = solidMat(hex)); return m; };
+  const chan = new MessageChannel(), waiting = []; chan.port1.onmessage = () => waiting.shift()?.(); const pause = () => new Promise(r => { waiting.push(r); chan.port2.postMessage(0); });
+
+  function shapes(J, bin) {
+    const undo = (o, n, step, T) => { const W = T.BYTES_PER_ELEMENT, a = new T(n), b = new Uint8Array(a.buffer); for (let k = 0; k < W; k++) { const p = o + k * n; for (let i = 0; i < n; i++) b[i * W + k] = bin[p + i]; } for (let i = step; i < n; i++) a[i] += a[i - step]; return a; };
+    const tint = J.mats.map(m => [...m.c.map(v => Math.round(Math.sqrt(v) * 255)), m.g !== undefined ? Math.round(m.g * 255) : m.p ? 255 : 0]), fin = J.mats.map(m => [m.r * 255, m.m * 255, m.k * 255, 128 + (m.l || 0) * 127].map(Math.round));
+    // panes that became part of the far shape are dark and smooth, not see-through
+    const farT = J.mats.map((m, i) => m.g !== undefined ? [...tint[i].slice(0, 3), 0] : tint[i]);
+    return J.lod.map((L, l) => { const out = {}; for (const [name, p] of Object.entries(L)) { const g = new THREE.BufferGeometry(), q = undo(p.P, p.nv * 3, 3, Uint16Array), P = new Float32Array(p.nv * 3), M = undo(p.M, p.nv, 1, Uint8Array), T = new Uint8Array(p.nv * 4), F = new Uint8Array(p.nv * 4), src = l === 2 ? farT : tint, k = p.s / 65535;
+      for (let i = 0; i < P.length; i++) P[i] = p.lo[i % 3] + q[i] * k; for (let i = 0; i < p.nv; i++) { T.set(src[M[i]], i * 4); F.set(fin[M[i]], i * 4); }
+      g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(undo(p.N, p.nv * 3, 3, Uint8Array).buffer), 3, true)); g.setAttribute('tint', new THREE.BufferAttribute(T, 4, true)); g.setAttribute('finish', new THREE.BufferAttribute(F, 4, true));
+      if (p.U !== undefined) { const u = undo(p.U, p.nv * 2, 2, Uint16Array); g.setAttribute('uv', new THREE.BufferAttribute(u, 2, true)); } g.setIndex(new THREE.BufferAttribute(undo(p.I, p.ni, 1, p.big ? Uint32Array : Uint16Array), 1)); g.computeBoundingSphere(); out[name] = g; } return out; });
+  }
+  async function load(key) {
+    const n = KEYS[key], r = await fetch(DIR + n + '.json'); if (!r.ok) throw Error(`${n}: ${r.status}`); const J = await r.json(); await pause();
+    const s = atob(J.data), u = new Uint8Array(s.length); for (let i = 0; i < u.length; i++) u[i] = s.charCodeAt(i); J.data = null; const bin = new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    if (n === 'becak' && !art) { const im = new Image(); im.src = DIR + 'becak.webp'; await im.decode(); const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; art = new THREE.MeshStandardMaterial({ name: 'art', map: t, roughness: 0.4, side: THREE.DoubleSide }); }
+    await pause(); return { n, J, lod: shapes(J, bin) };
+  }
+  self.start = async () => {
+    if (self.state !== 'idle') return; if (location.protocol === 'file:' || typeof DecompressionStream === 'undefined') { self.state = 'failed'; self.error = 'opened as a file'; return; }
+    self.state = 'loading'; let ok = 0;
+    for (const key in KEYS) {
+      try {
+        const lib = await load(key), sp = specs[key];
+        if (!ok) { const g = new THREE.Group(), L = lib.lod[1]; g.add(new THREE.Mesh(L.body, paint(0xffffff)), new THREE.Mesh(L['body~'] || L.body, glass)); if (renderer.extensions.has('KHR_parallel_shader_compile')) await renderer.compileAsync(g, camera, scene).catch(() => {}); }
+        self.lib[key] = lib; sp.w = Math.min(sp.w, lib.J.wide - (key === 'becak' ? 0 : 0.16)); sp.l = lib.J.l; sp.cr = sp.w / 2 + 0.1; sp.offs = [sp.l / 2 - sp.w / 2 - 0.05, -(sp.l / 2 - sp.w / 2 - 0.05)]; ok++;
+        let t = performance.now(); for (const c of cars) if (c.spec.key === key && !c.lib) { apply(c); if (performance.now() - t > 6) { await pause(); t = performance.now(); } }
+      } catch (e) { self.error = String(e?.message || e); console.info('This vehicle keeps its simple shape:', self.error); }
+    }
+    self.state = ok ? 'ready' : 'failed';
+  };
+
+  /* puts the detailed vehicle in place of the simple one */
+  const apply = self.apply = c => {
+    const lib = self.lib[c.spec.key]; if (!lib) return; const { J, n } = lib, fire = c.fire, wreck = c.mode === 'wreck', wreckMat = wreck && c.body?.material, driven = c.rider ? c.rider.visible : false, ch = new THREE.Group(), L = lib.lod[0], all = [];
+    for (const m of [...c.g.children]) c.g.remove(m); ch.name = 'chassis'; c.g.add(ch); ch.add(fire); c.chassis = ch;
+    const mesh = (part, to, mat) => { const m = new THREE.Mesh(L[part], mat); m.userData.part = part; m.userData.mat = mat; m.castShadow = !part.endsWith('~'); m.receiveShadow = true; m.renderOrder = part.endsWith('~') ? 2 : 0; to.add(m); all.push(m); return m; };
+    const set = (part, to, mat = paint(c.color)) => { const a = [mesh(part, to, mat)]; if (L[part + '~']) a.push(mesh(part + '~', to, glass)); if (L[part + '#']) a.push(mesh(part + '#', to, art)); return a; };
+    const k = c.coach = { lib, all, at: -1, stiff: n === 'becak' ? 0.15 : 1 }; c.wheels = []; c.legs = null; c.door = null; c.paint = [];
+    c.body = set('body', ch)[0]; c.body.name = 'body'; c.paint.push(c.body); let holder = c.g;
+    if (L.front) { const z = PIVOT - J.shift, f = k.front = new THREE.Group(), i = new THREE.Group(); f.position.z = z; i.position.z = -z; f.add(i); ch.add(f); c.paint.push(set('front', i)[0]); holder = i; }
+    if (L.door) { const d = c.door = new THREE.Group(), i = new THREE.Group(); d.name = 'door_r'; d.position.set(HINGE[n], 0, J.hinge[1]); i.position.set(-HINGE[n], 0, -J.hinge[1]); d.add(i); ch.add(d); c.paint.push(set('door', i)[0]); }
+    for (const [i, x, z, r, st] of J.wheels) { const [w] = set('wheel' + i, L.front ? (z > 0 ? holder : ch) : c.g, paint(0xffffff)); w.rotation.order = 'YXZ'; w.position.set(x, r, z); if (x < 0) w.scale.x = -1; w.userData.r = r; w.userData.steer = st; w.name = `wheel_${z > 0 ? 'f' : 'r'}${x > 0 ? 'l' : x < 0 ? 'r' : ''}`; c.wheels.push(w); }
+    const rd = c.rider = new THREE.Group(), cloth = paint(c.shirt || (c.shirt = shirt())); rd.name = 'rider'; ch.add(rd); set('rider', rd, cloth);
+    if (L.crank) { k.crank = set('crank', ch, paint(0xffffff))[0]; k.crank.position.set(0, CRANK[1], CRANK[0] - J.shift); k.pedals = [1, -1].map(s => { const [p] = set('pedal', ch, paint(0xffffff)); p.scale.x = s; return p; }); k.legs = [1, -1].map(s => [set('thigh', rd, cloth)[0], set('shin', rd, cloth)[0], s]); pedal(c, 0); }
+    for (const m of all) if (wreck) m.material = wreckMat; rd.visible = driven; detail(c, 2);
+  };
+  function detail(c, l) { const k = c.coach; if (k.at === l) return; k.at = l; const L = k.lib.lod[l]; for (const m of k.all) { const g = L[m.userData.part]; if (g) m.geometry = g; m.visible = !!g; } }
+
+  /* crank, pedals and the driver's legs */
+  function pedal(c, spin) {
+    const k = c.coach, z0 = k.lib.J.shift, a = spin / 0.330 / 2.32; k.crank.rotation.x = a;
+    k.pedals.forEach((p, i) => { const s = i ? -1 : 1, t = (i ? -35 : 145) * Math.PI / 180 - a, y = CRANK[1] + ARM * Math.sin(t), z = CRANK[0] + ARM * Math.cos(t); p.position.set(s * 0.085, y, z - z0);
+      const [th, sh] = k.legs[i], ty = y + 0.094, tz = z - 0.07, dy = ty - HIP[1], dz = tz - HIP[0], D = Math.min(Math.hypot(dy, dz), THIGH + SHIN - 0.002), base = Math.atan2(dz, -dy), A = Math.acos((THIGH * THIGH + D * D - SHIN * SHIN) / (2 * THIGH * D)), up = base + A, ky = HIP[1] - THIGH * Math.cos(up), kz = HIP[0] + THIGH * Math.sin(up);
+      th.position.set(s * 0.115, HIP[1], HIP[0] - z0); th.rotation.x = -up; sh.position.set(s * 0.125, ky, kz - z0); sh.rotation.x = -Math.atan2(tz - kz, ky - ty); });
+  }
+  self.animate = (c, near) => { const k = c.coach; if (k.front) k.front.rotation.y = c.steer * 0.42; if (k.crank && k.at < 2) pedal(c, c.spin || 0); };
+
+  self.update = (dt, hq, night, road) => {
+    U.night.value = night; U.road.value.copy(road); if ((pickT -= dt) > 0) return; pickT = 0.1; const p = camera.position, near = hq ? 15 : 0, mid = hq ? 48 : 24;
+    for (const c of cars) if (c.coach && c.g.visible && c.g.parent) { const d = Math.hypot(c.g.position.x - p.x, c.g.position.y - p.y, c.g.position.z - p.z), at = c.coach.at, n = near * (at === 0 ? 1.1 : 0.95), m = mid * (at < 2 ? 1.1 : 0.95); detail(c, d < n ? 0 : d < m ? 1 : 2); }
+  };
+  self.detail = detail; return self;
+}
