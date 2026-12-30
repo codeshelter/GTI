@@ -6,7 +6,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const step = m => console.log('  ok', m), errors = [];
 try {
-  const p = await browser.newPage({ viewport: { width: 1100, height: 650 } });
+  const p = await browser.newPage({ viewport: { width: 1100, height: 650 }, deviceScaleFactor: 0.25 });
   p.setDefaultTimeout(90000); p.on('pageerror', e => errors.push(e.message));
   const open = async () => { await p.goto(new URL('../index.html', import.meta.url).href); await p.waitForFunction(() => window.__game); };
   const seen = sel => p.locator(sel).isVisible();

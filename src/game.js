@@ -943,7 +943,7 @@ function travel(to, name) {      // on foot, or with whatever you are driving, s
   state.hidden = false; banner(name.toUpperCase(), zoneName(player.x, player.z) + (how ? '  ·  ' + how : ''), '#ffffff', 3); sfx.pick(); return true;
 }
 const NU_NAMES = { hSum: 'Sumatra', hJaw: 'Jawa', hKal: 'Kalimantan', hSul: 'Sulawesi', hPap: 'Papua', hBal: 'Bali & Nusa Tenggara', hMal: 'Maluku' };
-const TRAVEL = [['Nusa Kirana', () => ({ x: roadC(4) + 9, z: roadC(5) + 9 })], ['Jakarta Pusat', () => ({ x: BRX + 6, z: JKT.z1 - 20 })], ['Jalan Veteran (full detail)', () => ({ x: JKT.x + 239, z: JKT.z - 611 })], ...KOTA.map(k => [k.title, () => k.arr]),
+const TRAVEL = [['Nusa Kirana', () => ({ x: roadC(4) + 9, z: roadC(5) + 9 })], ['Jakarta Pusat', () => ({ x: BRX + 6, z: JKT.z1 - 20 })], ['Jalan Veteran (full detail)', () => ({ x: JKT.x + 239, z: JKT.z - 611, look: -0.35 })], ...KOTA.map(k => [k.title, () => k.arr]),
   ['Rimba Kirana (forest)', () => ({ x: POST.x + 8, z: POST.z + 14 })], ['Muara Kayu', () => ({ x: KYARD.x + 6, z: KYARD.z + 6 })], ...KOTA.map(k => ['Nusantara · ' + NU_NAMES[k.hub], () => k.gate])];
 
 /* ------------------------------ hospitals, police stations and workshops in every city */
@@ -2917,7 +2917,7 @@ window.addEventListener('keydown', e => {
   keys[e.code] = true;
   if (!state.started || state.paused) return;
   if (e.code === 'KeyP' || e.code === 'Tab' || (bm.on && e.code === 'Escape')) { e.preventDefault(); return toggleMap(); }
-  if (bm.on) { if (e.code === 'Digit0') { bm.x = player.x; bm.z = player.z; } const n = TRAVEL.length; if (e.code === 'KeyQ') bm.sel = (bm.sel + n - 1) % n; if (e.code === 'KeyE') bm.sel = (bm.sel + 1) % n; const tv = /^Digit([1-9])$/.exec(e.code), go = tv ? tv[1] - 1 : e.code === 'Enter' || e.code === 'NumpadEnter' ? bm.sel : -1; if (TRAVEL[go]) { const [nm, f] = TRAVEL[go]; if (travel(f(), nm)) toggleMap(false); } return; }
+  if (bm.on) { if (e.code === 'Digit0') { bm.x = player.x; bm.z = player.z; } const n = TRAVEL.length; if (e.code === 'KeyQ') bm.sel = (bm.sel + n - 1) % n; if (e.code === 'KeyE') bm.sel = (bm.sel + 1) % n; const tv = /^Digit([1-9])$/.exec(e.code), go = tv ? tv[1] - 1 : e.code === 'Enter' || e.code === 'NumpadEnter' ? bm.sel : -1; if (TRAVEL[go]) { const [nm, f] = TRAVEL[go], to = f(); if (travel(to, nm)) { if (to.look !== undefined) { camYaw = to.look; camPitch = 0.1; } toggleMap(false); } } return; }
   if (e.code === 'KeyC' && !player.car) toggleHide();
   if (e.code === 'KeyF' && state.hidden) return toggleHide();
   if (e.code === 'KeyF' && !state.dead && !player.entering) { if (player.car) exitCar(false); else { const c = nearestCar(); if (c) tryEnter(c); } }
