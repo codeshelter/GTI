@@ -77,5 +77,5 @@ Players' own progress is computed in their browser, so someone who knows how can
 
 ```bash
 PB_BIN=/path/to/pocketbase node --test test/server.test.mjs
-PB_BIN=/path/to/pocketbase node test/e2e.mjs      # needs Playwright's Chromium, and a fresh npm run build
+PB_BIN=/path/to/pocketbase node test/e2e.mjs      # needs Playwright's Chromium, and a fresh npm run build (about two minutes; add devices or tabs to run one half)
 ```

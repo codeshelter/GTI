@@ -16,7 +16,7 @@ import KT from './kota.js';
 import { createVehicles } from './vehicles.js';
 import { createTouch } from './touch.js';
 import { createJalan } from './jalan/index.js';
-import { routePoints, lift, road as roadLine } from './jalan/line.js';
+import { routePoints, road as roadLine } from './jalan/line.js';
 
 // Hospitals and police keep their real names with a playful twist (nama plesetan), on signs and area labels alike.
 const PLESETAN = {
@@ -146,7 +146,8 @@ scene.add(stars);
 
 /* ------------------------------------------------------------ world builder */
 const batches = {};
-function pushGeo(name, g) { (batches[name] || (batches[name] = [])).push(g); }
+let atStart = false; const startPlain = { runs: [], lots: [], trees: [], instances: [], set: null };      // the plain shapes that step aside for the detailed streets around the start
+function pushGeo(name, g) { if (atStart) g.userData.atStart = true; (batches[name] || (batches[name] = [])).push(g); }
 function colorize(g, col, topCol) {
   const n = g.attributes.position.count, arr = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { const c = (topCol && i >= 8 && i < 12) ? topCol : col; arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
@@ -189,7 +190,7 @@ function inBlock(x, z) {
   return lu > RW / 2 && lu < P - RW / 2 && lv > RW / 2 && lv < P - RW / 2;
 }
 let jalan = null;      // the detailed street, once it is there
-const groundY = (x, z) => inBlock(x, z) ? 0.15 : isLand(x, z) ? (jalan?.on ? lift(x - JKT.x, z - JKT.z) : 0) : SEA;
+const groundY = (x, z) => inBlock(x, z) ? 0.15 : isLand(x, z) ? (jalan?.lift(x, z) || 0) : SEA;
 
 const mkCanvas = (w, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const canvasTex = (c, srgb = true, rep = true) => { const t = new THREE.CanvasTexture(c); if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
@@ -279,7 +280,7 @@ function addBuilding(style, x, z, w, d, h, col, roofCol = '#6b6b6b') {
   }
   g.translate(x, h / 2 + 0.15, z);
   pushGeo(style, colorize(g, C(col), C(roofCol)));
-  addCollider(x, z, w, d, h);
+  const b = addCollider(x, z, w, d, h); if (atStart) startPlain.lots.push(b);
 }
 
 const blocks = [];
@@ -389,7 +390,7 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
   b.cx = (b.x0 + b.x1) / 2; b.cz = (b.z0 + b.z1) / 2;
   blocks.push(b);
 }
-blocks.forEach(buildBlock);
+for (const b of blocks) { atStart = Math.abs(b.i - 4) < 2 && Math.abs(b.j - 4) < 2; buildBlock(b); } atStart = false;
 const blockAt = (i, j) => blocks[i + j * N];
 
 const seaMat = (() => {      // tileable wave normal map built from summed sines
@@ -431,8 +432,8 @@ const volcanoMat = new THREE.MeshBasicMaterial({ color: 0x6f86a8, fog: false });
 
 // instanced street furniture
 const dummy = new THREE.Object3D();
-function instanced(geo, mat, list, fn, shadow) {
-  const m = new THREE.InstancedMesh(geo, mat, list.length);
+function instanced(geo, mat, list, fn, shadow, hide) {
+  const m = new THREE.InstancedMesh(geo, mat, list.length); if (hide) startPlain.instances.push([m, list.map((it, k) => hide(it) ? k : -1).filter(k => k >= 0)]);
   list.forEach((it, k) => { dummy.position.set(0, 0, 0); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); fn(it, dummy); dummy.updateMatrix(); m.setMatrixAt(k, dummy.matrix); });
   m.castShadow = !!shadow; m.frustumCulled = false; scene.add(m); return m;
 }
@@ -447,24 +448,25 @@ function instanced(geo, mat, list, fn, shadow) {
     if (i + dx < 0 || i + dx > N || j + dz < 0 || j + dz > N) continue;
     for (let s = -3; s <= 3; s++) zebra.push([roadC(i) + dx * (RW / 2 + 2.2) + (dx ? 0 : s * 2.1), roadC(j) + dz * (RW / 2 + 2.2) + (dz ? 0 : s * 2.1), dx ? 1 : 0]);
   }
-  instanced(flat(0.28, 3.4), paint(0xf2f2f2), dashes, (it, d) => { d.position.set(it[0], 0.02, it[1]); d.rotation.y = it[2] * Math.PI / 2; });
-  instanced(flat(1.1, 2.8), paint(0xe9e9e9), zebra, (it, d) => { d.position.set(it[0], 0.02, it[1]); d.rotation.y = it[2] * Math.PI / 2; });
+  const near = it => Math.max(Math.abs(it[0]), Math.abs(it[1])) < 106 && [it[0], it[1]].some(v => Math.abs(Math.abs(v) - 38) < 8);
+  instanced(flat(0.28, 3.4), paint(0xf2f2f2), dashes, (it, d) => { d.position.set(it[0], 0.02, it[1]); d.rotation.y = it[2] * Math.PI / 2; }, false, near);
+  instanced(flat(1.1, 2.8), paint(0xe9e9e9), zebra, (it, d) => { d.position.set(it[0], 0.02, it[1]); d.rotation.y = it[2] * Math.PI / 2; }, false, near);
 }
 const lampSpots = [];
 const lampBulbMat = new THREE.MeshBasicMaterial({ color: 0x777777 });
 const glowMat = new THREE.MeshBasicMaterial({ color: 0xffd28a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
 {
-  const lamps = lampSpots;
+  const lamps = lampSpots, near = it => Math.max(Math.abs(it[0]), Math.abs(it[1])) < 110 && Math.min(Math.abs(it[0]), Math.abs(it[1])) < 60;
   for (const b of blocks) for (const [sx, sz] of [[0, 0], [1, 0], [0, 1], [1, 1]]) lamps.push([sx ? b.x1 - 1 : b.x0 + 1, sz ? b.z1 - 1 : b.z0 + 1]);
   const pole = new THREE.CylinderGeometry(0.09, 0.13, 6.5, 6); pole.translate(0, 3.4, 0);
-  instanced(pole, new THREE.MeshStandardMaterial({ color: 0x3c4046 }), lamps, (it, d) => d.position.set(it[0], 0, it[1]));
-  instanced(new THREE.SphereGeometry(0.38, 8, 6), lampBulbMat, lamps, (it, d) => d.position.set(it[0], 6.8, it[1]));
+  instanced(pole, new THREE.MeshStandardMaterial({ color: 0x3c4046 }), lamps, (it, d) => d.position.set(it[0], 0, it[1]), false, near);
+  instanced(new THREE.SphereGeometry(0.38, 8, 6), lampBulbMat, lamps, (it, d) => d.position.set(it[0], 6.8, it[1]), false, near);
   const cv = document.createElement('canvas'); cv.width = cv.height = 64; const cx = cv.getContext('2d');
   const gr = cx.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
   cx.fillStyle = gr; cx.fillRect(0, 0, 64, 64);
   glowMat.map = new THREE.CanvasTexture(cv);
   const disc = new THREE.PlaneGeometry(17, 17); disc.rotateX(-Math.PI / 2);
-  instanced(disc, glowMat, lamps, (it, d) => d.position.set(it[0], 0.2, it[1]));
+  instanced(disc, glowMat, lamps, (it, d) => d.position.set(it[0], 0.2, it[1]), false, near);
 
   for (const b of blocks) {
     if (b.type === 'pantai') for (let k = 0; k < 4; k++) palmSpots.push([b.x1 - 1.6, b.z0 + 8 + k * 14.5]);
@@ -488,8 +490,8 @@ const glowMat = new THREE.MeshBasicMaterial({ color: 0xffd28a, transparent: true
   const tt = new THREE.CylinderGeometry(0.25, 0.35, 3, 6); tt.translate(0, 1.5, 0);
   const tf = new THREE.IcosahedronGeometry(2.6, 1); tf.translate(0, 4.6, 0);
   const setTree = (it, d) => { d.position.set(it[0], 0.15, it[1]); d.scale.setScalar(it[2]); };
-  instanced(tt, new THREE.MeshStandardMaterial({ color: 0x6b4a2f }), treeSpots, setTree, true);
-  instanced(tf, new THREE.MeshStandardMaterial({ color: 0x2f7d32 }), treeSpots, setTree, true);
+  instanced(tt, new THREE.MeshStandardMaterial({ color: 0x6b4a2f }), treeSpots, setTree, true, () => true);
+  instanced(tf, new THREE.MeshStandardMaterial({ color: 0x2f7d32 }), treeSpots, setTree, true, () => true); startPlain.trees = treeSpots;
   for (const [x, z] of flagSpots) {   // merah putih
     addBox(x, 0.15, z, 0.14, 9, 0.14, '#d9d9d9'); addBox(x + 1.1, 8.15, z, 2.1, 0.7, 0.06, '#d7263d'); addBox(x + 1.1, 7.45, z, 2.1, 0.7, 0.06, '#ffffff');
   }
@@ -785,7 +787,7 @@ const USE = [];      // { x, z, kind, label } - press E beside one
   const cart = (x, z, solid) => { addBox(x, 0.35, z, 1.7, 0.75, 0.95, '#2f7fd6'); addBox(x, 1.1, z, 1.7, 0.06, 0.95, '#e8e0d0'); for (const sx of [-0.8, 0.8]) addBox(x + sx, 1.1, z - 0.42, 0.06, 1.0, 0.06, '#8a6a45');
     addBox(x, 2.1, z, 2.1, 0.08, 1.4, '#d7263d'); addBox(x, 1.75, z + 0.48, 1.6, 0.3, 0.04, '#ffd23f'); for (const sx of [-0.6, 0.6]) addBox(x + sx, 0, z, 0.12, 0.35, 0.5, '#222222');
     if (solid) addCollider(x, z, 1.8, 1.0, 2.2).prop = true; USE.push({ x, z: z + 1.2, kind: 'warung', label: 'eat at the warung (Rp 15.000, +50 health)' }); };
-  for (const [i, j] of [[1, 1], [3, 2], [5, 5], [7, 4], [2, 7], [4, 3], [6, 7], [0, 4], [8, 2], [4, 6]]) { const b = blockAt(i, j); let ok = null; for (let t = 8; t < 52 && !ok; t += 4) if (pointFree(b.x0 + 2.2, b.z0 + t, 1.7) && pointFree(b.x0 + 2.2, b.z0 + t + 1.2, 1)) ok = [b.x0 + 2.2, b.z0 + t]; if (ok) cart(ok[0], ok[1], true); }
+  for (const [i, j] of [[1, 1], [3, 2], [5, 5], [7, 4], [2, 7], [4, 3], [6, 7], [0, 4], [8, 2], [4, 6]]) { const b = blockAt(i, j); let ok = null; for (let t = 8; t < 52 && !ok; t += 4) if (pointFree(b.x0 + 2.2, b.z0 + t, 1.7) && pointFree(b.x0 + 2.2, b.z0 + t + 1.2, 1)) ok = [b.x0 + 2.2, b.z0 + t]; atStart = Math.abs(i - 4) < 2 && Math.abs(j - 4) < 2; if (ok) { cart(ok[0], ok[1], true); if (atStart) startPlain.cart = ok; } atStart = false; }
   cart(POST.x - 9, POST.z + 3, true); cart(GAK.x + 7, GAK.z + 6, true); cart(BRX + 9, JKT.z1 - 14, false);
   const rs = blocks.find(b => b.type === 'rs'), pol = blocks.find(b => b.type === 'polisi');
   USE.push({ x: rs.cx, z: rs.cz + 15.5, kind: 'rs', label: 'get treated at the hospital (Rp 50.000, full health)' }, { x: pol.cx, z: pol.cz + 10.5, kind: 'polisi', label: 'pay your fine at the police station' });
@@ -1002,7 +1004,8 @@ const muara = {};
     civicPark.push([rs ? 'ambulans' : 'polisi', ...(p => [p.x, p.z])(spot(at.x + 8, at.z + 4)), 0]); } }
 
 for (const name in batches) {
-  const mesh = new THREE.Mesh(mergeGeometries(batches[name]), batchMats[name] || plainMat);
+  let from = 0; const runs = []; for (const g of batches[name]) { const n = g.attributes.position.count; if (g.userData.atStart) { const q = runs[runs.length - 1]; if (q && q[1] === from) q[1] += n; else runs.push([from, from + n]); } from += n; }
+  const mesh = new THREE.Mesh(mergeGeometries(batches[name]), batchMats[name] || plainMat); if (runs.length) startPlain.runs.push({ at: mesh.geometry.attributes.position, runs, was: runs.map(([a, b]) => mesh.geometry.attributes.position.array.slice(a * 3, b * 3)) });
   mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
 }
 
@@ -1498,7 +1501,7 @@ const cars = [];
 function makeCar(type, color, role) {
   const c = { spec: SPECS[type], color, role, mode: 'idle', x: 0, z: 0, h: 0, vx: 0, vz: 0, vF: 0, speed: 0, steer: 0, hp: SPECS[type].hp,
     wp: [], ni: 0, nj: 0, dx: 0, dz: 1, blockT: 0, ignoreT: 0, stuckT: 0, revT: 0, burnT: 0, hitCD: 0, y: 0, abandoned: false, home: null, temp: false, coach: null, shirt: 0 };      // same fields on every vehicle: browsers are much quicker with that
-  makeCarMesh(c); cars.push(c); return c;
+  makeCarMesh(c); c.g.visible = false; cars.push(c); return c;      // shown once it is placed
 }
 function placeCar(c, x, z, h, mode) {
   c.x = x; c.z = z; c.h = h; c.vx = c.vz = 0; c.vF = c.speed = 0; c.mode = mode; c.hp = c.spec.hp; c.burnT = 0; c.wp.length = 0;
@@ -2963,8 +2966,14 @@ document.addEventListener('mousemove', e => {
   if (document.pointerLockElement !== renderer.domElement || state.paused) return;
   camYaw -= e.movementX * 0.0026; camPitch = clamp(camPitch + e.movementY * 0.002, -0.25, 1.25); mouseIdle = 0;
 });
-/* the street built in full detail: swapped in when the player is near and graphics are set to high */
-jalan = createJalan({ small: PHONE, scene, camera, renderer, sun, sky, JK, ox: JKT.x, oz: JKT.z, plain: jSpots.plain, addSolid: jSpots.add, dropSolids: jSpots.drop, lampSpots, note: () => { if (state.started) banner('', 'Jalan Veteran: loading the detailed street…', '#ffe9a8', 4); },
+startPlain.set = yes => {      // shows or hides the plain city around the start
+  for (const { at, runs, was } of startPlain.runs) { at.clearUpdateRanges(); runs.forEach(([a, b], k) => { if (yes) at.array.set(was[k], a * 3); else at.array.fill(0, a * 3, b * 3); at.addUpdateRange(a * 3, (b - a) * 3); }); at.needsUpdate = true; }
+  for (const q of startPlain.instances) { const [m, ids] = q; q[2] ||= ids.map(k => { const M = new THREE.Matrix4(); m.getMatrixAt(k, M); return M; }); const none = new THREE.Matrix4().makeScale(0, 0, 0); ids.forEach((k, n) => m.setMatrixAt(k, yes ? q[2][n] : none)); m.instanceMatrix.needsUpdate = true; }
+};
+const addSolid = b => { if (b.maxZ < JKT.z1 + 2) return jSpots.add(b); for (const i of new Set([cellIndex(b.minX, b.minZ), cellIndex(b.maxX, b.maxZ), cellIndex(b.minX, b.maxZ), cellIndex(b.maxX, b.minZ)])) cells[i].push(b); return b; };
+const dropSolids = () => { jSpots.drop(); for (let i = 0; i < N * N; i++) if (cells[i].some(b => b.jalan)) cells[i] = cells[i].filter(b => !b.jalan); };
+/* the places built in full detail: swapped in when the player is near and graphics are balanced or high */
+jalan = createJalan({ small: PHONE, scene, camera, renderer, sun, sky, JK, ox: JKT.x, oz: JKT.z, plain: { veteran: jSpots.plain, square: startPlain.set }, city: startPlain, addSolid, dropSolids, lampSpots, note: name => { if (state.started) banner('', name + ': loading the detailed streets…', '#ffe9a8', 4); },
   extras: () => { const U = skyMat.uniforms, h = hemi.intensity, i = sun.intensity, s = trueSun.y, a = (state.time - 6) / 12 * 180; return { time: state.time, lit: state.lit || 0, night: state.nightF || 0, hemi: [hemi.color.r * h, hemi.color.g * h, hemi.color.b * h], top: U.top.value.toArray(), bot: U.bot.value.toArray(), sun: [sun.color.r * i, sun.color.g * i, sun.color.b * i], deg: s > 0.03 / 1.1 && a > 0 && a < 180 ? a : 62.2, actors: [player.mesh.g || player.mesh, ...cars.map(c => c.g), ...peds.map(p => p.m.g), ...officers.map(o => o.m.g)], always: [jSpots.mesh] }; } });
 window.addEventListener('resize', () => jalan.size());
 vehicles = createVehicles({ sirens: [redMat, blueMat], scene, camera, renderer, cars, specs: SPECS, shirt: () => mpick(SHIRT) }); const roadGlow = new THREE.Color();
@@ -3107,14 +3116,14 @@ function frame(now) {
   requestAnimationFrame(frame);
   const last0 = last, dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (!state.paused && !perf.done && jalan.state !== 'loading' && vehicles.state !== 'loading') { perf.t += Math.min(250, now - last0); perf.n++; if (perf.t > 6000) { perf.done = true; if (perf.t / perf.n > 42) setQuality(perf.t / perf.n > 90 ? false : 'mid'); } }
-  if (bm.on) drawBigMap(); else if (!state.paused) { update(dt); updateSky(dt); jalan.update(dt, state.hq || state.mid, player.x, player.z, now - last0); played += dt; noteSpot(); users.tick(dt); } else if (!state.started) { camYaw += dt * 0.08; updateSky(0); }
+  if (bm.on) drawBigMap(); else if (!state.paused) { update(dt); updateSky(dt); jalan.update(dt, state.hq || state.mid, player.x, player.z, now - last0); played += dt; noteSpot(); users.tick(dt); } else if (!state.started) { camYaw += dt * 0.08; updateSky(0); jalan.update(dt, state.hq || state.mid, player.x, player.z, now - last0); }      // the streets around the start load behind the title already
   updateCamera(dt);
   updateVehicles(dt);
   hudT += dt; if (hudT > 0.1) { hudT = 0; updateHUD(); }
   audio.update(dt, audioInfo());
   drawMap();
   if (state.hq) { if (!jalan.render()) composer.render(); } else if (!state.mid || !jalan.render(true)) renderer.render(scene, camera);
-  if (!state.paused) { keepUp(now - last0); if (jalan.state !== street) { street = jalan.state; gfx.set('nk_street', street === 'loading' ? '1' : null); } }
+  if (!state.paused) keepUp(now - last0); if (jalan.state !== street) { street = jalan.state; gfx.set('nk_street', street === 'loading' ? '1' : null); }
 }
 updateHUD();
 requestAnimationFrame(frame);

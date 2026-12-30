@@ -145,13 +145,16 @@ Limits: building heights are real only where the map records floors (about 100 b
 
 **Data and licence.** `src/jakarta.js` is generated from the [Overture Maps](https://overturemaps.org/) release 2026-12-16.0, whose streets and most buildings come from **© OpenStreetMap contributors** ([ODbL 1.0](https://opendatacommons.org/licenses/odbl/)); some building footprints come from Google Open Buildings (CC BY 4.0) and Microsoft ML Buildings (ODbL). The derived data file is shared under the same ODbL terms.
 
-## Jalan Veteran in full detail
+## Two places in full detail
 
-One Jakarta street, Jalan Veteran I beside the Ciliwung canal, is built with photographed materials, shaped shopfronts, food stalls, trees, overhead cables, bounced light and a wet road that mirrors the signs. Press `P`, choose **Jalan Veteran (full detail)** and press Enter.
+**Alun-Alun Kirana**, where the game starts: the square with its monument, the four streets around it, and the shops and towers that look onto them. It loads behind the title screen. Every wall stands where the plain city has it, so driving, climbing, missions and traffic work as before.
 
-- It needs high graphics (`G`) and a web address: the pictures and shapes live in the `jalan/` folder and are fetched when you come near. Opened by double-click, in fast graphics, or if a file is missing, the plain street stays.
-- The street and canal follow the real map; the shops and their names are invented, and the shopfronts are not copies of the real buildings.
-- `src/jalan/` holds the code. `tools/jalan/` rebuilds the files: `pack.mjs` shrinks models and pictures, `dump.mjs` opens the built game and saves the street's shapes, `bake.mjs` works out the bounced light (about two minutes). They need `@gltf-transform/core`, `@gltf-transform/extensions`, `meshoptimizer`, `sharp`, `three` and `three-mesh-bvh`. Run `dump.mjs` and `bake.mjs` again after changing the shape of the street.
+**Jalan Veteran**: one Jakarta street, Jalan Veteran I beside the Ciliwung canal. Both are built with photographed materials, shaped shopfronts, food stalls, trees, overhead cables, bounced light and a wet road that mirrors the signs. Press `P`, choose **Jalan Veteran (full detail)** and press Enter.
+
+- They need balanced or high graphics (Settings, or `G`) and a web address: the pictures and shapes live in the `jalan/` folder, about 18 MB, and are fetched when you come near. Opened by double-click, in fast graphics, or if a file is missing, the plain streets stay. The rest of the city is still plain.
+- Loose objects pick one of three levels of detail by distance; a phone starts at the second, draws fewer blades of grass and renews the shadows every other frame.
+- Jalan Veteran and its canal follow the real map; the shops and their names are invented, and the shopfronts are not copies of the real buildings.
+- `src/jalan/` holds the code: `kit.js` has the materials, shopfronts, stalls and objects, `square.js` and `world.js` build the two places with it, `gi.js` reads the bounced light, `index.js` loads and swaps them. `tools/jalan/` rebuilds the files: `pack.mjs` shrinks models and pictures, `dump.mjs` opens the built game and saves a place's shapes, `bake.mjs` works out its bounced light (two to four minutes); both take `square` or `veteran` as the last word. They need `@gltf-transform/core`, `@gltf-transform/extensions`, `meshoptimizer`, `sharp`, `three` and `three-mesh-bvh`. Run `dump.mjs` and `bake.mjs` again after changing the shape of a place.
 - `node test/jalan.mjs` checks it.
 
 **Credits.** Models and materials: [Poly Haven](https://polyhaven.com), all CC0; the authors are named in [samples/console-look/README.md](samples/console-look/README.md). Contact shadows: [n8ao](https://github.com/N8python/n8ao) (CC0). Light baking: [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) (MIT).

@@ -1,4 +1,5 @@
 // Two "devices" sign in to a real PocketBase serving the built game. Needs PB_BIN and Playwright's Chromium.
+// It takes several minutes; the halves do not depend on each other: node test/e2e.mjs devices | tabs
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
@@ -18,6 +19,7 @@ const step = m => console.log('  ok', m);
 async function device() {
   const ctx = await browser.newContext({ viewport: { width: 480, height: 640 }, deviceScaleFactor: 0.25 });
   ctx.setDefaultTimeout(90000);
+  await ctx.addInitScript(() => { let g; Object.defineProperty(window, '__game', { configurable: true, get: () => g, set: v => { g = v; g.renderer.render = () => {}; } }); });      // the game runs but draws nothing: there is no graphics card here, and accounts do not depend on the picture
   const p = await ctx.newPage(); p.on('pageerror', e => errors.push(e.message));
   await p.goto(s.url); await p.waitForFunction(() => window.__game);
   return p;
@@ -33,7 +35,9 @@ const signIn = async (p, who) => { s.mock.who = who; await account(p); await p.c
 const msg = p => p.textContent('#aMsg');
 const ANI = { sub: 'a1', name: 'Ani', email: 'ani@test.local' };
 
+const part = process.argv[2] || 'all';
 try {
+  if (part !== 'tabs') {
   const a = await device();
   await account(a); await a.waitForSelector('#a_oidc');
   assert.equal(await a.textContent('#a_oidc'), 'Continue with Test'); step('providers are offered');
@@ -84,6 +88,8 @@ try {
   assert.equal(await cash(a), 950); step('delete removes the account and save, progress stays on the device');
 
   await a.context().close(); await b.context().close();
+  }
+  if (part !== 'devices') {
 
   const CARA = { sub: 'c1', name: 'Cara', email: 'cara@test.local' };
   const ready = async p => { await p.waitForFunction(() => window.__game); };
@@ -142,6 +148,7 @@ try {
   await c.route(s.url + '/plain', r => r.fulfill({ contentType: 'text/html', body: game }));
   await c.goto(s.url + '/plain'); await c.waitForFunction(() => window.__game, null, { timeout: 90000 });
   assert.equal(await c.locator('#accountPanel').count(), 0); assert.deepEqual(asked, []); step('the plain page shows no account panel and contacts nothing');
+  }
 
   assert.deepEqual(errors, []); step('no page errors');
   console.log('PASS');
