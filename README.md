@@ -131,6 +131,17 @@ Limits: building heights are real only where the map records floors (about 100 b
 
 **Data and licence.** `src/jakarta.js` is generated from the [Overture Maps](https://overturemaps.org/) release 2026-12-16.0, whose streets and most buildings come from **© OpenStreetMap contributors** ([ODbL 1.0](https://opendatacommons.org/licenses/odbl/)); some building footprints come from Google Open Buildings (CC BY 4.0) and Microsoft ML Buildings (ODbL). The derived data file is shared under the same ODbL terms.
 
+## Jalan Veteran in full detail
+
+One Jakarta street, Jalan Veteran I beside the Ciliwung canal, is built with photographed materials, shaped shopfronts, food stalls, trees, overhead cables, bounced light and a wet road that mirrors the signs. Press `P`, choose **Jalan Veteran (full detail)** and press Enter.
+
+- It needs high graphics (`G`) and a web address: the pictures and shapes live in the `jalan/` folder and are fetched when you come near. Opened by double-click, in fast graphics, or if a file is missing, the plain street stays.
+- The street and canal follow the real map; the shops and their names are invented, and the shopfronts are not copies of the real buildings.
+- `src/jalan/` holds the code. `tools/jalan/` rebuilds the files: `pack.mjs` shrinks models and pictures, `dump.mjs` opens the built game and saves the street's shapes, `bake.mjs` works out the bounced light (about two minutes). They need `@gltf-transform/core`, `@gltf-transform/extensions`, `meshoptimizer`, `sharp`, `three` and `three-mesh-bvh`. Run `dump.mjs` and `bake.mjs` again after changing the shape of the street.
+- `node test/jalan.mjs` checks it.
+
+**Credits.** Models and materials: [Poly Haven](https://polyhaven.com), all CC0; the authors are named in [samples/console-look/README.md](samples/console-look/README.md). Contact shadows: [n8ao](https://github.com/N8python/n8ao) (CC0). Light baking: [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) (MIT).
+
 ## Skills
 
 Press `U` to open the upgrade panel and spend cash (number keys or click) on seven skills, five levels each: **Stamina** (run speed), **Climbing**, **Swimming**, **Health** (+20 max health per level, faster recovery), **Driving** (cars, bikes, boats), **Piloting** (aircraft) and **Stealth** (police lose your trail sooner). Each level costs Rp 200.000 more than the last. Skills are kept in the browser's local storage where that is available.

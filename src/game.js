@@ -13,6 +13,8 @@ import { createAccount } from './account.js';
 import JK from './jakarta.js';
 import NUS from './nusantara.js';
 import KT from './kota.js';
+import { createJalan } from './jalan/index.js';
+import { routePoints, lift, road as roadLine } from './jalan/line.js';
 
 // Hospitals and police keep their real names with a playful twist (nama plesetan), on signs and area labels alike.
 const PLESETAN = {
@@ -24,6 +26,9 @@ const PLESETAN = {
 };
 { const slip = (row, i) => { if (row && PLESETAN[row[i]]) row[i] = PLESETAN[row[i]]; };
   for (const d of Object.values(KT)) { for (const b of d.bld) slip(b, 2); for (const r of d.roads) slip(r, 1); for (const q of d.pois) slip(q, 0); } }
+
+// Jalan Veteran I is the street built in full detail: its road line is set clear of the shopfronts (see src/jalan/line.js)
+{ const v = JK.roads.find(q => q[1] === 'Jalan Veteran I' && q[2].length > 14); v[2] = [...routePoints().flatMap(p => [Math.round(p[0] * 10), Math.round(p[1] * 10)]), ...v[2].slice(10)]; }
 
 /* ------------------------------------------------------------------ helpers */
 const N = 9, P = 76, RW = 16, H = N * P / 2, LANE = 3.6, BOUND = H + 8 + 30, JETTY = H + 68;
@@ -180,7 +185,8 @@ function inBlock(x, z) {
   const lu = u % P, lv = v % P;
   return lu > RW / 2 && lu < P - RW / 2 && lv > RW / 2 && lv < P - RW / 2;
 }
-const groundY = (x, z) => inBlock(x, z) ? 0.15 : isLand(x, z) ? 0 : SEA;
+let jalan = null;      // the detailed street, once it is there
+const groundY = (x, z) => inBlock(x, z) ? 0.15 : isLand(x, z) ? (jalan?.on ? lift(x - JKT.x, z - JKT.z) : 0) : SEA;
 
 const mkCanvas = (w, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const canvasTex = (c, srgb = true, rep = true) => { const t = new THREE.CanvasTexture(c); if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
@@ -681,6 +687,7 @@ const jLabel = new Array(JN * JN).fill(''), jPark = [], jSpots = {}, jMap = docu
   const ring = a => { const p = []; for (let i = 0; i < a.length; i += 2) p.push(new V2(ox + a[i] / 10, oz + a[i + 1] / 10)); return p; };
   const jAdd = b => { const i0 = clamp(Math.floor((b.minX - 4 - JKT.x0) / JC), 0, JN - 1), i1 = clamp(Math.floor((b.maxX + 4 - JKT.x0) / JC), 0, JN - 1), j0 = clamp(Math.floor((b.minZ - 4 - JKT.z0) / JC), 0, JN - 1), j1 = clamp(Math.floor((b.maxZ + 4 - JKT.z0) / JC), 0, JN - 1);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) cells[N * N + i + j * JN].push(b); return b; };
+  jSpots.add = jAdd; jSpots.drop = () => { for (let i = N * N; i < N * N + JN * JN; i++) if (cells[i].some(b => b.jalan)) cells[i] = cells[i].filter(b => !b.jalan); };
   const L = {}, tri = (k, a, b, c, cl) => { const l = L[k] || (L[k] = { p: [], c: [] }); if ((b.y - a.y) * (c.x - a.x) - (b.x - a.x) * (c.y - a.y) < 0) [b, c] = [c, b]; l.p.push(a.x, 0.02, a.y, b.x, 0.02, b.y, c.x, 0.02, c.y); for (let q = 0; q < 3; q++) l.c.push(cl.r, cl.g, cl.b); };
   const flat = (k, pts, cl) => { for (const f of THREE.ShapeUtils.triangulateShape(pts, [])) tri(k, pts[f[0]], pts[f[1]], pts[f[2]], cl); };
   const ribbon = (k, pts, w, cl) => { const n = pts.length, A = [], B = [];
@@ -720,9 +727,9 @@ const jLabel = new Array(JN * JN).fill(''), jPark = [], jSpots = {}, jMap = docu
   // buildings: extruded real footprints with window bands; colliders are thin east-west strips so any shape works
   const bp = [], bn = [], bc = [], put = (x, y, z, nx, ny, nz, cl) => { bp.push(x, y, z); bn.push(nx, ny, nz); bc.push(cl.r, cl.g, cl.b); };
   const WALL = [['#e8e0d0', '#d9c7a8', '#cfd6d8', '#e6d3b8', '#c9b79c', '#f0ead8', '#dcd2c2'], ['#f4f4ee', '#eef0e6'], ['#efe7d2', '#e3dcc8', '#f2efe6'], ['#9fb4c4', '#b8c4cc', '#8fa3b5'], ['#b9bcc0'], ['#8c8f94']];
-  const TILE = ['#b5532f', '#a84a2c', '#c0623a', '#8f4a35', '#9c5a40'], labels = [], gl = C('#55667a'), gl3 = C('#3f6885');
+  const TILE = ['#b5532f', '#a84a2c', '#c0623a', '#8f4a35', '#9c5a40'], labels = [], gl = C('#55667a'), gl3 = C('#3f6885'), from = [];
   for (const [h, kind, name, a] of JK.bld) {
-    let pts = ring(a); if (pts.length < 3) continue; if (THREE.ShapeUtils.area(pts) > 0) pts.reverse();
+    from.push(bp.length); let pts = ring(a); if (pts.length < 3) continue; if (THREE.ShapeUtils.area(pts) > 0) pts.reverse();
     const area = Math.abs(THREE.ShapeUtils.area(pts)), wc = C(WALL[kind][Math.floor(jr() * WALL[kind].length)]);
     const rc = C(kind === 1 ? '#2f8f6f' : kind === 2 ? '#9c4a35' : kind === 5 ? '#7d8388' : kind === 0 && area < 380 ? TILE[Math.floor(jr() * TILE.length)] : jr() < 0.5 ? '#a3a39b' : '#8d9094');
     const nf = clamp(Math.round(h / 3.5), 1, 16), fh = h / nf, wcol = kind === 3 ? gl3 : gl; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
@@ -747,7 +754,9 @@ const jLabel = new Array(JN * JN).fill(''), jPark = [], jSpots = {}, jMap = docu
     if (name === 'Katedral Jakarta') for (const s of [-1, 1]) { const sp = new THREE.ConeGeometry(2.6, 28, 8); sp.translate(cx + s * 5, h + 14, z1 - 5); addGeo(sp, '#d9d6cc'); }
   }
   { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(bn, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(bc, 3));
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })); m.castShadow = m.receiveShadow = true; scene.add(m); }
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })); m.castShadow = m.receiveShadow = true; scene.add(m); jSpots.mesh = m;
+    // hide or show single buildings (where the detailed street stands in for them)
+    from.push(bp.length); const at = g.attributes.position; jSpots.plain = (ids, yes) => { at.clearUpdateRanges(); for (const i of ids) { const a = from[i], b = from[i + 1]; for (let k = a; k < b; k++) at.array[k] = yes ? bp[k] : 0; at.addUpdateRange(a, b - a); } at.needsUpdate = true; }; }
   // what the HUD calls each spot: the named building you stand at, else the street
   for (let j = 0; j < JN; j++) for (let i = 0; i < JN; i++) { const x = JKT.x0 + (i + 0.5) * JC, z = JKT.z0 + (j + 0.5) * JC; let best = '', bd = 30;
     for (const [a0, a1, c0, c1, nm] of labels) { const d = Math.hypot(x - clamp(x, a0, a1), z - clamp(z, c0, c1)); if (d < bd) { bd = d; best = nm; } }
@@ -934,7 +943,7 @@ function travel(to, name) {      // on foot, or with whatever you are driving, s
   state.hidden = false; banner(name.toUpperCase(), zoneName(player.x, player.z) + (how ? '  ·  ' + how : ''), '#ffffff', 3); sfx.pick(); return true;
 }
 const NU_NAMES = { hSum: 'Sumatra', hJaw: 'Jawa', hKal: 'Kalimantan', hSul: 'Sulawesi', hPap: 'Papua', hBal: 'Bali & Nusa Tenggara', hMal: 'Maluku' };
-const TRAVEL = [['Nusa Kirana', () => ({ x: roadC(4) + 9, z: roadC(5) + 9 })], ['Jakarta Pusat', () => ({ x: BRX + 6, z: JKT.z1 - 20 })], ...KOTA.map(k => [k.title, () => k.arr]),
+const TRAVEL = [['Nusa Kirana', () => ({ x: roadC(4) + 9, z: roadC(5) + 9 })], ['Jakarta Pusat', () => ({ x: BRX + 6, z: JKT.z1 - 20 })], ['Jalan Veteran (full detail)', () => ({ x: JKT.x + 239, z: JKT.z - 611 })], ...KOTA.map(k => [k.title, () => k.arr]),
   ['Rimba Kirana (forest)', () => ({ x: POST.x + 8, z: POST.z + 14 })], ['Muara Kayu', () => ({ x: KYARD.x + 6, z: KYARD.z + 6 })], ...KOTA.map(k => ['Nusantara · ' + NU_NAMES[k.hub], () => k.gate])];
 
 /* ------------------------------ hospitals, police stations and workshops in every city */
@@ -1619,6 +1628,7 @@ for (const [t, x, z, h] of nuFleet) { const c = addParked(t, x, z, h); if (t ===
   const m = jSpots.monas || { x: JKT.x, z: JKT.z }; let hp = null; for (let r = 40; r < 140 && !hp; r += 8) for (let a = 0; a < 6.28 && !hp; a += 0.4) { const x = m.x + Math.sin(a) * r, z = m.z + Math.cos(a) * r; if (jSpots.free(x, z, 7)) hp = [x, z]; }
   if (hp) { setPaint(addParked('heli', hp[0], hp[1], 0), 0xf2f2f2); jSpots.heli = { x: hp[0], z: hp[1] }; }
   addParked('perahu', BRX + 40, JKT.z1 + 10, Math.PI / 2); addParked('sedan', BRX + 9, JKT.z1 + 30, 0); }
+for (const [t, s, d] of [['motor', 21, 1], ['motor', 22.2, 1], ['angkot', 58, -1], ['becak', 109, 1], ['bemo', 146, -1], ['sedan', 176, 1], ['motor', 206, -1], ['motor', 207.3, -1], ['delman', 226, 1]]) if (SPECS[t]) { const p = roadLine.at(s), k = d * 3.45; addParked(t, JKT.x + p.x - p.tz * k, JKT.z + p.z + p.tx * k, Math.atan2(p.tx, p.tz)); }      // along Jalan Veteran
 [['becak', 12], ['onthel', 18], ['bentor', 24], ['bemo', 30], ['delman', 38], ['pedati', 47]].forEach(([t, z]) => addParked(t, roadC(4) + 6.7, roadC(4) + z, 0));   // heritage line-up beside the alun-alun
 for (let k = 0; k < 16; k++) {
   const i = Math.floor(rr(0, N + 1)), j = Math.floor(rr(0, N)), vert = rng() < 0.5, s = rng() < 0.5 ? 1 : -1, t = roadC(j) + rr(20, 56);
@@ -2811,6 +2821,7 @@ function updateLights(dt) {
     const near = lampSpots.map(l => [dist2(l[0], l[1], player.x, player.z), l]).sort((a, b) => a[0] - b[0]);
     lampLights.forEach((l, k) => { l.position.set(near[k][1][0], 6.4, near[k][1][1]); });
   }
+  for (const c of cars) { const far = c !== player.car && dist2(c.x, c.z, player.x, player.z) > 460; if (far === !!c.g.parent) { if (far) scene.remove(c.g); else scene.add(c.g); } }      // specks in the distance are not worth drawing
   for (const l of lampLights) l.intensity = (state.lit || 0) * 75;
   let cop = null, cd = 120;
   for (const k of cars) if (k.mode === 'chase') { const d = dist2(k.x, k.z, player.x, player.z); if (d < cd) { cd = d; cop = k; } }
@@ -2928,9 +2939,13 @@ document.addEventListener('mousemove', e => {
   if (document.pointerLockElement !== renderer.domElement || state.paused) return;
   camYaw -= e.movementX * 0.0026; camPitch = clamp(camPitch + e.movementY * 0.002, -0.25, 1.25); mouseIdle = 0;
 });
+/* the street built in full detail: swapped in when the player is near and graphics are set to high */
+jalan = createJalan({ scene, camera, renderer, sun, sky, JK, ox: JKT.x, oz: JKT.z, plain: jSpots.plain, addSolid: jSpots.add, dropSolids: jSpots.drop, lampSpots, note: () => { if (state.started) banner('', 'Jalan Veteran: loading the detailed street…', '#ffe9a8', 4); },
+  extras: () => { const U = skyMat.uniforms, h = hemi.intensity, i = sun.intensity, s = trueSun.y, a = (state.time - 6) / 12 * 180; return { time: state.time, lit: state.lit || 0, night: state.nightF || 0, hemi: [hemi.color.r * h, hemi.color.g * h, hemi.color.b * h], top: U.top.value.toArray(), bot: U.bot.value.toArray(), sun: [sun.color.r * i, sun.color.g * i, sun.color.b * i], deg: s > 0.03 / 1.1 && a > 0 && a < 180 ? a : 62.2, actors: [player.mesh.g || player.mesh, ...cars.map(c => c.g), ...peds.map(p => p.m.g), ...officers.map(o => o.m.g)], always: [jSpots.mesh] }; } });
+window.addEventListener('resize', () => jalan.size());
 function setQuality(hq) {
   state.hq = hq; const pr = hq ? Math.min(window.devicePixelRatio || 1, 1.5) : 1;
-  renderer.setPixelRatio(pr); composer.setPixelRatio(pr); renderer.setSize(window.innerWidth, window.innerHeight); composer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(pr); composer.setPixelRatio(pr); renderer.setSize(window.innerWidth, window.innerHeight); composer.setSize(window.innerWidth, window.innerHeight); jalan.size();
   sun.shadow.mapSize.set(hq ? 4096 : 2048, hq ? 4096 : 2048); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
   banner('', hq ? 'Graphics: high' : 'Graphics: fast (press G to switch back)', '#fff', 2.5);
 }
@@ -3038,15 +3053,15 @@ let last = performance.now(), hudT = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const last0 = last, dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (!state.paused && !perf.done) { perf.t += (now - last0); perf.n++; if (perf.t > 6000) { perf.done = true; if (perf.t / perf.n > 42) setQuality(false); } }
-  if (bm.on) drawBigMap(); else if (!state.paused) { update(dt); updateSky(dt); played += dt; noteSpot(); users.tick(dt); } else if (!state.started) { camYaw += dt * 0.08; updateSky(0); }
+  if (!state.paused && !perf.done && jalan.state !== 'loading') { perf.t += Math.min(250, now - last0); perf.n++; if (perf.t > 6000) { perf.done = true; if (perf.t / perf.n > 42) setQuality(false); } }
+  if (bm.on) drawBigMap(); else if (!state.paused) { update(dt); updateSky(dt); jalan.update(dt, state.hq, player.x, player.z, now - last0); played += dt; noteSpot(); users.tick(dt); } else if (!state.started) { camYaw += dt * 0.08; updateSky(0); }
   updateCamera(dt);
   hudT += dt; if (hudT > 0.1) { hudT = 0; updateHUD(); }
   audio.update(dt, audioInfo());
   drawMap();
-  if (state.hq) composer.render(); else renderer.render(scene, camera);
+  if (state.hq) { if (!jalan.render()) composer.render(); } else renderer.render(scene, camera);
 }
 updateHUD();
 requestAnimationFrame(frame);
-window.__game = { setPaused, account, users, collect, applySave, SITES, WORKSHOPS, muara, startAmbulance, newJobSpot, civicPark, die, officers, lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
+window.__game = { jalan, camera, cells, cellIndex, groundY, setQuality, look: (y, p) => { camYaw = y; camPitch = p; }, setPaused, account, users, collect, applySave, SITES, WORKSHOPS, muara, startAmbulance, newJobSpot, civicPark, die, officers, lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
   isLand, surfaceAt, toggleHide, isLand2: isLand, rimba, rimbaObj, startRimba, CAMPS, muaraObj, blackCar, superCar, logTruck, POST, YARD, CAMP, zoneName, downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };

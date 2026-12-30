@@ -10,6 +10,7 @@
   },
   "devDependencies": {
     "esbuild": "^0.24.0",
+    "n8ao": "^2.1.2",
     "pocketbase": "^0.29.0",
     "three": "^0.170.0"
   }

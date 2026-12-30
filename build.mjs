@@ -9,6 +9,8 @@ const out = await build({
   format: 'iife',
   target: 'es2020',
   write: false,
+  // n8ao can also plug into the 'postprocessing' library, which the game does not use
+  plugins: [{ name: 'no-postprocessing', setup(b) { b.onResolve({ filter: /^postprocessing$/ }, () => ({ path: 'pp', namespace: 'pp' })); b.onLoad({ filter: /.*/, namespace: 'pp' }, () => ({ contents: 'export class Pass {}' })); } }],
 });
 const js = out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script')
   // GLTFLoader probes AVIF support with an embedded AVIF image; hosted-page review rejects that format, so drop the probe

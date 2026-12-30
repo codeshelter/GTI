@@ -16,7 +16,7 @@ const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable
 const errors = [];
 const step = m => console.log('  ok', m);
 async function device() {
-  const ctx = await browser.newContext({ viewport: { width: 480, height: 640 } });
+  const ctx = await browser.newContext({ viewport: { width: 480, height: 640 }, deviceScaleFactor: 0.25 });
   ctx.setDefaultTimeout(90000);
   const p = await ctx.newPage(); p.on('pageerror', e => errors.push(e.message));
   await p.goto(s.url); await p.waitForFunction(() => window.__game);
@@ -136,7 +136,7 @@ try {
   await one.evaluate(() => localStorage.removeItem('pocketbase_auth')); await one.reload(); await ready(one);
   assert.doesNotMatch(await one.textContent('#hWho'), /Cara/); await play(one); assert.equal(await cash(one), 500); step('after a sign-in ends the next visit starts as a guest');
   await one.context().close();
-  const ctx = await browser.newContext(), c = await ctx.newPage(), asked = []; ctx.setDefaultTimeout(90000);
+  const ctx = await browser.newContext({ deviceScaleFactor: 0.25 }), c = await ctx.newPage(), asked = []; ctx.setDefaultTimeout(90000);
   c.on('request', r => { if (r.url().includes('/api/')) asked.push(r.url()); });
   c.on('pageerror', e => errors.push(e.message));
   await c.route(s.url + '/plain', r => r.fulfill({ contentType: 'text/html', body: game }));
