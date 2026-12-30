@@ -1,0 +1,130 @@
+diff -ru a/src/game.js b/src/game.js
+--- a/src/game.js	2026-12-30 04:18:48.730273900 +0000
++++ b/src/game.js	2026-12-30 04:18:48.734847670 +0000
+@@ -11,6 +11,8 @@
+ import { createUsers } from './users.js';
+ import { createAccount } from './account.js';
+ import JK from './jakarta.js';
++import { start as startDemo } from './demo.js';
++import { createFx } from './fx.js';
+ import NUS from './nusantara.js';
+ import KT from './kota.js';
+ 
+@@ -196,12 +198,14 @@
+   ce.fillStyle = '#000'; ce.fillRect(0, 0, s, s);
+   co.fillStyle = kind === 'glass' ? 'rgb(0,120,190)' : 'rgb(0,232,0)'; co.fillRect(0, 0, s, s);
+   if (kind === 'gudang') { ca.fillStyle = 'rgba(0,0,0,.13)'; for (let x = 0; x < s; x += 8) ca.fillRect(x, 0, 2, s); co.fillStyle = 'rgb(0,150,90)'; co.fillRect(0, 0, s, s); }
++  const wins = [];
+   for (let cy = 0; cy < 8; cy++) for (let cx = 0; cx < 8; cx++) {
+     const x = cx * 64, y = cy * 64;
+     let r;
+     if (kind === 'glass') r = [x + 3, y + 4, 58, 56];
+     else if (kind === 'ruko') r = [x + 13, y + 12, 38, 36];
+     else { if (cy % 3 !== 1) continue; r = [x + 8, y + 18, 48, 20]; }
++    wins.push(r);
+     if (kind === 'ruko') {
+       ca.fillStyle = 'rgba(0,0,0,.28)'; ca.fillRect(r[0] - 3, r[1] - 3, r[2] + 6, r[3] + 6);
+       ca.fillStyle = 'rgba(255,255,255,.9)'; ca.fillRect(r[0] - 5, r[1] + r[3] + 3, r[2] + 10, 4);
+@@ -219,7 +223,7 @@
+     if (rng() < (kind === 'glass' ? 0.5 : 0.42)) { ce.fillStyle = `hsl(${30 + rng() * 26},${70 + rng() * 25}%,${45 + rng() * 25}%)`; ce.fillRect(...r); if (kind === 'ruko') { ce.fillStyle = '#000'; ce.fillRect(r[0] + r[2] / 2 - 1, r[1], 3, r[3]); } }
+   }
+   const orm = canvasTex(o, false);
+-  return new THREE.MeshStandardMaterial({ map: canvasTex(a), emissiveMap: canvasTex(e), emissive: 0xffffff, emissiveIntensity: 0, vertexColors: true, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1 });
++  return new THREE.MeshStandardMaterial({ map: canvasTex(a), emissiveMap: canvasTex(e), emissive: 0xffffff, emissiveIntensity: 0, vertexColors: true, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1, userData: { wins } });
+ }
+ const facadeMats = { glass: facadeTex('glass'), ruko: facadeTex('ruko'), gudang: facadeTex('gudang') };
+ const paveMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, map: grainTex(128, 232, 230, 224, 26, (x, n) => { x.fillStyle = 'rgba(0,0,0,.22)'; for (let k = 0; k < n; k += 32) { x.fillRect(k, 0, 1.5, n); x.fillRect(0, k, n, 1.5); } }) });
+@@ -399,7 +403,7 @@
+   const at = grainTex(256, 62, 64, 70, 34, (x, n) => { x.strokeStyle = 'rgba(10,10,12,.35)'; for (let k = 0; k < 7; k++) { x.beginPath(); let px = rng() * n, py = rng() * n; x.moveTo(px, py); for (let q = 0; q < 6; q++) { px += (rng() - 0.5) * 60; py += (rng() - 0.5) * 60; x.lineTo(px, py); } x.stroke(); } });
+   at.repeat.set(90, 90);
+   const asphalt = new THREE.Mesh(new THREE.PlaneGeometry(2 * H + RW, 2 * H + RW), new THREE.MeshStandardMaterial({ map: at, roughness: 0.82 }));
+-  asphalt.rotation.x = -Math.PI / 2; asphalt.receiveShadow = true; scene.add(asphalt);
++  batchMats.road = asphalt.material; asphalt.rotation.x = -Math.PI / 2; asphalt.receiveShadow = true; scene.add(asphalt);
+   const sand = new THREE.Mesh(new THREE.BoxGeometry(2 * BOUND + 10, 2, 2 * BOUND + 10), (() => { const t = grainTex(256, 232, 214, 170, 30); t.repeat.set(70, 70); return new THREE.MeshStandardMaterial({ map: t, roughness: 1 }); })());
+   sand.position.y = -1.02; sand.receiveShadow = true; scene.add(sand);
+   const sea = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), seaMat);
+@@ -480,7 +484,7 @@
+   const tf = new THREE.IcosahedronGeometry(2.6, 1); tf.translate(0, 4.6, 0);
+   const setTree = (it, d) => { d.position.set(it[0], 0.15, it[1]); d.scale.setScalar(it[2]); };
+   instanced(tt, new THREE.MeshStandardMaterial({ color: 0x6b4a2f }), treeSpots, setTree, true);
+-  instanced(tf, new THREE.MeshStandardMaterial({ color: 0x2f7d32 }), treeSpots, setTree, true);
++  batchMats.leaf = new THREE.MeshStandardMaterial({ color: 0x2f7d32 }); instanced(tf, batchMats.leaf, treeSpots, setTree, true);
+   for (const [x, z] of flagSpots) {   // merah putih
+     addBox(x, 0.15, z, 0.14, 9, 0.14, '#d9d9d9'); addBox(x + 1.1, 8.15, z, 2.1, 0.7, 0.06, '#d7263d'); addBox(x + 1.1, 7.45, z, 2.1, 0.7, 0.06, '#ffffff');
+   }
+@@ -3034,19 +3038,24 @@
+ });
+ 
+ /* -------------------------------------------------------------------- loop */
++const fx = createFx({ renderer, scene, camera, sun, lampSpots, mats: { ...batchMats, plain: plainMat } });
++startDemo({ composer, THREE, fx, state, player, camera, renderer, sky, stars, roadC, perf });
++
+ let last = performance.now(), hudT = 0;
+ function frame(now) {
+   requestAnimationFrame(frame);
+   const last0 = last, dt = Math.min(0.05, (now - last) / 1000); last = now;
+   if (!state.paused && !perf.done) { perf.t += (now - last0); perf.n++; if (perf.t > 6000) { perf.done = true; if (perf.t / perf.n > 42) setQuality(false); } }
+   if (bm.on) drawBigMap(); else if (!state.paused) { update(dt); updateSky(dt); played += dt; noteSpot(); users.tick(dt); } else if (!state.started) { camYaw += dt * 0.08; updateSky(0); }
+-  updateCamera(dt);
++  if (window.__demo) window.__demo(dt); else updateCamera(dt);
++  { const hot = fx.update({ sunDir, trueSun, nightF: state.nightF, lit: state.lit, hazeCol: skyMat.uniforms.bot.value });
++    if (hot) { const L = state.lit; for (const k in facadeMats) facadeMats[k].emissiveIntensity = L * 4.2; signMat.emissiveIntensity = 0.08 + L * 1.9; glowMat.opacity = L * 0.55; for (const l of lampLights) l.intensity = L * 150; } else { for (const k in facadeMats) facadeMats[k].emissiveIntensity = state.lit * 2.3; signMat.emissiveIntensity = 0.08 + state.lit * 1.6; } }
+   hudT += dt; if (hudT > 0.1) { hudT = 0; updateHUD(); }
+   audio.update(dt, audioInfo());
+   drawMap();
+-  if (state.hq) composer.render(); else renderer.render(scene, camera);
++  if (state.hq && fx.any) fx.render(); else if (state.hq) composer.render(); else renderer.render(scene, camera);
+ }
+ updateHUD();
+ requestAnimationFrame(frame);
+-window.__game = { setPaused, account, users, collect, applySave, SITES, WORKSHOPS, muara, startAmbulance, newJobSpot, civicPark, die, officers, lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
++window.__game = { fx, camera, setPaused, account, users, collect, applySave, SITES, WORKSHOPS, muara, startAmbulance, newJobSpot, civicPark, die, officers, lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
+   isLand, surfaceAt, toggleHide, isLand2: isLand, rimba, rimbaObj, startRimba, CAMPS, muaraObj, blackCar, superCar, logTruck, POST, YARD, CAMP, zoneName, downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };
+diff -ru a/src/template.html b/src/template.html
+--- a/src/template.html	2026-12-30 04:18:48.729965874 +0000
++++ b/src/template.html	2026-12-30 04:18:48.734569359 +0000
+@@ -3,8 +3,8 @@
+ <head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+-<title>Nusa Kirana</title>
+-<meta name="claude:search" content="Nusa Kirana is an original 3D open-world driving game made with three.js, set in a fictional Indonesian-inspired island city. You walk, ride scooters and drive cars through traffic, take courier, car pick-up and street race jobs, and escape the police. Low-poly look with a day and night cycle, minimap and rupiah cash. Also: sandbox city game, crime driving game, browser game.">
++<title>Nusa Kirana graphics sample</title>
++<meta name="claude:search" content="A graphics sample for the open-world game Nusa Kirana. The real 3D city street is drawn live, with a switch each for surface detail, glowing lights, light shafts and colour grading, four times of day, four places, and a hold-to-compare button that shows the current look.">
+ <style>
+   html, body { margin: 0; height: 100%; overflow: hidden; background: #05060f; color: #fff;
+     font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; user-select: none; }
+@@ -84,10 +84,33 @@
+   #radioPanel select { min-width: 280px; } #rUrl { width: 300px; } #rName { width: 130px; }
+   #radioPanel button { background: #ffd23f; color: #1a1a1a; font-weight: 800; cursor: pointer; border: 0; }
+   #radioPanel small { display: block; min-height: 16px; color: #ffb4b4; }
++
++  .hud, #overlay, #fade { display: none !important; }
++  #demo { position: fixed; left: 0; right: 0; bottom: 0; padding: 44px 16px 14px; background: linear-gradient(transparent, rgba(8,10,20,.82) 45%); display: grid; gap: 8px; justify-items: center; pointer-events: none; }
++  #demo > div { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; pointer-events: auto; }
++  #demo button { font: 600 15px/1.2 "Trebuchet MS","Segoe UI",system-ui,sans-serif; min-height: 44px; padding: 8px 14px; border-radius: 8px; border: 1px solid rgba(255,255,255,.28); background: rgba(12,16,30,.66); color: #fff; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
++  #demo button[aria-pressed=true] { background: #fff; color: #11131c; border-color: #fff; }
++  #demo .fx button[aria-pressed=true] { background: #ffd23f; border-color: #ffd23f; }
++  #demo #cmp { background: #d7263d; border-color: #d7263d; } #demo #cmp.on { background: #fff; color: #d7263d; }
++  #demo button:focus-visible { outline: 3px solid #35e0ff; outline-offset: 2px; }
++  #top { position: fixed; left: 16px; top: 14px; right: 16px; display: flex; justify-content: space-between; gap: 12px; font-size: 15px; text-shadow: 0 1px 4px #000; pointer-events: none; }
++  #top b { font-size: 24px; line-height: 1.1; display: block; }
++  #fps { font-variant-numeric: tabular-nums; }
++  #load { position: fixed; inset: 0; display: grid; place-content: center; background: #0b0f1e; font-size: 18px; }
++  @media (max-width: 620px) { #demo button { padding: 8px 10px; font-size: 14px; } #demo { padding-left: 8px; padding-right: 8px; } }
+ </style>
+ </head>
+ <body class="menu">
+ <canvas id="c"></canvas>
++<div id="load">Building the city…</div>
++<div id="top"><div><b id="which">New look</b>Drag to look around</div><div id="fps"></div></div>
++<div id="demo">
++  <div class="fx"><button id="t_pbr">Surface detail</button><button id="t_bloom">Glowing lights</button><button id="t_air">Light shafts</button><button id="t_grade">Colour grading</button></div>
++  <div><button data-time="morning">Morning</button><button data-time="noon">Midday</button><button data-time="dusk">Sunset</button><button data-time="night">Night</button></div>
++  <div><button data-place="street">Downtown</button><button data-place="shops">Shops</button><button data-place="park">Park</button><button data-place="sky">Skyline</button></div>
++  <div><button id="cmp">Hold to see today’s look</button></div>
++</div>
++
+ 
+ <div id="tl" class="hud"><div id="job"></div><div id="timer"></div></div>
+ <div id="tr" class="hud">
