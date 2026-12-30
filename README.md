@@ -98,6 +98,13 @@ opening doors (the becak has none) and lamps that light up at night. Their files
 need a web address; opened by double-click, or if a file is missing, the simple shapes stay. Each has three levels of
 detail chosen by distance. `src/vehicles.js` shows them, `tools/vehicles/` builds them, and `node test/vehicles.mjs` checks them.
 
+## On a phone
+
+Phones and tablets get on-screen buttons: a joystick under the left thumb (walk or steer), dragging elsewhere to look around, and
+buttons that change between walking, driving and flying. **Hide buttons** / **Show buttons** switches them while playing;
+the same switch (**Phone buttons: ON / OFF**) is on the main page of a touch device and under **How to play** everywhere, and is remembered.
+Phones start with fast graphics; the main page can change it. The code is in `src/touch.js`, and `node test/touch.mjs` checks it.
+
 ## Develop
 
 ```bash

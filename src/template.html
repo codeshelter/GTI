@@ -84,6 +84,72 @@
   #radioPanel select { min-width: 280px; } #rUrl { width: 300px; } #rName { width: 130px; }
   #radioPanel button { background: #ffd23f; color: #1a1a1a; font-weight: 800; cursor: pointer; border: 0; }
   #radioPanel small { display: block; min-height: 16px; color: #ffb4b4; }
+  /* ---- on-screen buttons for phones ---- */
+  #touch { position: fixed; inset: 0; display: none; touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; pointer-events: none; }
+  body.phone:not(.menu) #touch { display: block; }
+  body.touch #touch { pointer-events: auto; }
+  #touch button { font: 800 12px/1.1 "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: #fff; border: 2px solid rgba(255,255,255,.55); background: rgba(10,16,28,.5); padding: 0; touch-action: none; pointer-events: auto; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  #touch .tb { position: absolute; width: 64px; height: 64px; border-radius: 50%; }
+  #touch button.down { background: rgba(255,210,63,.75); color: #1a1a1a; }
+  #touch button.lit { border-color: #ffd23f; color: #ffd23f; }
+  #touch button.lit.down { color: #1a1a1a; }
+  #touch [hidden], body:not(.touch) #touch .tb, body:not(.touch) #tStick, body:not(.touch) #touch .tkey { display: none !important; }
+  #tStick { position: absolute; left: 24px; top: calc(100% - 144px); width: 120px; height: 120px; box-sizing: border-box; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); background: rgba(10,16,28,.3); pointer-events: none; }
+  #tStick i { position: absolute; left: 32px; top: 32px; width: 52px; height: 52px; border-radius: 50%; background: rgba(255,255,255,.5); }
+  #tStick.live { border-color: #ffd23f; }
+  #touch .tb[data-key=Space] { right: 18px; bottom: 22px; width: 74px; height: 74px; }
+  #touch .tb[data-key=KeyX] { right: 104px; bottom: 22px; }
+  #touch .tb[data-key=KeyF] { right: 18px; bottom: 108px; }
+  #touch .tb[data-key=KeyE] { right: 94px; bottom: 98px; }
+  #touch .tb[data-key=KeyC] { right: 180px; bottom: 22px; }
+  #touch .tb[data-key=KeyW], #touch .tb[data-key=KeyS], #touch .tb[data-key=KeyH] { display: none; }
+  #touch:not([data-kind=foot]) .tb[data-key=KeyX] { display: none; }
+  #touch:not([data-kind=foot]) .tb[data-key=KeyW] { display: block; right: 18px; bottom: 22px; width: 80px; height: 80px; }
+  #touch:not([data-kind=foot]) .tb[data-key=KeyS] { display: block; right: 110px; bottom: 22px; width: 68px; height: 68px; }
+  #touch:not([data-kind=foot]) .tb[data-key=Space] { right: 110px; bottom: 100px; width: 64px; height: 64px; }
+  #touch:not([data-kind=foot]) .tb[data-key=KeyF] { right: 18px; bottom: 112px; }
+  #touch:not([data-kind=foot]) .tb[data-key=KeyE] { right: 188px; bottom: 98px; }
+  #touch[data-kind=car] .tb[data-key=KeyC] { display: none; }
+  #touch[data-kind=car] .tb[data-key=KeyH] { display: block; right: 188px; bottom: 24px; }
+  #touch[data-kind=air] .tb[data-key=KeyC] { right: 188px; bottom: 64px; }
+  #touch[data-kind=air] .tb[data-key=KeyE] { right: 188px; bottom: 134px; }
+  #tTop { position: absolute; right: 172px; top: 12px; width: 176px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; pointer-events: none; }
+  #tTop button { height: 34px; padding: 0 9px; border-radius: 17px; font-size: 11px; }
+  #tMap { position: fixed; inset: 0; z-index: 26; display: none; touch-action: none; }
+  #tMap button, .tSwitch, #gHome, #skillClose { font: 800 14px "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: #fff; background: rgba(8,14,24,.85); border: 1px solid rgba(255,255,255,.35); border-radius: 8px; min-height: 40px; min-width: 44px; padding: 6px 12px; cursor: pointer; }
+  #tMapBar { position: absolute; right: 10px; top: 10px; display: flex; gap: 6px; }
+  #tTravel { position: absolute; left: 10px; top: 10px; bottom: 50px; width: 200px; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 4px; }
+  #tTravel b { font-size: 13px; color: #ffd23f; background: rgba(8,14,24,.85); padding: 6px 12px; border-radius: 8px; } #tTravel button { flex: none; text-align: left; }
+  .tSwitch[aria-pressed=true] { border-color: #ffd23f; color: #ffd23f; }
+  #tMenu { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; } #vHelp .tSwitch { margin-top: 14px; }
+  #turn { display: none; font-size: 14px; color: #ffe9a8; }
+  #touchKeys { display: none; }
+  body.touch #touchKeys { display: grid; grid-template-columns: auto auto; gap: 4px 22px; justify-content: center; } #touchKeys b { color: #ffd23f; text-align: right; }
+  body.touch #keys, body.touch #help details { display: none; }
+  /* the rest of the screen makes room for the thumbs */
+  body.phone #bl { left: 12px; top: 12px; bottom: auto; } body.phone #map { width: 92px; height: 92px; border-width: 2px; } body.phone #zone { font-size: 12px; margin-top: 3px; max-width: 110px; }
+  body.phone #tl { left: 122px; top: 12px; max-width: min(28vw, 340px); z-index: 2; }
+  body.phone #job { pointer-events: auto; font-size: 13px; line-height: 17px; padding: 5px 9px 0; border-bottom: 5px solid transparent; background-clip: border-box; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; touch-action: manipulation; } body.phone #job.open { display: block; max-height: 60vh; overflow-y: auto; background: rgba(0,0,0,.75); }
+  body.phone #timer { font-size: 20px; margin-top: 4px; }
+  body.phone #tr { top: 10px; right: 14px; } body.phone #clock { font-size: 13px; } body.phone #cash { font-size: 22px; } body.phone #stars { font-size: 17px; letter-spacing: 2px; } body.phone .bar { width: 120px; height: 7px; margin-top: 4px; }
+  body.phone #tokens { display: none; } body.phone #radio { font-size: 11px; max-width: 150px; margin-left: auto; }
+  body.phone #br { right: auto; left: 50%; bottom: 66px; transform: translateX(-50%); text-align: center; } body.phone #speed { font-size: 26px; } body.phone #carname { font-size: 12px; }
+  body.phone #prompt { bottom: 18px; font-size: 14px; padding: 6px 12px; max-width: min(34vw, calc(100vw - 520px)); width: max-content; box-sizing: border-box; text-align: center; }
+  body.phone #banner { font-size: 30px; letter-spacing: 1px; } body.phone #banner small { font-size: 15px; }
+  @media (orientation: portrait) {
+    body.phone #turn { display: block; }
+    #tTop { right: 10px; top: 138px; width: auto; }
+    body.phone #tl { left: 12px; top: 182px; max-width: calc(100vw - 24px); }
+    body.phone #br { bottom: 312px; } body.phone #prompt { bottom: 256px; max-width: 90vw; }
+    #tTravel { top: auto; bottom: 50px; height: 38vh; }
+    #touch .tb[data-key=KeyC] { right: 18px; bottom: 184px; }
+    #touch[data-kind=car] .tb[data-key=KeyH], #touch[data-kind=air] .tb[data-key=KeyC] { right: 18px; bottom: 184px; }
+    #touch[data-kind=car] .tb[data-key=KeyE], #touch[data-kind=air] .tb[data-key=KeyE] { right: 94px; bottom: 176px; }
+  }
+  @media (max-height: 480px) {
+    #panel { padding: 8px 16px; } #panel h1 { font-size: 34px; } #panel h2 { margin: 2px 0 10px; font-size: 14px; } #go { font-size: 24px; padding: 10px 60px; }
+    #hWho { margin-top: 10px; } #panel nav { margin-top: 10px; }
+  }
 </style>
 </head>
 <body class="menu">
@@ -104,6 +170,19 @@
 <div id="prompt" class="hud"></div>
 <div id="banner" class="hud"></div>
 <div id="fade"></div>
+<div id="touch" data-kind="foot">
+  <div id="tStick"><i></i></div>
+  <div id="tTop">
+    <button type="button" class="tkey" data-key="KeyP">MAP</button><button type="button" class="tkey" data-key="KeyU">SKILLS</button><button type="button" class="tkey" data-key="KeyR">RADIO</button>
+    <button type="button" id="tPause" aria-label="Pause">&#10074;&#10074;</button><button type="button" id="tOnOff"></button>
+  </div>
+  <button type="button" class="tb" data-key="KeyW"></button><button type="button" class="tb" data-key="KeyS"></button><button type="button" class="tb" data-key="Space"></button><button type="button" class="tb" data-key="KeyX"></button>
+  <button type="button" class="tb" data-key="KeyF"></button><button type="button" class="tb" data-key="KeyE"></button><button type="button" class="tb" data-key="KeyC"></button><button type="button" class="tb" data-key="KeyH"></button>
+</div>
+<div id="tMap">
+  <div id="tTravel"><b>TRAVEL TO</b></div>
+  <div id="tMapBar"><button type="button" id="tMapIn">+</button><button type="button" id="tMapOut">&minus;</button><button type="button" id="tMapMe">Me</button><button type="button" id="tMapClose">Close</button></div>
+</div>
 
 <div id="overlay">
   <div id="panel">
@@ -118,6 +197,8 @@
         <button type="button" data-view="radio">Radio</button>
         <button type="button" data-view="help">How to play</button>
       </nav>
+      <div id="tMenu"><button type="button" id="tHome" class="tSwitch" hidden></button><button type="button" id="gHome" hidden></button></div>
+      <p id="turn">Turn your phone sideways for a wider view.</p>
     </div>
     <button id="back" type="button" hidden>&larr; Back</button>
     <div id="vPlayer" hidden></div>
@@ -143,6 +224,15 @@
           <b>E</b><span>Talk, help, buy, pay a fine</span>
           <b>Esc</b><span>Pause</span>
         </div>
+        <div id="touchKeys">
+          <b>Left thumb</b><span>Joystick: walk or steer</span>
+          <b>Drag on the right</b><span>Look around</span>
+          <b>GAS / BRAKE</b><span>Drive</span>
+          <b>GET IN / GET OUT</b><span>Shown next to a vehicle</span>
+          <b>USE</b><span>Talk, help, buy, pay a fine</span>
+          <b>MAP</b><span>Drag to move, two fingers to zoom, tap a place to travel</span>
+          <b>Mission text</b><span>Tap it to read all of it</span>
+        </div>
         <details>
           <summary>More controls</summary>
           <div id="moreKeys">
@@ -159,6 +249,7 @@
           </div>
         </details>
       </div>
+      <button type="button" class="tSwitch"></button>
     </div>
     <small style="display:block;margin-top:10px;opacity:.7;font-size:11px">Jakarta Pusat (north, over the bridge) and Nusantara, the Indonesian archipelago (south, by air or sea): map data &copy; OpenStreetMap contributors, via Overture Maps &middot; ODbL</small>
   </div>
