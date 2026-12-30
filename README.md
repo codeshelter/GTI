@@ -93,8 +93,8 @@ which swings open before you get in.
 Any vehicle can be replaced by your own glTF model: drop a file named after the vehicle type (for example `sedan.glb`)
 onto the game window. See [models/README.md](models/README.md) for the part names.
 
-The family car (Lestari Keluarga), angkot, bemo and becak are detailed models of our own, with a driver, turning wheels,
-opening doors (the becak has none) and lamps that light up at night. Their files live in `vehicles/` and are fetched after the game starts, so they
+The family car (Lestari Keluarga), taxi, police car, ambulance, angkot, bemo, becak, motorbike and timber truck are detailed models of our own, with a driver,
+turning wheels, opening doors (the becak and the motorbike have none) and lamps that light up at night. Their files live in `vehicles/` and are fetched after the game starts, so they
 need a web address; opened by double-click, or if a file is missing, the simple shapes stay. Each has three levels of
 detail chosen by distance. `src/vehicles.js` shows them, `tools/vehicles/` builds them, and `node test/vehicles.mjs` checks them.
 
@@ -103,7 +103,9 @@ detail chosen by distance. `src/vehicles.js` shows them, `tools/vehicles/` build
 Phones and tablets get on-screen buttons: a joystick under the left thumb (walk or steer), dragging elsewhere to look around, and
 buttons that change between walking, driving and flying. **Hide buttons** / **Show buttons** switches them while playing;
 the same switch (**Phone buttons: ON / OFF**) is on the main page of a touch device and under **How to play** everywhere, and is remembered.
-Phones start with fast graphics; the main page can change it. The code is in `src/touch.js`, and `node test/touch.mjs` checks it.
+Everything else (map, skills, radio, settings, pause) sits behind the ☰ button, and tapping the small map opens the big one.
+Phones start with **balanced** graphics: the detailed vehicles and street, without the film effects. If the phone cannot keep up, the picture gets softer and at last
+switches to fast. **Settings** (main page, or ☰ while playing) sets the graphics on any device: Auto, Fast, Balanced or High. Only Auto changes by itself. The code is in `src/touch.js`, and `node test/touch.mjs` checks it.
 
 ## Develop
 

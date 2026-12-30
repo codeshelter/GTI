@@ -17,10 +17,11 @@ const Grade = { uniforms: { tDiffuse: { value: null }, on: { value: 1 }, time: {
   fragmentShader: `varying vec2 u; uniform sampler2D tDiffuse; uniform float on, time; float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + time) * 43758.5453); }
   void main(){ vec2 c = u - 0.5; float r2 = dot(c, c); vec2 s = c * r2 * 0.005 * on; vec3 a = vec3(texture2D(tDiffuse, u + s).r, texture2D(tDiffuse, u).g, texture2D(tDiffuse, u - s).b), o = a; float l = dot(a, vec3(0.2126, 0.7152, 0.0722)); a = mix(vec3(l), a, 0.94); a = clamp(a * vec3(1.02, 1.0, 0.975), 0.0, 1.0); a = mix(a, a * a * (3.0 - 2.0 * a), 0.22); a *= 1.0 - smoothstep(0.14, 0.62, r2 * 1.1) * 0.42; a += (h(u * 913.0) - 0.5) * 0.02 * (1.0 - l * 0.6); gl_FragColor = vec4(mix(o, a, on), 1.0); }` };
 
-export function createJalan({ scene, camera, renderer, sun, sky, JK, ox, oz, plain, addSolid, dropSolids, lampSpots, extras, note }) {
+export function createJalan({ small, scene, camera, renderer, sun, sky, JK, ox, oz, plain, addSolid, dropSolids, lampSpots, extras, note }) {
   const self = { on: false, state: 'idle', mix: 0, error: null, got: 0, total: 0, scale: 1, mirror: true }; let world, light, comp, ao, bloom, grade, smaa, warm = null, lastKey = '';
   const url = f => DIR + f;
-  const picture = async (f, srgb) => { const im = new Image(); im.src = url(f); await im.decode(); const t = new THREE.Texture(im); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; self.got++; return t; };
+  const picture = async (f, srgb) => { const im = new Image(); im.src = url(f); await im.decode(); const cap = srgb ? 512 : 256; let pic = im; if (small && im.width > cap) { pic = document.createElement('canvas'); pic.width = cap; pic.height = Math.round(im.height * cap / im.width); pic.getContext('2d').drawImage(im, 0, 0, pic.width, pic.height); }      // a phone has less memory
+    const t = new THREE.Texture(pic); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; self.got++; return t; };
   const chan = new MessageChannel(), waiting = []; chan.port1.onmessage = () => waiting.shift()?.(); const pause = () => new Promise(r => { waiting.push(r); chan.port2.postMessage(0); });      // lets a frame through; plain timers are held back to one a second in quiet tabs
   async function json(f) { const r = await fetch(url(f)); if (!r.ok) throw Error(`${f}: ${r.status}`); return r.json(); }
 
@@ -41,7 +42,7 @@ export function createJalan({ scene, camera, renderer, sun, sky, JK, ox, oz, pla
       mark('street'); if (lit) light = self.light = new Light(L.max, await lit); U.giM.value.copy(toBox(ox, oz));
       world.group.traverse(o => { if (o.isMesh) { useGI(o.material, o.material === world.M.road ? 'road' : o.material === world.M.water ? 'water' : o.userData.leaf ? 'leaf' : ''); o.layers.enable(1); } });
       self.noMirror = world.group.children.filter(o => o.material === world.M.road || o.material === world.M.water || ['weed', 'tuft', 'manhole'].includes(o.name));
-      makeLens(); relight(true); while (light && !light.step(24)) await pause();
+      if (!small) makeLens(); relight(true); while (light && !light.step(24)) await pause();
       mark('light'); for (const t of new Set([...pics.values(), ...Object.values(tex).filter(t => t.isTexture)])) { renderer.initTexture(t); if (performance.now() - t0 > 10) { await pause(); t0 = performance.now(); } }
       mark('pictures'); world.group.updateMatrixWorld(true); if (!self.baking && renderer.extensions.has('KHR_parallel_shader_compile')) await renderer.compileAsync(world.group, camera, scene).catch(() => {});
       mark('ready'); self.state = 'ready';
@@ -88,9 +89,11 @@ export function createJalan({ scene, camera, renderer, sun, sky, JK, ox, oz, pla
     const k = self.mix, e = 120 - 68 * k, S = sun.shadow; if (S.camera.right !== e) { Object.assign(S.camera, { left: -e, right: e, top: e, bottom: -e }); S.camera.updateProjectionMatrix(); } S.normalBias = 0.35 - 0.29 * k;
     if (k > 0) { v1.set(0, 0, -1).applyQuaternion(camera.quaternion).setY(0).normalize().multiplyScalar(30 * k); const T = sun.target.position, off = v2.copy(sun.position).sub(T); T.x += v1.x; T.z += v1.z; const u = 2 * e / S.mapSize.x * 4; T.x = Math.round(T.x / u) * u; T.z = Math.round(T.z / u) * u; sun.position.copy(T).add(off); }
     // the picture gets a little softer before it gets slow
-    if (k > 0.5 && ms < 200) { slow += ms; if (++n === 60) { const a = slow / n; slow = n = 0; if (++calm > 2) { if (a > 27 && self.scale > 0.6) { self.scale = Math.max(0.6, self.scale * 0.85); self.size(); calm = 0; } else if (a > 30 && self.mirror) { self.mirror = false; calm = 0; } else if (a > 30 && !ao.configuration.halfRes) { ao.configuration.halfRes = true; calm = 0; } } } }
+    if (comp && self.film && k > 0.5 && ms < 200) { slow += ms; if (++n === 60) { const a = slow / n; slow = n = 0; if (++calm > 2) { if (a > 27 && self.scale > 0.6) { self.scale = Math.max(0.6, self.scale * 0.85); self.size(); calm = 0; } else if (a > 30 && self.mirror) { self.mirror = false; calm = 0; } else if (a > 30 && !ao.configuration.halfRes) { ao.configuration.halfRes = true; calm = 0; } } } }
     if ((warm = (warm || 0) + dt) > 2) { warm = 0; dress(); }
   };
-  self.render = () => { const k = self.mix; if (!(k > 0)) return false; grade.uniforms.on.value = k; grade.uniforms.time.value = performance.now() * 0.001 % 10; ao.configuration.intensity = 2.1 * k; U.reflOn.value = self.mirror ? 1 : 0; if (self.mirror) mirror(); const e = renderer.toneMappingExposure; renderer.toneMappingExposure = e * (1 + (0.65 + 0.35 * extras().night) * k); comp.render(); renderer.toneMappingExposure = e; return true; };
+  self.render = lite => { const k = self.mix; if (!(k > 0)) return false; self.film = !lite; if (!lite && !comp) makeLens();
+    if (lite) { U.reflOn.value = 0; const e = renderer.toneMappingExposure; renderer.toneMappingExposure = e * (1 + (0.65 + 0.35 * extras().night) * k); renderer.render(scene, camera); renderer.toneMappingExposure = e; return true; }      // balanced graphics: no mirror and no film effects
+    grade.uniforms.on.value = k; grade.uniforms.time.value = performance.now() * 0.001 % 10; ao.configuration.intensity = 2.1 * k; U.reflOn.value = self.mirror ? 1 : 0; if (self.mirror) mirror(); const e = renderer.toneMappingExposure; renderer.toneMappingExposure = e * (1 + (0.65 + 0.35 * extras().night) * k); comp.render(); renderer.toneMappingExposure = e; return true; };
   self.plainOf = yes => plain(REPLACED, yes); self.load = load; self.show = show; self.relight = relight; self.U = U; self.lens = () => ({ comp, ao, bloom, grade }); return self;
 }

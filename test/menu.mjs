@@ -16,14 +16,15 @@ try {
 
   assert.equal((await p.textContent('#go')).trim(), 'PLAY');
   for (const s of ['#userPanel', '#radioPanel', '#keys', '#map', '#cash', '#job', '#back']) assert.equal(await seen(s), false, `${s} is on the main page`);
-  assert.equal(await p.locator('#overlay button:visible').count(), 4, 'Play and three pages');
+  assert.equal(await p.locator('#overlay button:visible').count(), 5, 'Play and four pages');
   assert.ok(await p.evaluate(() => { const o = document.querySelector('#overlay'); return o.scrollHeight <= o.clientHeight; }), 'fits without scrolling');
-  step('the main page shows only Play and three pages');
+  step('the main page shows only Play and four pages');
 
   await p.mouse.click(15, 15); assert.equal(await started(), false); step('clicking the background does not start the game');
 
   await view('player'); assert.ok(await seen('#userPanel')); assert.equal(await seen('#go'), false); await p.click('#back'); assert.ok(await seen('#go'));
   await view('radio'); assert.ok(await seen('#radioSel')); await p.keyboard.press('Escape'); assert.ok(await seen('#go'));
+  await view('set'); assert.ok(await seen('#gfx')); assert.equal(await p.getAttribute('[data-gfx=auto]', 'aria-pressed'), 'true'); await p.click('[data-gfx=fast]'); assert.equal(await p.evaluate(() => window.__game.state.hq || window.__game.state.mid), false); await open(); await view('set'); assert.equal(await p.getAttribute('[data-gfx=fast]', 'aria-pressed'), 'true'); assert.match(await p.textContent('#gNow'), /fast/); await p.click('[data-gfx=auto]'); assert.match(await p.textContent('#gNow'), /high/); await p.click('#back'); step('graphics are chosen under Settings and remembered');
   await view('help'); assert.ok(await seen('#keys')); assert.equal(await seen('#moreKeys'), false); await p.click('#help summary'); assert.ok(await seen('#moreKeys')); await p.click('#back');
   step('each page opens, and Back or Esc returns');
 

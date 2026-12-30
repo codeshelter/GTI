@@ -76,7 +76,8 @@ const colCache = {};
 const C = hex => colCache[hex] || (colCache[hex] = new THREE.Color(hex));
 
 /* ----------------------------------------------------------------- renderer */
-const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: false, powerPreference: 'high-performance' });
+const PHONE = !!window.matchMedia && window.matchMedia('(pointer: coarse)').matches;      // phones and tablets draw straight to the screen, so edges are smoothed there
+const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1319,7 +1320,7 @@ function addWheels(c, list) {
     m.userData.r = r; m.userData.steer = steer; m.name = 'wheel_' + (z > 0 ? 'f' : 'r') + (x > 0 ? 'l' : x < 0 ? 'r' : ''); c.g.add(m); c.wheels.push(m);
   }
 }
-let vehicles = null;      // the detailed becak, bemo, angkot and family car, once their files are in
+let vehicles = null;      // the detailed vehicles, once their files are in
 function makeCarMesh(c, plain) {
   const s = c.spec, g = new THREE.Group(), ch = new THREE.Group(); g.rotation.order = 'YXZ'; g.add(ch); c.g = g; c.chassis = ch; ch.name = 'chassis';
   const add = (geo, mat, shadow = true, name = '') => { const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; m.name = name; ch.add(m); return m; };
@@ -1731,7 +1732,7 @@ const audio = createAudio(), sfx = audio.sfx;
 const el = { cash: $('cash'), stars: $('stars'), health: $('health').firstChild, carbar: $('carbar'), clock: $('clock'), zone: $('zone'), job: $('job'),
   timer: $('timer'), prompt: $('prompt'), banner: $('banner'), fade: $('fade'), speed: $('speed'), carname: $('carname'), tokens: $('tokens'), radio: $('radio'), overlay: $('overlay'), go: $('go') };
 function banner(big, small, color = '#ffd23f', secs = 3.5) {
-  el.banner.innerHTML = big + (small ? `<small>${small}</small>` : ''); el.banner.style.color = color; el.banner.style.opacity = 1; state.bannerT = secs;
+  el.banner.innerHTML = big + (small ? `<small>${small}</small>` : ''); el.banner.classList.toggle('note', !big); el.banner.style.color = color; el.banner.style.opacity = 1; state.bannerT = secs;
 }
 const MB = JETTY + 40, MBX = 40 - RIMBA.x0, MS = 512 / (2 * MB), mapCv = document.createElement('canvas'); mapCv.width = Math.ceil((MBX + MUARA.x1 + 40) * MS); mapCv.height = 512;
 {
@@ -1774,6 +1775,10 @@ function drawMap() {
   c.moveTo(R + dx * 9, R + dy * 9); c.lineTo(R - dx * 6 - dy * 6, R - dy * 6 + dx * 6); c.lineTo(R - dx * 6 + dy * 6, R - dy * 6 - dx * 6); c.closePath(); c.fill(); c.stroke();
   c.restore();
 }
+const seen = {};
+function fresh(node, key, secs) {      // on a phone some texts show only for a while after they change; true while this one is new
+  const s = seen[node.id] || (seen[node.id] = { key: null, till: 0 }); if (s.key !== key) { s.key = key; s.till = state.t + secs; } const on = state.t < s.till; node.classList.toggle('new', on); return on;
+}
 function touchMode() {      // which on-screen buttons make sense right now
   const c = player.car, w = player.wall, high = player.y > 3 && !player.air, gate = c && USE.some(u => u.kind === 'gate' && dist2(u.x, u.z, player.x, player.z) < 9);
   touch.update({ kind: c ? c.spec.air ? 'air' : 'car' : 'foot', run: !!state.autoRun, menu: state.paused || !state.started, map: bm.on,
@@ -1790,12 +1795,14 @@ function updateHUD() {
   if (c) el.carbar.firstChild.style.width = clamp(c.hp / c.spec.hp * 100, 0, 100) + '%';
   const hh = Math.floor(state.time), mm = Math.floor((state.time % 1) * 60);
   el.clock.textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + ' WIB';
-  el.zone.textContent = zoneName(player.x, player.z);
+  el.zone.textContent = zoneName(player.x, player.z); fresh(el.zone, el.zone.textContent, 5);
   el.speed.innerHTML = c ? Math.round(c.speed * 3.6) + '<small>km/j</small>' : '';
-  el.carname.textContent = c ? c.spec.name + (c.spec.air ? ' · ' + Math.round(c.ay - groundY(c.x, c.z)) + ' m' : c.spec.era ? ' · ' + c.spec.era : '') : touch.on ? '' : (state.autoRun ? 'RUN MODE ON · X = walk' : 'WALK · hold Shift or press X to run');
+  const small = touch.on || touch.phone;
+  el.carname.textContent = c && small ? c.spec.air ? Math.round(c.ay - groundY(c.x, c.z)) + ' m up' : '' : c ? c.spec.name + (c.spec.air ? ' · ' + Math.round(c.ay - groundY(c.x, c.z)) + ' m' : c.spec.era ? ' · ' + c.spec.era : '') : touch.on ? '' : (state.autoRun ? 'RUN MODE ON · X = walk' : 'WALK · hold Shift or press X to run');
   el.tokens.textContent = `◆ ${state.tokens}/${tokens.length}  ·  jobs ${state.jobs}  ·  rimba ${rimba.stage}  ·  kayu ${CAMPS[0].stage}  ·  korupsi ${CAMPS[1].stage}  ·  ♥ ${state.rep}  ·  amarah ${Math.round(state.anger)}%  ·  pajak ${(state.tax * 100).toFixed(1)}%`;
-  el.radio.textContent = '♪ ' + audio.stationName() + (touch.on ? '' : '  [R next · T game/live]');
-  touchMode(); el.job.innerHTML = touch.words(job.m ? `<span style="color:#ffd23f">${job.m.title}</span><br>${job.m.steps[job.m.step].text}${stepNote()}` : 'Follow the <span style="color:#35e0ff">blue beam</span> to pick up a job. <span style="color:#5dff8a">Green</span> is the respray garage. <span style="color:#9dff5a">Lime</span>: forest ranger post, out west. <span style="color:#ffa23a">Orange</span> and <span style="color:#ff5a7a">red</span>: timber and corruption cases, out east. Seven island missions wait in <b>Nusantara</b>, far south by air or sea. <b>U</b>: upgrades. <b>P</b>: world map and travel to Medan, Semarang, Samarinda, Makassar, Jayapura, Kuta or Ambon (real streets). Expose the corrupt and they will come for you.');
+  el.radio.textContent = '♪ ' + audio.stationName() + (small ? '' : '  [R next · T game/live]'); fresh(el.radio, audio.stationName(), 5);
+  touchMode(); const read = fresh(el.job, job.m ? job.m.title + job.m.step : '', 9) || el.job.classList.contains('open');
+  el.job.innerHTML = small && !read ? `<span style="color:#ffd23f">${job.m ? job.m.title : 'Find a job'}</span> ▸` : touch.words(job.m ? `<span style="color:#ffd23f">${job.m.title}</span><br>${job.m.steps[job.m.step].text}${stepNote()}` : 'Follow the <span style="color:#35e0ff">blue beam</span> to pick up a job. <span style="color:#5dff8a">Green</span> is the respray garage. <span style="color:#9dff5a">Lime</span>: forest ranger post, out west. <span style="color:#ffa23a">Orange</span> and <span style="color:#ff5a7a">red</span>: timber and corruption cases, out east. Seven island missions wait in <b>Nusantara</b>, far south by air or sea. <b>U</b>: upgrades. <b>P</b>: world map and travel to Medan, Semarang, Samarinda, Makassar, Jayapura, Kuta or Ambon (real streets). Expose the corrupt and they will come for you.');
   el.timer.textContent = job.m && job.m.t != null ? Math.max(0, Math.ceil(job.m.t)) + ' s' : '';
   let pr = '';
   if (!state.dead) {
@@ -2771,13 +2778,18 @@ function updatePlayer(dt) {
   animPerson(player.mesh, player.phase, player.climbing ? 0.8 : ml > 0 ? (sp > 5 || wet ? 0.95 : 0.55) : wet ? 0.25 : 0);
 }
 const camT = new THREE.Vector3();
+/* how wide the view is, top to bottom. On an upright phone the picture is narrow, so it opens up until the streets left and right are in it. */
+function viewAngle(extra) {
+  if (camera.aspect >= 1) return 58 + extra; const side = (58 + extra * 0.5) * Math.PI / 180;
+  return Math.min(90, 2 * Math.atan(Math.tan(side / 2) / camera.aspect) * 180 / Math.PI);
+}
 function updateCamera(dt) {
   const c = player.car; mouseIdle += dt;
   if (keys.ArrowLeft && !c) camYaw += dt * 2.2; if (keys.ArrowRight && !c) camYaw -= dt * 2.2;
   if (keys.KeyQ) { camYaw += dt * 2.2; mouseIdle = 0; } if (keys.KeyE && !useTarget() && !(player.car && player.car.spec.key === 'ambulans' && !job.m)) { camYaw -= dt * 2.2; mouseIdle = 0; }
   if (c && mouseIdle > 1.2 && c.speed > 1.5) camYaw += wrapA(c.h + (c.vF < -2 ? Math.PI : 0) - camYaw) * Math.min(1, dt * 3.2);
   camT.set(player.x, player.y + (c ? 1.5 : 1.55), player.z);
-  const want = c ? (c.spec.air ? 15 : c.spec.bike ? 6.5 : 8.5) + c.speed * 0.07 : 5.6;
+  const want = c ? (c.spec.air ? 15 : c.spec.bike ? 6.5 : 8.5) + c.speed * 0.07 : camera.aspect < 1 ? 5 : 5.6;
   const cp = Math.cos(camPitch), lx = Math.sin(camYaw) * cp, ly = -Math.sin(camPitch), lz = Math.cos(camYaw) * cp;
   let free = want;
   for (let k = 1; k <= 12; k++) {
@@ -2788,7 +2800,7 @@ function updateCamera(dt) {
   camDist = free < camDist ? free : lerp(camDist, free, Math.min(1, dt * 4));
   camera.position.set(camT.x - lx * camDist, Math.max(0.5, camT.y - ly * camDist), camT.z - lz * camDist);
   camera.lookAt(camT);
-  const fov = 58 + (c ? Math.min(22, c.speed * 0.36) : 0); if (Math.abs(fov - camera.fov) > 0.05) { camera.fov = lerp(camera.fov, fov, Math.min(1, dt * 4)); camera.updateProjectionMatrix(); }
+  const fov = viewAngle(c ? Math.min(22, c.speed * 0.36) : 0); if (Math.abs(fov - camera.fov) > 0.05) { camera.fov = lerp(camera.fov, fov, Math.min(1, dt * 4)); camera.updateProjectionMatrix(); }
   sky.position.copy(camera.position); stars.position.copy(camera.position);
 }
 const cDay = new THREE.Color(0x2f7fd8), cNight = new THREE.Color(0x04071a), cDusk = new THREE.Color(0x5a3d8c), bDay = new THREE.Color(0xb4dcf5), bNight = new THREE.Color(0x10163a), bDusk = new THREE.Color(0xff8a50);
@@ -2941,7 +2953,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyR') audio.nextStation();
   if (e.code === 'KeyT') audio.toggleBank();
   if (e.code === 'KeyX') { state.autoRun = !state.autoRun; banner('', 'Always run: ' + (state.autoRun ? 'ON' : 'OFF') + (touch.on ? '' : state.autoRun ? ' (hold Shift to walk)' : ' (hold Shift to run)'), '#fff', 2); }
-  if (e.code === 'KeyG') { perf.done = true; setQuality(!state.hq); }
+  if (e.code === 'KeyG') chooseGraphics(state.hq ? 'fast' : 'high');
   if (e.code === 'KeyP') setPaused(true);
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
@@ -2952,16 +2964,17 @@ document.addEventListener('mousemove', e => {
   camYaw -= e.movementX * 0.0026; camPitch = clamp(camPitch + e.movementY * 0.002, -0.25, 1.25); mouseIdle = 0;
 });
 /* the street built in full detail: swapped in when the player is near and graphics are set to high */
-jalan = createJalan({ scene, camera, renderer, sun, sky, JK, ox: JKT.x, oz: JKT.z, plain: jSpots.plain, addSolid: jSpots.add, dropSolids: jSpots.drop, lampSpots, note: () => { if (state.started) banner('', 'Jalan Veteran: loading the detailed street…', '#ffe9a8', 4); },
+jalan = createJalan({ small: PHONE, scene, camera, renderer, sun, sky, JK, ox: JKT.x, oz: JKT.z, plain: jSpots.plain, addSolid: jSpots.add, dropSolids: jSpots.drop, lampSpots, note: () => { if (state.started) banner('', 'Jalan Veteran: loading the detailed street…', '#ffe9a8', 4); },
   extras: () => { const U = skyMat.uniforms, h = hemi.intensity, i = sun.intensity, s = trueSun.y, a = (state.time - 6) / 12 * 180; return { time: state.time, lit: state.lit || 0, night: state.nightF || 0, hemi: [hemi.color.r * h, hemi.color.g * h, hemi.color.b * h], top: U.top.value.toArray(), bot: U.bot.value.toArray(), sun: [sun.color.r * i, sun.color.g * i, sun.color.b * i], deg: s > 0.03 / 1.1 && a > 0 && a < 180 ? a : 62.2, actors: [player.mesh.g || player.mesh, ...cars.map(c => c.g), ...peds.map(p => p.m.g), ...officers.map(o => o.m.g)], always: [jSpots.mesh] }; } });
 window.addEventListener('resize', () => jalan.size());
-vehicles = createVehicles({ scene, camera, renderer, cars, specs: SPECS, shirt: () => mpick(SHIRT) }); const roadGlow = new THREE.Color();
-function updateVehicles(dt) { roadGlow.copy(sun.color).multiplyScalar(sun.intensity * Math.max(0, trueSun.y) * 0.03).add(tmpC.copy(hemi.color).multiplyScalar(hemi.intensity * 0.03)); vehicles.update(dt, state.hq, state.nightF || 0, roadGlow); }      // light thrown back by the road
-function setQuality(hq) {
-  state.hq = hq; $('gHome').textContent = 'Graphics: ' + (hq ? 'high' : 'fast'); const pr = hq ? Math.min(window.devicePixelRatio || 1, 1.5) : 1;
+vehicles = createVehicles({ sirens: [redMat, blueMat], scene, camera, renderer, cars, specs: SPECS, shirt: () => mpick(SHIRT) }); const roadGlow = new THREE.Color();
+function updateVehicles(dt) { roadGlow.copy(sun.color).multiplyScalar(sun.intensity * Math.max(0, trueSun.y) * 0.03).add(tmpC.copy(hemi.color).multiplyScalar(hemi.intensity * 0.03)); vehicles.update(dt, state.hq ? 2 : state.mid ? 1 : 0, state.nightF || 0, roadGlow); }      // light thrown back by the road
+let sharp = 1;      // balanced graphics: how much of the full sharpness this phone keeps up with
+function setQuality(q) {      // true = high, 'mid' = balanced (detailed models and street, without the film effects), false = fast
+  const hq = q === true, mid = q === 'mid', name = hq ? 'high' : mid ? 'balanced' : 'fast'; state.hq = hq; state.mid = mid; $('gNow').textContent = 'Now: ' + name; const pr = hq ? Math.min(window.devicePixelRatio || 1, 1.5) : mid ? Math.max(1, Math.min(window.devicePixelRatio || 1, 1.75) * sharp) : 1;
   renderer.setPixelRatio(pr); composer.setPixelRatio(pr); renderer.setSize(window.innerWidth, window.innerHeight); composer.setSize(window.innerWidth, window.innerHeight); jalan.size();
   sun.shadow.mapSize.set(hq ? 4096 : 2048, hq ? 4096 : 2048); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-  banner('', hq ? 'Graphics: high' : touch.phone ? 'Graphics: fast' : 'Graphics: fast (press G to switch back)', '#fff', 2.5);
+  banner('', 'Graphics: ' + name + (hq || touch.phone ? '' : ' (press G to switch back)'), '#fff', 2.5);
 }
 const perf = { t: 0, n: 0, done: false };
 function setPaused(p) {
@@ -2971,11 +2984,30 @@ function setPaused(p) {
   if (p) { el.go.textContent = 'CONTINUE'; if (document.pointerLockElement) document.exitPointerLock(); }
 }
 /* buttons on the screen, for phones */
-const touch = createTouch({ stick, pause: () => { if (state.started) setPaused(true); }, places: TRAVEL.map(t => t[0]), travel: goTravel,
+const touch = createTouch({ stick, pause: () => { if (state.started) setPaused(true); }, settings: () => { if (state.started) setPaused(true); showView('set'); }, places: TRAVEL.map(t => t[0]), travel: goTravel,
   look: (dx, dy) => { camYaw -= dx * 0.0065; camPitch = clamp(camPitch + dy * 0.005, -0.25, 1.25); mouseIdle = 0; },
   map: { zoom: zoomMap, close: () => toggleMap(false), me: () => { bm.x = player.x; bm.z = player.z; }, pan: (dx, dy) => { bm.x -= dx / bm.zoom; bm.z -= dy / bm.zoom; } } });
 let otherHq;      // a phone starts fast and leaves the choice saved by a computer alone
-if (touch.phone) { perf.done = true; setQuality(false); $('gHome').hidden = false; $('gHome').addEventListener('click', () => setQuality(!state.hq)); }
+/* Settings > Graphics, kept on this device. On Auto a phone starts balanced and a computer high; when it cannot keep up, the picture gets a little softer, and at last
+   the details go. If the detailed street closed the game last time (too little memory), the next start is fast. */
+const gfx = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* storage is optional */ } } };
+const easy = { t: 0, n: 0, bad: 0 };
+function keepUp(ms) {      // looks at three seconds at a time; two slow looks in a row count
+  if (gfxChoice !== 'auto' || !state.mid || ms > 250 || jalan.state === 'loading' || vehicles.state === 'loading') return; easy.t += ms; easy.n++; if (easy.t < 3000) return;
+  const a = easy.t / easy.n; easy.t = easy.n = 0; easy.bad = a > 36 ? easy.bad + 1 : 0; if (easy.bad < 2) return; easy.bad = 0;
+  if (sharp > 0.6) { sharp *= 0.8; const pr = Math.max(1, Math.min(window.devicePixelRatio || 1, 1.75) * sharp); renderer.setPixelRatio(pr); renderer.setSize(window.innerWidth, window.innerHeight); } else setQuality(false);
+}
+let gfxChoice = 'auto';      // auto | fast | mid | high. Only Auto may change by itself; what the player picks stays.
+function chooseGraphics(c, keep = true) {
+  gfxChoice = c; sharp = 1; easy.t = easy.n = easy.bad = perf.t = perf.n = 0; perf.done = c !== 'auto' || touch.phone;
+  setQuality(c === 'high' ? true : c === 'mid' ? 'mid' : c === 'fast' ? false : touch.phone ? 'mid' : true); if (keep) gfx.set('nk_gfx', c);
+  for (const b of document.querySelectorAll('[data-gfx]')) b.setAttribute('aria-pressed', b.dataset.gfx === c);
+}
+for (const b of document.querySelectorAll('[data-gfx]')) b.addEventListener('click', () => chooseGraphics(b.dataset.gfx));
+{
+  const was = gfx.get('nk_gfx'), died = gfx.get('nk_street'); gfx.set('nk_street', null); chooseGraphics(['fast', 'mid', 'high'].includes(was) ? was : 'auto', false); if (died) setQuality(false);
+  renderer.domElement.addEventListener('webglcontextlost', () => gfx.set('nk_street', '1')); window.addEventListener('pagehide', () => gfx.set('nk_street', null));      // a normal goodbye; a crash does not say one
+}
 /* ------------------------------------------------------------ players and saved progress */
 let spot = null, played = 0;      // the last safe place to put the player back
 function noteSpot() {
@@ -2986,7 +3018,7 @@ function noteSpot() {
 function collect() {
   if (!state.started || state.dead) return null;
   noteSpot();
-  return { cash: state.cash, jobs: state.jobs, rep: state.rep, amb: state.amb, anger: state.anger, tax: state.tax, taxPaid: state.taxPaid, unrest: state.unrest, time: state.time, autoRun: state.autoRun, hq: touch.phone ? otherHq : state.hq,
+  return { cash: state.cash, jobs: state.jobs, rep: state.rep, amb: state.amb, anger: state.anger, tax: state.tax, taxPaid: state.taxPaid, unrest: state.unrest, time: state.time, autoRun: state.autoRun, hq: touch.phone ? otherHq : state.hq || !!state.mid,
     hp: Math.max(1, player.hp), wanted: state.hunt ? 0 : state.wanted, played, tokens: tokens.flatMap((t, i) => t.got ? [i] : []), skill: { ...skill }, rimba: rimba.stage, camps: Object.fromEntries(CAMPS.map(k => [k.key, k.stage])), ...spot };
 }
 // scenery left behind by finished patrols and cases
@@ -3008,7 +3040,7 @@ function applySave(v) {
   if (v.camps) for (const k of CAMPS) if (Object.prototype.hasOwnProperty.call(v.camps, k.key)) k.stage = v.camps[k.key];
   restoreScenery();
   otherHq = v.hq;
-  if (has('hq') && !touch.phone && v.hq !== state.hq) { perf.done = true; setQuality(v.hq); }
+  if (has('hq') && !touch.phone && !gfx.get('nk_gfx') && v.hq !== (state.hq || !!state.mid)) { perf.done = true; setQuality(v.hq); }
   if (v.pos) {
     const [x, z, h] = v.pos;
     if (isLand(x, z) && surfaceAt(x, z, 0.6) < 0.5) {
@@ -3023,7 +3055,7 @@ function applySave(v) {
 const describe = v => v.cash === undefined ? 'New game.' : `${rupiah(v.cash)} · ${v.jobs || 0} jobs · ♥ ${v.rep || 0} · ${(v.tokens || []).length}/${tokens.length} tokens · ${Math.floor((v.played || 0) / 60)} min played`;
 /* the menu: a main page with one big Play button, and a page each for the player, the radio and the controls */
 function showView(name) {
-  for (const [k, id] of [['home', 'vHome'], ['player', 'vPlayer'], ['radio', 'vRadio'], ['help', 'vHelp']]) $(id).hidden = k !== name;
+  for (const [k, id] of [['home', 'vHome'], ['player', 'vPlayer'], ['radio', 'vRadio'], ['set', 'vSet'], ['help', 'vHelp']]) $(id).hidden = k !== name;
   $('back').hidden = name === 'home'; el.overlay.scrollTop = 0;
 }
 const users = createUsers({ collect, apply: applySave, describe, changed: p => { $('hWho').textContent = p ? `${p.name} · ${p.info}` : 'New game'; } });
@@ -3070,18 +3102,19 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 /* -------------------------------------------------------------------- loop */
-let last = performance.now(), hudT = 0;
+let last = performance.now(), hudT = 0, street = 'idle';
 function frame(now) {
   requestAnimationFrame(frame);
   const last0 = last, dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (!state.paused && !perf.done && jalan.state !== 'loading' && vehicles.state !== 'loading') { perf.t += Math.min(250, now - last0); perf.n++; if (perf.t > 6000) { perf.done = true; if (perf.t / perf.n > 42) setQuality(false); } }
-  if (bm.on) drawBigMap(); else if (!state.paused) { update(dt); updateSky(dt); jalan.update(dt, state.hq, player.x, player.z, now - last0); played += dt; noteSpot(); users.tick(dt); } else if (!state.started) { camYaw += dt * 0.08; updateSky(0); }
+  if (!state.paused && !perf.done && jalan.state !== 'loading' && vehicles.state !== 'loading') { perf.t += Math.min(250, now - last0); perf.n++; if (perf.t > 6000) { perf.done = true; if (perf.t / perf.n > 42) setQuality(perf.t / perf.n > 90 ? false : 'mid'); } }
+  if (bm.on) drawBigMap(); else if (!state.paused) { update(dt); updateSky(dt); jalan.update(dt, state.hq || state.mid, player.x, player.z, now - last0); played += dt; noteSpot(); users.tick(dt); } else if (!state.started) { camYaw += dt * 0.08; updateSky(0); }
   updateCamera(dt);
   updateVehicles(dt);
   hudT += dt; if (hudT > 0.1) { hudT = 0; updateHUD(); }
   audio.update(dt, audioInfo());
   drawMap();
-  if (state.hq) { if (!jalan.render()) composer.render(); } else renderer.render(scene, camera);
+  if (state.hq) { if (!jalan.render()) composer.render(); } else if (!state.mid || !jalan.render(true)) renderer.render(scene, camera);
+  if (!state.paused) { keepUp(now - last0); if (jalan.state !== street) { street = jalan.state; gfx.set('nk_street', street === 'loading' ? '1' : null); } }
 }
 updateHUD();
 requestAnimationFrame(frame);

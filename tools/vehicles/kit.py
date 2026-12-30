@@ -124,7 +124,7 @@ def tube(name, pts, r, m, n=10, closed=False, mirror=False, caps=True, smooth=No
     P = A(pts, float); 
     if smooth: P = curve(P, smooth, closed)
     if closed and np.allclose(P[0], P[-1]): P = P[:-1]
-    k = len(P); r = np.broadcast_to(r, k); T = np.roll(P, -1, 0) - np.roll(P, 1, 0) if closed else np.gradient(P, axis=0); T /= np.linalg.norm(T, axis=1)[:, None]; up = A([0, 0, 1.0]) if abs(T[0][2]) < 0.9 else A([1.0, 0, 0]); u = np.cross(T[0], up); u /= np.linalg.norm(u); V = []; a = np.arange(n) / n * 2 * np.pi
+    k = len(P); r = np.broadcast_to(r if np.ndim(r) == 0 or len(r) == k else np.interp(np.linspace(0, 1, k), np.linspace(0, 1, len(r)), r), k); T = np.roll(P, -1, 0) - np.roll(P, 1, 0) if closed else np.gradient(P, axis=0); T /= np.linalg.norm(T, axis=1)[:, None]; up = A([0, 0, 1.0]) if abs(T[0][2]) < 0.9 else A([1.0, 0, 0]); u = np.cross(T[0], up); u /= np.linalg.norm(u); V = []; a = np.arange(n) / n * 2 * np.pi
     for i in range(k): u = u - T[i] * (u @ T[i]); u /= np.linalg.norm(u); v = np.cross(T[i], u); q = squash or (1, 1); V.append(P[i] + r[i] * (np.cos(a)[:, None] * u * q[0] + np.sin(a)[:, None] * v * q[1]))
     V = np.vstack(V); F = [(i * n + j, i * n + (j + 1) % n, ((i + 1) % k) * n + (j + 1) % n, ((i + 1) % k) * n + j) for i in range(k if closed else k - 1) for j in range(n)]
     if caps and not closed: F += [tuple(range(n))[::-1], tuple(range((k - 1) * n, k * n))]

@@ -4,7 +4,7 @@ const KEY = 'nk_touch', $ = id => document.getElementById(id);
 const read = () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
 const media = q => !!window.matchMedia && window.matchMedia(q).matches;
 
-export function createTouch({ stick, look, map, pause, places, travel }) {
+export function createTouch({ stick, look, map, pause, settings, places, travel }) {
   const phone = media('(pointer: coarse)'), able = phone || media('(any-pointer: coarse)');      // a phone or tablet; anything with a touch screen
   const layer = $('touch'), base = $('tStick'), knob = base.firstElementChild, mapUI = $('tMap'), held = new Map(), body = document.body.classList;
   const T = { phone, on: false }, saved = read();
@@ -22,12 +22,19 @@ export function createTouch({ stick, look, map, pause, places, travel }) {
   }
   const tap = (b, f) => { b.addEventListener('pointerdown', e => e.stopPropagation()); b.addEventListener('click', f); };
   for (const b of layer.querySelectorAll('.tkey')) tap(b, () => { send('keydown', b.dataset.key); send('keyup', b.dataset.key); });      // these open a panel: wait for the finger to lift, or it would also press what appears under it
-  tap($('tPause'), pause); tap($('tOnOff'), () => set(!T.on));
+  tap($('tPause'), pause); tap($('tSet'), settings); tap($('tOnOff'), () => set(!T.on));
+  /* everything that is not needed while driving sits behind one small button */
+  const panel = $('tPanel'), more = $('tMore'), fold = open => { panel.hidden = !open; more.setAttribute('aria-expanded', open); };
+  tap(more, () => fold(panel.hidden)); panel.addEventListener('pointerdown', e => e.stopPropagation()); panel.addEventListener('click', e => { if (e.target !== panel) fold(false); });
+  $('map').addEventListener('click', () => { if (T.on) { send('keydown', 'KeyP'); send('keyup', 'KeyP'); } });
+  const root = document.documentElement; $('tFull').hidden = !able || !document.fullscreenEnabled;      // only where the page it is shown in allows it
+  $('tFull').addEventListener('click', async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else { await root.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation?.lock?.('landscape'); } } catch (e) { /* the browser may refuse; the game goes on */ } });
+  document.addEventListener('fullscreenchange', () => { $('tFull').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; });
 
   /* left thumb: a joystick that appears where the thumb lands. Anywhere else: drag to look around. */
   const R = 46;
   layer.addEventListener('pointerdown', e => {
-    if (!T.on) return; e.preventDefault(); try { layer.setPointerCapture(e.pointerId); } catch (x) { /* already lifted */ }
+    if (!panel.hidden) fold(false); if (!T.on) return; e.preventDefault(); try { layer.setPointerCapture(e.pointerId); } catch (x) { /* already lifted */ }
     if (!thumb && e.clientX < innerWidth * 0.45 && e.clientY > innerHeight * 0.35) { thumb = { id: e.pointerId, x: e.clientX, y: e.clientY }; base.style.left = e.clientX - 60 + 'px'; base.style.top = e.clientY - 60 + 'px'; base.classList.add('live'); }
     else if (!eye) eye = { id: e.pointerId, x: e.clientX, y: e.clientY };
   });
@@ -71,7 +78,7 @@ export function createTouch({ stick, look, map, pause, places, travel }) {
   const name = code => ({ KeyU: 'SKILLS', KeyP: 'MAP', KeyR: 'RADIO' })[code] || (mode.names || {})[code] || (NAME[mode.kind] || {})[code] || code;
   T.update = m => {      // m = { kind: foot | car | air, show: {code: bool}, names: {code: text}, run, menu, map }
     mode = m; if (m.kind !== kind) { letGo(); kind = m.kind; layer.dataset.kind = kind; }
-    if ((m.menu || m.map) && (held.size || thumb || eye)) letGo();
+    if (m.menu || m.map) { if (held.size || thumb || eye) letGo(); if (!panel.hidden) fold(false); }
     mapUI.style.display = T.on && m.map ? 'block' : 'none';
     if (!T.on) return;
     for (const b of layer.querySelectorAll('.tb')) { const k = b.dataset.key, off = m.show[k] === false; if (b.hidden !== off) b.hidden = off; const t = k === 'KeyX' ? 'RUN' : name(k); if (b.textContent !== t) b.textContent = t; if (k === 'KeyX') b.classList.toggle('lit', m.run); }
