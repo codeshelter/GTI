@@ -11,7 +11,10 @@ def rider(kind):
     mat('shirt', (.85, .85, .85), .85); mat('skin', (.56, .36, .24), .55); mat('hair', (.035, .03, .03), .6); mat('trouser', (.13, .15, .20), .9); mat('shoe', (.09, .08, .08), .7); mat('straw', (.80, .68, .42), .8)
     hip, lean, k, hands, feet, head = {'car': ((-.36, .06, .62), -14, .95, [(-.205, .50, 1.05), (-.515, .50, 1.05)], [(-.27, .80, .37), (-.45, .72, .37)], 2), 'sedan': ((-.36, .06, .50), -16, .95, [(-.205, .49, .95), (-.515, .49, .95)], [(-.27, .80, .30), (-.45, .74, .30)], 3), 'ambulance': ((-.38, .85, .91), -8, .95, [(-.20, 1.38, 1.26), (-.56, 1.38, 1.26)], [(-.28, 1.56, .54), (-.47, 1.52, .54)], 2), 'truck': ((-.46, 1.93, 1.20), -8, .95, [(-.28, 2.48, 1.50), (-.64, 2.48, 1.50)], [(-.36, 2.70, .86), (-.55, 2.66, .86)], 2),
         'motor': ((0, -.30, .845), 7, .93, [(.300, .245, 1.035), (-.300, .245, 1.035)], [(.165, .03, .315), (-.165, .03, .315)], 0), 'bemo': ((-.24, .21, .755), -4, .80, [(-.115, .77, 1.02), (-.365, .77, 1.02)], [(-.15, .80, .48), (-.33, .78, .48)], 4),
-        'angkot': ((-.36, .69, .835), -6, .92, [(-.19, 1.20, 1.10), (-.53, 1.20, 1.10)], [(-.27, 1.34, .47), (-.45, 1.30, .47)], 2), 'becak': ((0, -.705, 1.115), 13, .98, [(.402, -.415, 1.118), (-.402, -.415, 1.118)], None, -4)}[kind]
+        'angkot': ((-.36, .69, .835), -6, .92, [(-.19, 1.20, 1.10), (-.53, 1.20, 1.10)], [(-.27, 1.34, .47), (-.45, 1.30, .47)], 2), 'becak': ((0, -.705, 1.115), 13, .98, [(.402, -.415, 1.118), (-.402, -.415, 1.118)], None, -4),
+        'onthel': ((0, -.360, 1.045), 6, .96, [(.262, .085, 1.075), (-.262, .085, 1.075)], None, -2), 'delman': ((-.24, .56, 1.145), 5, .95, [(-.145, .935, 1.22), (-.335, .935, 1.22)], [(-.15, 1.02, .775), (-.34, 1.00, .775)], -2), 'pedati': ((0, .70, 1.135), 7, .95, [(.10, 1.05, 1.25), (-.13, 1.04, 1.22)], [(.13, 1.10, .72), (-.13, 1.08, .72)], -4),
+        'bentor': ((0, -.30, .845), 7, .93, [(.300, .245, 1.035), (-.300, .245, 1.035)], [(.165, .03, .315), (-.165, .03, .315)], 0), 'sport': ((-.36, -.12, .385), -24, .93, [(-.205, .34, .80), (-.515, .34, .80)], [(-.27, .74, .33), (-.45, .68, .33)], 4)}[kind]
+    wear = {'motor': 'helmet', 'bentor': 'helmet', 'becak': 'hat', 'pedati': 'hat', 'delman': 'cloth', 'onthel': 'cloth'}.get(kind, 'hair')
     H = A(hip); R = turn('x', -lean); J = lambda x, s, z: H + R @ (A([x, s, z]) * k); neck = J(0, 0, .50); hd = neck + turn('x', -head) @ A([0, .018, .165]) * k; fw = lambda x, s, z: hd + turn('x', -head) @ (A([x, s, z]) * k)
     sh = [J(sx * .185, 0, .455) for sx in (1, -1)]; el = [joint(a, h, .285 * k, .265 * k, (sx * .55, -.25, -1)) for a, h, sx in zip(sh, hands, (1, -1))]
     wob = lambda x, s, z: .0035 * np.sin(31 * z + 9 * s + 5 * x) * np.sin(17 * x + 23 * s) + .002 * np.sin(60 * z + 20 * x)
@@ -29,14 +32,17 @@ def rider(kind):
         for a, e, h in zip(sh, el, hands): h = A(h); u = (h - e) / np.linalg.norm(h - e); f = np.minimum(f, rmin(rmin(cap(p, a + (e - a) * .6, e, .045 * k, .040 * k), cap(p, e, h - u * .05 * k, .041 * k, .027 * k), .01), ell(p, h, A([.036, .046, .042]) * k), .02))
         return f
     pts = [*sh, *el, *map(A, hands), H, hd + A([0, 0, .1])]; blob('rd_shirt', shirt, [*sh, *el, H], 'shirt'); blob('rd_skin', body, pts, 'skin', .10, .0065)
-    if kind == 'motor':      # full-face-open helmet with a clear shield
+    if wear == 'helmet':      # full-face-open helmet with a clear shield
         mat('helmet', (.80, .10, .09), .2, coat=1); mat('visor', (.10, .12, .13), .0, trans=1); e = lambda p, g: ell(p, fw(0, -.012, .035), A([.105 + g, .128 + g, .122 + g]) * k); hole = lambda x, s, z: rmax(poly(loc2(x, s, z)[1], loc2(x, s, z)[2], [(.035, -.25), (.055, -.045), (.045, .075), (.30, .085), (.30, -.25)], .02), np.abs(x) - 1, .01)
         loc2 = lambda x, s, z: [sum(turn('x', -head)[j, i] * (v - hd[j]) for j, v in enumerate((x, s, z))) / k for i in range(3)]
         blob('rd_helmet', lambda x, s, z: rmax(rmax(e((x, s, z), 0), -e((x, s, z), -.016), .004), rmax(-hole(x, s, z), fw(0, 0, -.095)[2] - z, .006), .006), [hd], 'helmet', .19, .0065)
         Vz = solid(lambda x, s, z: e((x, s, z), .003), hd - .2, hd + .2, .0085, 3); Vz = Vz.cut(lambda x, s, z: np.maximum(poly(loc2(x, s, z)[1], loc2(x, s, z)[2], [(.045, -.055), (.035, .088), (.30, .098), (.30, -.055)], .015), 0 * x - 1))[1]; put('rd_visor', Vz.V, Vz.F, 'visor', Vz.normals())
         for sx in (1, -1): lathe('rd_pivot', [(0, .008), (.016, .006), (.018, 0)], 'dark', tuple(fw(sx * .107, .005, .045)), 16, 'x', side=sx)
-    elif kind != 'becak':
+    elif wear in ('hair', 'cloth'):
         hair = lambda x, s, z: rmax(ell((x, s, z), fw(0, -.016, .038), A([.084, .103, .098]) * k), -(ell((x, s, z), fw(0, .115, -.035), A([.10, .115, .095]) * k)), .012); blob('rd_hair', hair, [hd], 'hair', .14, .006)
+        if wear == 'cloth':      # blangkon: the folded batik head cloth, with the knot at the back
+            mat('batik', (.20, .115, .060), .8); mat('batik2', (.62, .45, .22), .8); cl = lambda x, s, z: rmin(rmin(rmax(ell((x, s, z), fw(0, -.014, .048), A([.092, .112, .094]) * k), fw(0, 0, .048)[2] + .10 * (s - hd[1]) - z, .010), ell((x, s, z), fw(0, -.118, .045), A([.030, .026, .026]) * k), .012), ell((x, s, z), fw(0, .066, .085), A([.052, .040, .018]) * k), .012)
+            K = solid(cl, hd - .15, hd + .19, .006, 3); a, b = K.cut(lambda x, s, z: np.sin(210 * (x + .6 * z)) * np.sin(210 * (s - .6 * z)) - .62); put('rd_cloth', b.V, b.F, 'batik', b.normals()); put('rd_cloth', a.V, a.F, 'batik2', a.normals())
     else:      # woven sun hat
         lathe('rd_hat', [(0, .125), (.05, .108), (.12, .070), (.20, .022), (.235, .002), (.236, -.002), (.20, .012), (.12, .058), (.07, .080), (0, .085)], 'straw', tuple(fw(0, -.01, .055)), 40, 'z'); blob('rd_hair', lambda x, s, z: rmax(rmax(ell((x, s, z), fw(0, -.016, .038), A([.083, .102, .097]) * k), -(ell((x, s, z), fw(0, .115, -.035), A([.10, .115, .095]) * k)), .01), z - fw(0, 0, .10)[2], .005), [hd], 'hair', .14, .006)
     for sx in (1, -1): lathe('rd_eye', [(0, .010 * k), (.007 * k, .007 * k), (.010 * k, 0)], 'hair', tuple(fw(sx * .031, .083, .012)), 12, 's'); a, b = fw(sx * .016, .094, .030), fw(sx * .050, .080, .029); tube('rd_brow', [a, (a + b) / 2 + A([0, .003, .004]), b], .0035 * k, 'hair', 6)

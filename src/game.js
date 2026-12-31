@@ -1467,7 +1467,7 @@ function animateCar(c, dt, d) {
     const a = c.spin / w.userData.r, st = w.userData.steer * c.steer * 0.5;
     if (w.userData.q0) w.quaternion.copy(w.userData.q0).multiply(tmpQ.setFromEuler(tmpE.set(a, st, 0))); else w.rotation.set(a, st, 0);
   }
-  if (c.coach) vehicles.animate(c);
+  if (c.coach) vehicles.animate(c, dt);
   if (c.legs) { const amp = 0.55 * Math.min(1, c.speed / 2.5), ph = c.spin * 2.2; c.legs.forEach((l, k) => { l.rotation.x = Math.sin(ph + (k === 0 || k === 3 ? 0 : Math.PI)) * amp; }); }
   if (c.door) {
     let a = 0; if (c.doorT > 0) { c.doorT -= dt; a = Math.sin(Math.PI * clamp(1 - c.doorT / 0.75, 0, 1)) * 1.15; }
@@ -1614,7 +1614,7 @@ let camYaw = Math.PI / 2, camPitch = 0.28, camDist = 6, mouseIdle = 9;
 // population
 const trafficMix = ['motor', 'motor', 'motor', 'motor', 'motor', 'sedan', 'sedan', 'sedan', 'angkot', 'angkot', 'angkot', 'taksi', 'sport'];
 const TRAD_COLS = [0xd7263d, 0x1e6fd9, 0xf4b942, 0x1b998b, 0xe8552d, 0x2fae4e];
-const colorFor = t => SPECS[t].trad ? mpick(TRAD_COLS) : t === 'motor' ? mpick(MOTOR_COLS) : t === 'angkot' ? mpick(ANGKOT_COLS) : t === 'taksi' ? 0x2f7fd6 : t === 'polisi' || t === 'ambulans' ? 0xf2f2f2 : mpick(CAR_COLS);
+const colorFor = t => t === 'onthel' ? mpick([0x0c0d0e, 0x0c0d0e, 0x0c0d0e, 0x10261c, 0x3a0d10, 0x101c38]) : SPECS[t].trad ? mpick(TRAD_COLS) : t === 'motor' ? mpick(MOTOR_COLS) : t === 'angkot' ? mpick(ANGKOT_COLS) : t === 'taksi' ? 0x2f7fd6 : t === 'polisi' || t === 'ambulans' ? 0xf2f2f2 : mpick(CAR_COLS);
 for (let k = 0; k < 46; k++) { const t = trafficMix[k % trafficMix.length]; makeCar(t, colorFor(t), 'traffic'); }
 for (const t of ['becak', 'becak', 'becak', 'onthel', 'onthel', 'onthel', 'delman', 'delman', 'bemo', 'bemo', 'bentor', 'bentor', 'pedati']) makeCar(t, colorFor(t), 'traffic');
 for (let k = 0; k < 3; k++) makeCar('polisi', 0xf2f2f2, 'traffic');
@@ -2983,11 +2983,21 @@ window.addEventListener('resize', () => jalan.size());
 vehicles = createVehicles({ sirens: [redMat, blueMat], scene, camera, renderer, cars, specs: SPECS, shirt: () => mpick(SHIRT) }); const roadGlow = new THREE.Color();
 function updateVehicles(dt) { roadGlow.copy(sun.color).multiplyScalar(sun.intensity * Math.max(0, trueSun.y) * 0.03).add(tmpC.copy(hemi.color).multiplyScalar(hemi.intensity * 0.03)); vehicles.update(dt, state.hq ? 2 : state.mid ? 1 : 0, state.nightF || 0, roadGlow); }      // light thrown back by the road
 /* the detailed people: what they do, whom they look at, and the player on the motorbike */
-const eyeOf = new THREE.Vector3(), SADDLE = { seat: [0.845, -0.25], hands: [[0.30, 1.035, 0.285], [-0.30, 1.035, 0.285]], feet: [[0.165, 0.315, 0.05], [-0.165, 0.315, 0.05]] }, rideM = new THREE.Matrix4(); let riding = null;
+const eyeOf = new THREE.Vector3(), rideM = new THREE.Matrix4(); let riding = null;
+// where you sit on the open vehicles: seat [up, forward], hands and feet [left, up, forward]
+const SADDLE = {
+  motor: { side: 0, seat: [0.845, -0.25], hands: [[0.30, 1.035, 0.285], [-0.30, 1.035, 0.285]], feet: [[0.165, 0.315, 0.05], [-0.165, 0.315, 0.05]], lean: 0.12 },
+  bentor: { side: 0, seat: [0.845, -0.792], hands: [[0.3, 1.035, -0.257], [-0.3, 1.035, -0.257]], feet: [[0.165, 0.315, -0.492], [-0.165, 0.315, -0.492]], lean: 0.12 },
+  delman: { side: -0.24, seat: [1.125, -0.492], hands: [[0.095, 1.22, -0.117], [-0.095, 1.22, -0.117]], feet: [[0.11, 0.77, -0.052], [-0.11, 0.77, -0.072]], lean: 0.05 },
+  pedati: { side: 0, seat: [1.115, 0.04], hands: [[0.1, 1.25, 0.39], [-0.13, 1.22, 0.38]], feet: [[0.13, 0.7, 0.44], [-0.13, 0.7, 0.42]], lean: 0.1 },
+  onthel: { side: 0, seat: [1.0, -0.325], hands: [[0.262, 1.075, 0.095], [-0.262, 1.075, 0.095]], feet: [[0.147, 0, 0.01], [-0.147, 0, 0.01]], lean: 0.1, pedals: 1 },
+  becak: { side: 0, seat: [1.085, -0.599], hands: [[0.402, 1.118, -0.309], [-0.402, 1.118, -0.309]], feet: [[0.14, 0, 0.106], [-0.14, 0, 0.106]], lean: 0.14, pedals: 1, pivot: -0.024 } };
 function updatePeople(dt) {
-  const pm = player.mesh, c = player.car, on = pm.body && c && c.spec.key === 'motor' && c.coach && c.rider && !state.dead ? c : null;
+  const pm = player.mesh, c = player.car, on = pm.body && c && SADDLE[c.spec.key] && c.coach && c.rider && !state.dead ? c : null;
   if (riding && riding !== on) { pm.g.rotation.set(0, player.h, 0); pm.mode = undefined; if (player.car) pm.g.visible = false; if (player.car === riding && riding.rider) riding.rider.visible = true; }
-  if (on) { on.rider.visible = false; pm.g.visible = true; on.g.updateMatrixWorld(); rideM.copy(on.chassis.matrixWorld); pm.g.position.setFromMatrixPosition(rideM); pm.g.quaternion.setFromRotationMatrix(rideM); pm.mode = 'ride'; Object.assign(pm, SADDLE); pm.leanF = 0.12 + Math.min(0.2, on.speed * 0.006); } riding = on;
+  if (on) { on.rider.visible = false; pm.g.visible = true; on.g.updateMatrixWorld(); rideM.copy(on.chassis.matrixWorld); const q = SADDLE[on.spec.key]; pm.g.position.set(q.side, 0, 0).applyMatrix4(rideM); pm.g.quaternion.setFromRotationMatrix(rideM); pm.mode = 'ride'; pm.seat = q.seat; pm.hands = q.hands; pm.feet = q.feet; pm.leanF = q.lean + Math.min(0.2, on.speed * 0.006);
+    if (q.pedals) q.feet.forEach((f, i) => { const p = on.coach.pedals[i].position; f[1] = p.y + 0.014; f[2] = p.z - 0.07; });      // feet go round with the pedals
+    if (q.pivot !== undefined) { const a = on.coach.front.rotation.y; q.grip ||= q.hands.map(h => [...h]); q.grip.forEach(([x, y, z], i) => { q.hands[i] = [x * Math.cos(a) + (z - q.pivot) * Math.sin(a), y, q.pivot + (z - q.pivot) * Math.cos(a) - x * Math.sin(a)]; }); } } riding = on;
   eyeOf.set(player.x, player.y + 1.6, player.z); let talker = null, td = 5; for (const p of peds) { const m = p.m, d = dist2(p.x, p.z, player.x, player.z), near = d < 7 && !c && p.st !== 'down'; m.talk = p.talk > 0; m.fear = p.flee > 0 && p.st !== 'down'; m.eyes = near && !m.fear ? eyeOf : null; m.face = m.fear ? { wow: 1 } : p.st === 'down' ? { sad: 1 } : m.talk ? { smile: 0.5 } : near ? { smile: 0.7 } : null; if (near && d < td) { td = d; talker = p; } }
   for (const o of officers) { o.m.eyes = eyeOf; o.m.mode = o.climb ? 'climb' : undefined; } for (const m of [muaraObj.clerk, muaraObj.regent]) if (m) m.eyes = dist2(m.g.position.x, m.g.position.z, player.x, player.z) < 7 ? eyeOf : null;
   pm.eyes = talker ? (pm.see ||= new THREE.Vector3()).set(talker.x, talker.y + 1.55, talker.z) : null; pm.face = state.dead ? null : state.wanted > 1 ? { wow: 0.35 } : talker && talker.talk > 0 ? { smile: 0.8 } : player.hp < 30 ? { sad: 0.7 } : { smile: 0.12 };

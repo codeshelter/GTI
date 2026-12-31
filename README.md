@@ -27,7 +27,8 @@ Open `index.html` in a desktop browser (double-click works, no server needed) an
 - Left-hand traffic with motor scooters, angkot, taxis, sedans and sports cars
 - Traditional Indonesian vehicles from across the centuries, all rideable: pedati sapi (ox cart, ancient tradition),
   delman (horse cart, 19th century), sepeda onthel (colonial era), becak (1930s), bemo (1960s) and bentor (today).
-  They share the roads with modern traffic, and one of each is parked beside the alun-alun
+  They share the roads with modern traffic, and one of each is parked beside the alun-alun. Horse and oxen walk and trot with
+  their hooves planted on the road, and your own character sits in the saddle or on the driver's bench
 - **Hutan Lindung Rimba Kirana**: a protected rainforest and peat swamp west of the city (follow the dirt road out of the west side,
   or the lime dot on the minimap), with a ranger post, a customary-forest village, an illegal logging camp, an illegal oil-palm
   estate and burnt peat

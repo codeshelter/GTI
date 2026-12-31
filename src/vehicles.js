@@ -1,10 +1,11 @@
-// The detailed vehicles: motorbike, family car, taxi, police car, ambulance, angkot, bemo, becak and timber truck. Loads their files, builds each one from a few pieces and picks the level of detail.
+// The detailed vehicles: motorbike, family car, taxi, police car, ambulance, angkot, bemo, becak, timber truck, sports car, bentor, delman, ox cart and bicycle. Loads their files, builds each one from a few pieces and picks the level of detail.
 // Until the files are in (or when the game is opened by double-click) the simple built-in shapes stay.
 import * as THREE from 'three';
-const DIR = 'vehicles/', KEYS = { motor: 'motor', sedan: 'car', angkot: 'angkot', taksi: 'taxi', polisi: 'police', ambulans: 'ambulance', bemo: 'bemo', becak: 'becak', truk: 'truck' };
-const HINGE = { car: -0.80, bemo: -0.57, angkot: -0.74, taxi: -0.80, police: -0.80, ambulance: -0.83, truck: -0.90 };
-// where the becak turns and is pedalled (forward, up), before centring
-const PIVOT = -0.13, CRANK = [-0.52, 0.315], ARM = 0.165, HIP = [-0.705, 1.105], THIGH = 0.43, SHIN = 0.44;
+const DIR = 'vehicles/', KEYS = { motor: 'motor', sedan: 'car', angkot: 'angkot', taksi: 'taxi', polisi: 'police', ambulans: 'ambulance', bemo: 'bemo', becak: 'becak', truk: 'truck', sport: 'sport', bentor: 'bentor', delman: 'delman', pedati: 'pedati', onthel: 'onthel' };
+const HINGE = { car: -0.80, bemo: -0.57, angkot: -0.74, taxi: -0.80, police: -0.80, ambulance: -0.83, truck: -0.90, sport: -0.86 };
+// where the becak turns and is pedalled (forward, up), before centring; the bicycle's numbers come with its file
+const PIVOT = -0.13, BECAK = { at: [-0.52, 0.315], hip: [-0.705, 1.105], x: 0.085, r: 0.330, ratio: 2.32 }, ARM = 0.165, THIGH = 0.43, SHIN = 0.44;
+const { sin, cos, hypot, acos, atan2, min, max, abs, PI } = Math, ease = (a, b, x) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 const U = { night: { value: 0 }, road: { value: new THREE.Color(0.05, 0.05, 0.05) } };
 
 /* one material for everything solid: colour, shine and lamps come with the points, only the paint colour differs */
@@ -65,8 +66,10 @@ export function createVehicles({ scene, camera, renderer, cars, specs, shirt, si
     const n = KEYS[key], r = await fetch(DIR + n + '.json'); if (!r.ok) throw Error(`${n}: ${r.status}`); const J = await r.json(); await pause();
     const s = atob(J.data), u = new Uint8Array(s.length); for (let i = 0; i < u.length; i++) u[i] = s.charCodeAt(i); J.data = null; const bin = new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
     if (n === 'becak' && !art) { const im = new Image(); im.src = DIR + 'becak.webp'; await im.decode(); const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; art = new THREE.MeshStandardMaterial({ name: 'art', map: t, roughness: 0.4, side: THREE.DoubleSide }); }
-    await pause(); return { n, J, lod: shapes(J, bin) };
+    await pause(); const lod = shapes(J, bin); if (J.beast) for (const l of [0, 1]) nod(lod[l].beast, J.beast.nod); return { n, J, lod };
   }
+  // the animal's head goes up and down: a second set of places for its points, bent at the root of the neck
+  function nod(g, [z0, y0, a, b]) { const P = g.attributes.position.array, D = new Float32Array(P.length); for (let i = 0; i < P.length; i += 3) { const t = 0.10 * ease(a, b, P[i + 2]), y = P[i + 1] - y0, z = P[i + 2] - z0; D[i + 1] = y * cos(t) - z * sin(t) - y; D[i + 2] = z * cos(t) + y * sin(t) - z; } g.morphAttributes.position = [new THREE.BufferAttribute(D, 3)]; g.morphTargetsRelative = true; }
   self.start = async () => {
     if (self.state !== 'idle') return; if (location.protocol === 'file:' || typeof DecompressionStream === 'undefined') { self.state = 'failed'; self.error = 'opened as a file'; return; }
     self.state = 'loading'; let ok = 0;
@@ -88,26 +91,43 @@ export function createVehicles({ scene, camera, renderer, cars, specs, shirt, si
     for (const m of [...c.g.children]) c.g.remove(m); ch.name = 'chassis'; c.g.add(ch); ch.add(fire); c.chassis = ch;
     const mesh = (part, to, mat) => { const m = new THREE.Mesh(L[part], mat); m.userData.part = part; m.userData.mat = mat; m.castShadow = !part.endsWith('~'); m.receiveShadow = true; m.renderOrder = part.endsWith('~') ? 2 : 0; to.add(m); all.push(m); return m; };
     const set = (part, to, mat = paint(c.color)) => { const a = [mesh(part, to, mat)]; if (L[part + '~']) a.push(mesh(part + '~', to, glass)); if (L[part + '#']) a.push(mesh(part + '#', to, art)); return a; };
-    const k = c.coach = { lib, all, at: -1, stiff: n === 'becak' ? 0.15 : 1 }; c.wheels = []; c.legs = null; c.door = null; c.paint = [];
+    const k = c.coach = { lib, all, at: -1, stiff: J.beast || n === 'becak' ? 0.15 : 1, gait: Math.random(), was: c.spin || 0 }; c.wheels = []; c.legs = null; c.door = null; c.paint = [];
     c.body = set('body', ch)[0]; c.body.name = 'body'; c.paint.push(c.body); let holder = c.g;
     if (L.front) { const z = PIVOT - J.shift, f = k.front = new THREE.Group(), i = new THREE.Group(); f.position.z = z; i.position.z = -z; f.add(i); ch.add(f); c.paint.push(set('front', i)[0]); holder = i; }
     if (L.door) { const d = c.door = new THREE.Group(), i = new THREE.Group(); d.name = 'door_r'; d.position.set(HINGE[n], 0, J.hinge[1]); i.position.set(-HINGE[n], 0, -J.hinge[1]); d.add(i); ch.add(d); c.paint.push(set('door', i)[0]); }
     for (const [i, x, z, r, st] of J.wheels) { const [w] = set('wheel' + i, L.front ? (z > 0 ? holder : ch) : c.g, paint(0xffffff)); w.rotation.order = 'YXZ'; w.position.set(x, r, z); if (x < 0) w.scale.x = -1; w.userData.r = r; w.userData.steer = st; w.name = `wheel_${z > 0 ? 'f' : 'r'}${x > 0 ? 'l' : x < 0 ? 'r' : ''}`; c.wheels.push(w); }
     const rd = c.rider = new THREE.Group(), cloth = paint(c.shirt || (c.shirt = shirt())); rd.name = 'rider'; ch.add(rd); set('rider', rd, cloth);
     if (L.sirr) { mesh('sirr', ch, sirens[0]); mesh('sirb', ch, sirens[1]); }      // the flashing lights belong to the game: they blink during a chase
-    if (L.crank) { k.crank = set('crank', ch, paint(0xffffff))[0]; k.crank.position.set(0, CRANK[1], CRANK[0] - J.shift); k.pedals = [1, -1].map(s => { const [p] = set('pedal', ch, paint(0xffffff)); p.scale.x = s; return p; }); k.legs = [1, -1].map(s => [set('thigh', rd, cloth)[0], set('shin', rd, cloth)[0], s]); pedal(c, 0); }
+    if (L.crank) { k.crank = set('crank', ch, paint(0xffffff))[0]; const p = J.pedal || BECAK; k.crank.position.set(0, p.at[1], p.at[0] - J.shift); k.pedals = [1, -1].map(s => { const [p] = set('pedal', ch, paint(0xffffff)); p.scale.x = s; return p; }); k.legs = [1, -1].map(s => [set('thigh', rd, cloth)[0], set('shin', rd, cloth)[0], s]); pedal(c, 0); }
+    if (L.beast) k.beasts = J.beast.at.map(([x, z]) => { const g = new THREE.Group(), hide = paint(0xffffff); g.position.set(x, 0, z); g.name = 'beast'; c.g.add(g); const [body] = set('beast', g, hide), [tail] = set('tail', g, hide); tail.position.set(J.beast.tail[0], J.beast.tail[2], J.beast.tail[1]);
+      const legs = J.beast.legs.flatMap(q => [1, -1].map(s => { const [up] = set(q[0] + 'a', g, hide), [lo] = set(q[0] + 'b', g, hide); up.scale.x = lo.scale.x = s; up.position.set(s * q[1], q[3], q[2]); return { q, s, up, lo }; })); return { g, body, tail, legs }; });
+    if (k.beasts) walk(c, 0);
     for (const m of all) if (wreck) m.material = wreckMat; rd.visible = driven; detail(c, 2);
   };
   function detail(c, l) { const k = c.coach; if (k.at === l) return; k.at = l; const L = k.lib.lod[l]; for (const m of k.all) { const g = L[m.userData.part]; if (g) m.geometry = g; m.visible = !!g; } }
 
   /* crank, pedals and the driver's legs */
   function pedal(c, spin) {
-    const k = c.coach, z0 = k.lib.J.shift, a = spin / 0.330 / 2.32; k.crank.rotation.x = a;
-    k.pedals.forEach((p, i) => { const s = i ? -1 : 1, t = (i ? -35 : 145) * Math.PI / 180 - a, y = CRANK[1] + ARM * Math.sin(t), z = CRANK[0] + ARM * Math.cos(t); p.position.set(s * 0.085, y, z - z0);
+    const k = c.coach, z0 = k.lib.J.shift, W = k.lib.J.pedal || BECAK, CRANK = W.at, HIP = W.hip, a = spin / W.r / W.ratio; k.crank.rotation.x = a;
+    k.pedals.forEach((p, i) => { const s = i ? -1 : 1, t = (i ? -35 : 145) * Math.PI / 180 - a, y = CRANK[1] + ARM * Math.sin(t), z = CRANK[0] + ARM * Math.cos(t); p.position.set(s * W.x, y, z - z0);
       const [th, sh] = k.legs[i], ty = y + 0.094, tz = z - 0.07, dy = ty - HIP[1], dz = tz - HIP[0], D = Math.min(Math.hypot(dy, dz), THIGH + SHIN - 0.002), base = Math.atan2(dz, -dy), A = Math.acos((THIGH * THIGH + D * D - SHIN * SHIN) / (2 * THIGH * D)), up = base + A, ky = HIP[1] - THIGH * Math.cos(up), kz = HIP[0] + THIGH * Math.sin(up);
       th.position.set(s * 0.115, HIP[1], HIP[0] - z0); th.rotation.x = -up; sh.position.set(s * 0.125, ky, kz - z0); sh.rotation.x = -Math.atan2(tz - kz, ky - ty); });
   }
-  self.animate = (c, near) => { const k = c.coach; if (k.front) k.front.rotation.y = c.steer * 0.42; if (k.crank && k.at < 2) pedal(c, c.spin || 0); };
+  /* the animals: every hoof stays where it touches the road while the body passes over it, then swings forward. Slow is a walk (one leg after the other), faster a trot (two and two) */
+  const BEAT = { walk: [0.25, 0.75, 0, 0.5], trot: [0, 0.5, 0.5, 0] };      // front left, front right, back left, back right
+  function walk(c, dt) {
+    const k = c.coach, B = k.lib.J.beast, v = abs(c.vF || 0), go = ease(0.02, 0.5, v), t = ease(1.6, 2.6, v), S = v < 2 ? B.stride * (0.75 + 0.15 * v) : B.stride * (1.05 + 0.24 * (v - 2)), duty = min(0.62 - 0.12 * t, 0.70 / S), ds = (c.spin || 0) - k.was; k.was = c.spin || 0; k.gait += ds / S; k.time = (k.time || 0) + dt;
+    k.beasts.forEach((b, n) => {
+      const g = k.gait + n * 0.37, A = S * duty / 2 * go, beat = 4 * PI * g, w = k.time * 1.3 + n * 2;
+      b.g.position.y = go * (0.006 + 0.014 * t) * sin(beat); b.body.rotation.x = go * (0.010 - 0.004 * t) * sin(beat / 2 + 1); if (b.body.morphTargetInfluences) b.body.morphTargetInfluences[0] = go * (0.45 - 0.2 * t) * sin(beat + 0.8) + (1 - go) * (0.35 * sin(w * 0.35) + 0.25); b.tail.rotation.set(0.10 * go + 0.25 * t, 0, 0.13 * sin(w) + 0.07 * sin(w * 2.7));
+      b.legs.forEach(({ q, up, lo }, i) => {
+        const [, , s, z, a, l, st, off, d] = q; let p = g + BEAT.walk[i] + (BEAT.trot[i] - BEAT.walk[i]) * t; p -= Math.floor(p); let f, h = 0; if (p < duty) f = A - 2 * A * p / duty; else { const u = (p - duty) / (1 - duty); f = -A + 2 * A * ease(0, 1, u); h = B.lift * (1 + 0.5 * t) * sin(PI * u) * go; } h += 0.05 * abs(f) - b.g.position.y;
+        const dz = st + f + off - s, dy = h - z, H = hypot(dz, dy), L = hypot(l, off), D = min(H, (a + L) * 0.999), u = atan2(dz, -dy) + d * acos(min(1, max(-1, (a * a + D * D - L * L) / (2 * a * D)))), ky = z - a * cos(u), kz = s + a * sin(u);
+        up.rotation.x = -u; lo.position.set(up.position.x, ky, kz); lo.rotation.x = -(atan2(s + dz / H * D - kz, ky - z - dy / H * D) - atan2(off, l));
+      });
+    });
+  }
+  self.animate = (c, dt = 0) => { const k = c.coach; if (k.front) k.front.rotation.y = c.steer * 0.42; if (k.crank && k.at < 2) pedal(c, c.spin || 0); if (k.beasts && k.at < 2) walk(c, dt); };
 
   self.update = (dt, hq, night, road) => {
     U.night.value = night; U.road.value.copy(road); if ((pickT -= dt) > 0) return; pickT = 0.1; const p = camera.position, near = [0, 9, 15][hq], mid = [24, 36, 48][hq];
