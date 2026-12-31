@@ -211,6 +211,53 @@ The mission texts are written from general knowledge of these issues and have no
 
 **Data and licence.** `src/nusantara.js` holds province outlines generated from the Overture Maps release 2026-12-16.0 (divisions), built on **© OpenStreetMap contributors** data, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/). `tools/` has the scripts that fetch and convert the map data.
 
+## The living islands — weather, disasters and relief work
+
+The Indonesian archipelago (`P` → an island, or **Where help is needed now**) has 67 towns with regional houses, 52 trunk roads with traffic, warungs, and people who
+work, talk about their own island, put up umbrellas in the rain and mostly sleep at night. 27 places show a real problem of 2025 and 2026:
+
+| Problem | Where | What it does to you |
+|---|---|---|
+| Floods and tidal floods | Aceh Tamiang, Demak, and low city districts when it rains | Deep water slows and pushes you, engines stall and take damage |
+| Landslides | Lima Puluh Kota, Trans-Papua | Rocks roll down the slope, more of them in rain |
+| Forest and peat fires | Riau, Sebangau, Ketapang | Flames burn; smoke hurts your lungs unless you wear a mask or sit in a closed car |
+| Illegal logging and clearing | Kerumutan, Mentawai, Merauke | Trees fall after a shout of "AWAS!" |
+| Mines | Bangka (tin), Bukit Soeharto (coal), Morowali and Weda (nickel), Buru and Nabire (gold) | Walls collapse, blasting, trucks, poisoned ponds |
+| Volcanoes | Sinabung, Anak Krakatau, Merapi, Semeru, Lewotobi, Ibu | Rocks land in the red rings, ash hurts lungs and aircraft engines |
+| Earthquake and sea surge | Bitung, Flores, Ambon, Jayapura | When it shakes, climb at once: the sea comes 25 seconds later |
+| Drought | Nagekeo, Sumba | Thirst: drink at a warung or you slow down |
+| Rubbish | Suwung, Bali | The heaps slow you and the fumes hurt |
+
+- **Weather** follows the climate of where you are: rain, thunderstorms (lightning prefers high places; a closed car is safe), smoke haze, dry heat. Wet roads have less grip, storms push aircraft.
+- **Help**: each place has three green rings. Stand in one and press `E` for a few seconds. All three done pays Rp 500.000 in all and ♥ +3, calms the place for four minutes and improves that island.
+- **Island condition** (the percentage on the map) slowly falls when nobody helps. A stripped island floods deeper. It is saved with your progress.
+- **Warung**: water and a mask are free, a meal costs money. In Papua a meal costs more, because goods come by plane.
+
+Positions are real (1 unit = 1.5 km), but the places are small stand-ins and the timing is a game's, not a forecast. No real company or official is named. Some figures come from advocacy groups or
+companies. `src/pulau.js` holds the places, facts, towns and roads, `src/alam.js` the weather and disasters, and `node test/alam.mjs` checks them (`world`, `danger`, `water` or `help` runs one part).
+
+Sources, read in December 2026: [BNPB](https://www.bnpb.go.id/berita/perkembangan-situasi-dan-penanganan-bencana-di-indonesia-pada-23-desember-2026),
+[Mongabay, revoked permits](https://news.mongabay.com/2026/01/indonesia-revokes-forest-and-mine-permits-over-role-in-deadly-sumatra-landslides/),
+[Jakarta Post, Riau](https://www.thejakartapost.com/indonesia/2026/08/29/illegal-logging-persists-in-riau-as-wildfires-sweep-province),
+[The Star, Bangka](https://www.thestar.com.my/aseanplus/aseanplus-news/2026/02/04/six-killed-in-landslide-at-illegal-tin-mine-in-indonesia039s-bangka-region),
+[Mongabay Indonesia, Kelabat bay](https://mongabay.co.id/2026/07/15/nelayan-menanti-keseriusan-pemerintah-setop-tambang-timah-di-teluk-kelabat/),
+[GoodStats, volcanoes](https://goodstats.id/article/daftar-gunung-api-yang-paling-sering-erupsi-2026-U3ZvH),
+[NU Online, volcano alert levels](https://nu.or.id/nasional/lima-gunung-api-berstatus-siaga-aktivitas-anak-krakatau-hingga-semeru-masih-terpantau-hyiIq),
+[Metro TV, volcanoes](https://www.metrotvnews.com/read/N0BCgxGB-three-indonesian-volcanoes-at-alert-level-here-s-the-latest-activity),
+[CNBC Indonesia, Demak](https://www.cnbcindonesia.com/news/20260504153630-4-732062/horor-kondisi-pantura-ahy-tunjukkan-tanah-di-demak-turun-20-cm-tahun/amp),
+[Bisnis, Kalimantan fires](https://kabar24.bisnis.com/read/20261013/15/2012121/bnpb-karhutla-di-kalimantan-hingga-51389-hektare),
+[Mongabay Indonesia, haze](https://mongabay.co.id/2026/11/09/kebakaran-hutan-masih-membara-ini-fakta-dan-dampaknya/amp/),
+[Investortrust, Bukit Soeharto](https://investortrust.id/national/114719/satgas-pkh-tertibkan-dan-kuasai-111-71-hektare-lahan-ilegal-pt-singlurus-pratama),
+[Mongabay, nickel](https://news.mongabay.com/2026/05/indonesias-nickel-boom-linked-to-rising-illness-and-worker-harm-reports-find/),
+[BMKG, Bitung and Ternate](https://www.bmkg.go.id/en/gempabumi/berpotensi-tsunami/20260402093324),
+[ESDM, Gunung Botak](https://esdm.go.id/id/media-center/arsip-berita/kementerian-esdm-bongkar-dugaan-tambang-ilegal-di-gunung-botak-maluku),
+[Jakarta Post, Bali rubbish](https://thejakartapost.com/indonesia/2026/04/30/bali-drowning-in-trash-after-landfill-closed),
+[Antara, Flores](https://www.antaranews.com/berita/5742196/bmkg-ingatkan-pentingnya-respons-cepat-hadapi-tsunami),
+[Metro TV, Nagekeo](https://www.metrotvnews.com/read/bJECjGPq-kemarau-panjang-di-nagekeo-ntt-bikin-warga-berebut-air-embung-dengan-ternak),
+[Greenpeace, Merauke](https://www.greenpeace.org/southeastasia/press/69295/greenpeace-responds-to-the-special-envoys-announcement-on-stopping-forest-clearing-for-rice-fields/),
+[CNBC Indonesia, Nabire](https://www.cnbcindonesia.com/news/20260506113252-4-732685/satgas-pkh-geruduk-tambang-emas-ilegal-di-nabire-kapal-keruk-disita),
+[MerahPutih, Trans-Papua](https://www.merahputih.com/post/read/trans-papua-jayapura-wamena-longsor-di-25-titik-ratusan-kendaraan-terjebak).
+
 ## Darurat Kirana — when the exposed strike back
 
 This is fiction set on the invented island; it depicts no real government or person.
@@ -291,7 +338,7 @@ Data: Overture Maps release 2026-12-16.0, built on OpenStreetMap (© OpenStreetM
 - **On foot:** you can swim any distance; there is no drowning. Every island and district is in the same sea.
 - **By boat:** boats wait off the north and south shore of every city district, at every Nusantara island post, and around Nusa Kirana.
 - **By air:** a helicopter stands in every city district and at every island post; the plane is at the Nusa Kirana airstrip.
-- **From the map (`P`):** choose any of 18 places with `Q` / `E` and press `Enter` (or `1`-`9` for the first nine): Nusa Kirana, Jakarta, the seven cities, the forest, Muara Kayu and the seven Nusantara islands. If you are in a vehicle it comes with you: cars and motorbikes by ferry, boats are moored in the nearest water, aircraft are set down at the arrival point.
+- **From the map (`P`):** choose any of 20 places with `Q` / `E` and press `Enter` (or `1`-`9` for the first nine): Nusa Kirana, Jakarta, the seven cities, the forest, Muara Kayu the seven Nusantara islands and the place where help is needed now. If you are in a vehicle it comes with you: cars and motorbikes by ferry, boats are moored in the nearest water, aircraft are set down at the arrival point.
 - **Gates:** pressing `E` at a red-and-white gate also works from the driver's seat.
 - Travel is refused while the police or the regent's men are after you.
 

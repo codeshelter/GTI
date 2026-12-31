@@ -35,6 +35,7 @@
   #tl { left: 22px; top: 18px; max-width: 420px; }
   #job { font-size: 18px; font-weight: 700; background: rgba(0,0,0,.45); padding: 8px 12px;
     border-left: 4px solid #ffd23f; border-radius: 2px; }
+  #alam { font-size: 14px; font-weight: 700; margin-top: 8px; color: #cfe6f5; }
   #timer { font-size: 30px; font-weight: 800; margin-top: 8px; color: #ffd23f; }
   #prompt { left: 50%; bottom: 110px; transform: translateX(-50%); font-size: 18px;
     background: rgba(0,0,0,.55); padding: 8px 16px; border-radius: 4px; display: none; }
@@ -136,6 +137,7 @@
   body.phone #zone { position: absolute; left: 0; top: 84px; margin: 0; font-size: 12px; white-space: nowrap; transition: opacity .5s; } body.phone #radio { position: absolute; right: 0; top: 100%; font-size: 11px; white-space: nowrap; transition: opacity .5s; } body.phone #zone:not(.new), body.phone #radio:not(.new) { opacity: 0; }
   body.phone #tl { left: 98px; top: 10px; max-width: min(34vw, 340px); z-index: 2; display: flex; gap: 8px; align-items: flex-start; }
   body.phone #job { pointer-events: auto; font-size: 12px; line-height: 15px; padding: 5px 9px 0; border-left-width: 3px; border-bottom: 5px solid transparent; background-clip: border-box; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; touch-action: manipulation; } body.phone #job.open { display: block; max-height: 60vh; overflow-y: auto; background: rgba(8,14,24,.92); }
+  body.phone #alam { position: absolute; left: 0; top: calc(100% + 4px); margin: 0; font-size: 11px; white-space: nowrap; }
   body.phone #timer { font-size: 18px; margin: 0; white-space: nowrap; }
   body.phone #tr { top: 9px; right: 60px; } body.phone #clock { font-size: 11px; letter-spacing: 1px; } body.phone #cash { font-size: 17px; letter-spacing: 0; } body.phone #stars { font-size: 14px; letter-spacing: 2px; } body.phone #stars:not(:has(.on)) { display: none; } body.phone .bar { width: 96px; height: 4px; margin-top: 3px; border-width: 1px; }
   body.phone #tokens { display: none; }
@@ -173,7 +175,7 @@
 <body class="menu">
 <canvas id="c"></canvas>
 
-<div id="tl" class="hud"><div id="job"></div><div id="timer"></div></div>
+<div id="tl" class="hud"><div id="job"></div><div id="timer"></div><div id="alam"></div></div>
 <div id="tr" class="hud">
   <div id="clock">17:30</div>
   <div id="cash">Rp 0</div>

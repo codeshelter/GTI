@@ -19,7 +19,7 @@ export function sanitize(v) {
   num('taxPaid', 0, 1e12, true); num('unrest', 0, 1e6, true); num('time', 0, 24); num('hp', 1, 1000); num('wanted', 0, 5, true); num('rimba', 0, 1e5, true); num('played', 0, 1e9);
   for (const k of ['autoRun', 'hq']) if (typeof v[k] === 'boolean') out[k] = v[k];
   if (Array.isArray(v.tokens)) out.tokens = [...new Set(v.tokens.filter(i => Number.isInteger(i) && i >= 0 && i < 100))];
-  for (const k of ['skill', 'camps']) if (v[k] && typeof v[k] === 'object') { out[k] = {}; for (const [n, x] of Object.entries(v[k]).slice(0, 40)) if (/^[a-z_]{1,20}$/i.test(n) && n !== '__proto__' && Number.isFinite(x)) out[k][n] = Math.min(1e5, Math.max(0, Math.round(x))); }
+  for (const k of ['skill', 'camps', 'alam']) if (v[k] && typeof v[k] === 'object') { out[k] = {}; for (const [n, x] of Object.entries(v[k]).slice(0, 60)) if (/^[a-z_]{1,20}$/i.test(n) && n !== '__proto__' && Number.isFinite(x)) out[k][n] = Math.min(1e5, Math.max(0, Math.round(x))); }
   if (Array.isArray(v.pos) && v.pos.length === 3 && v.pos.every(Number.isFinite) && Math.hypot(v.pos[0], v.pos[1] - 600) < 3200) out.pos = v.pos.slice();
   if (typeof v.who === 'string' && /^[a-z]{1,12}$/.test(v.who)) out.who = v.who; num('top', 0, 0xffffff, true); num('low', 0, 0xffffff, true);
   if (typeof v.veh === 'string' && /^[a-z]{0,16}$/.test(v.veh)) out.veh = v.veh;

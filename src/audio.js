@@ -2,7 +2,7 @@
 // The radio stations are original algorithmic compositions.
 export function createAudio() {
   let AC = null, master, sfxBus, ambBus, musicIn, musicBus, musicLP, delay, noiseBuf, muted = false;
-  let eng1, eng2, engLP, engGain, scrGain, windGain, hornGain, sirOsc, sirGain, oceanGain, humGain, passOsc, passGain, cricketT = 0, birdT = 0;
+  let eng1, eng2, engLP, engGain, scrGain, windGain, hornGain, sirOsc, sirGain, oceanGain, humGain, rainGain, rainLP, passOsc, passGain, cricketT = 0, birdT = 0;
   let station = 0, step = 0, nextT = 0, clock = 0;
   const mf = n => 440 * Math.pow(2, (n - 69) / 12);
   function seeded(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -27,6 +27,7 @@ export function createAudio() {
     hornGain = gain(0, sfxBus); const hl = filt('lowpass', 2600, 1, hornGain); osc('square', 392, hl); osc('square', 494, hl);
     sirGain = gain(0, sfxBus); sirOsc = osc('sawtooth', 700, filt('bandpass', 1100, 0.8, sirGain));
     oceanGain = gain(0, ambBus); loopNoise(filt('lowpass', 650, 0.4, oceanGain));
+    rainGain = gain(0, ambBus); rainLP = filt('lowpass', 3000, 0.3, rainGain); loopNoise(rainLP);
     humGain = gain(0, ambBus); loopNoise(filt('lowpass', 130, 0.6, humGain));
     passGain = gain(0, sfxBus); passOsc = osc('sawtooth', 70, filt('lowpass', 320, 1, passGain));
     setInterval(schedule, 40);
@@ -78,6 +79,13 @@ export function createAudio() {
     clop: v => { const k = Math.max(0.05, v); S(760, 420, 0.05, 0.13 * k, 'triangle'); N(0.03, 0.1 * k, 'bandpass', 1500, 3); S(700, 400, 0.05, 0.1 * k, 'triangle', 0.13); },
     bell: () => { for (const k of [0, 0.17]) { S(2100, 2100, 0.45, 0.1, 'sine', k, { hold: 0.02 }); S(3160, 3160, 0.25, 0.05, 'sine', k, { hold: 0.02 }); } },
     ui: () => S(660, 880, 0.06, 0.1, 'square', 0, { lp: 2500 }),
+    thunder: d => { const w = Math.min(3, d / 90), v = Math.max(0.12, 1 - d / 190); if (d < 40) { N(0.25, 0.7 * v, 'highpass', 1800, 0.6); N(0.5, 0.6 * v, 'bandpass', 700, 0.6); } N(3.2, 0.9 * v, 'lowpass', 190, 0.5, w); N(1.8, 0.5 * v, 'lowpass', 420, 0.5, w + 0.25); S(60, 30, 2.4, 0.35 * v, 'sine', w); },
+    rumble: k => { const v = Math.max(0, Math.min(1.4, k)); N(1.5, 0.5 * v, 'lowpass', 140, 0.6); S(44, 30, 1.3, 0.3 * v, 'sine'); },
+    alarm: () => { S(420, 860, 1.1, 0.1, 'sawtooth', 0, { lp: 2200, hold: 0.8 }); S(860, 420, 1.2, 0.1, 'sawtooth', 1.1, { lp: 2200, hold: 0.8 }); },
+    crack: v => { const k = Math.max(0, v); for (let n = 0; n < 4; n++) N(0.05, 0.35 * k, 'bandpass', 1400 + Math.random() * 1400, 2, n * 0.09 + Math.random() * 0.05); N(0.5, 0.18 * k, 'lowpass', 900, 1, 0.3); },
+    cough: () => { for (const t of [0, 0.24]) { N(0.13, 0.22, 'bandpass', 780, 1.6, t); S(190, 110, 0.12, 0.12, 'sawtooth', t, { lp: 800 }); } },
+    splash: v => { N(0.22, 0.14 * v, 'bandpass', 900, 0.8); N(0.3, 0.08 * v, 'highpass', 3200, 0.7, 0.04); },
+    stall: () => { for (const t of [0, 0.35, 0.7]) { S(74, 48, 0.22, 0.22, 'sawtooth', t, { lp: 500 }); N(0.12, 0.12, 'lowpass', 600, 1, t); } },
     radio: () => { N(0.18, 0.12, 'bandpass', 2400, 3); S(1200, 500, 0.1, 0.05, 'sine'); },
   };
 
@@ -195,12 +203,13 @@ export function createAudio() {
     set(hornGain.gain, i.horn ? 0.13 : 0, 0.015);
     set(sirOsc.frequency, 760 + 330 * Math.sin(clock * 4.2), 0.03); set(sirGain.gain, i.sirenDist < 170 ? 0.012 + 0.07 * (1 - i.sirenDist / 170) : 0, 0.15);
     set(oceanGain.gain, Math.max(0, 1 - i.shore / 90) * (0.1 + 0.07 * Math.sin(clock * 0.7) + 0.04 * Math.sin(clock * 0.23)), 0.3);
+    set(rainGain.gain, (i.rain || 0) * (i.inCar ? 0.1 : 0.2), 0.6); set(rainLP.frequency, i.inCar ? 900 : 3600, 0.4);
     set(humGain.gain, 0.16 * (1 - i.night * 0.5), 0.5);
     set(passOsc.frequency, 55 + i.nearSpeed * 5, 0.1); set(passGain.gain, i.nearDist < 22 ? 0.05 * (1 - i.nearDist / 22) : 0, 0.12);
     if (!i.paused) {      // little ambient creatures
       cricketT -= dt; birdT -= dt;
       if (i.night > 0.6 && cricketT <= 0) { cricketT = 0.5 + Math.random() * 1.6; const b = 4200 + Math.random() * 600; for (let k = 0; k < 4; k++) voice(now() + k * 0.06, b, 0.04, 0.012, 'sine', { bus: ambBus }); }
-      if (i.night < 0.3 && birdT <= 0) { birdT = 1.5 + Math.random() * 5; const b = 2200 + Math.random() * 1500; for (let k = 0; k < 2 + Math.floor(Math.random() * 3); k++) voice(now() + k * 0.13, b, 0.09, 0.02, 'sine', { bus: ambBus, to: b * (0.8 + Math.random() * 0.5) }); }
+      if (i.night < 0.3 && !(i.rain > 0.3) && birdT <= 0) { birdT = 1.5 + Math.random() * 5; const b = 2200 + Math.random() * 1500; for (let k = 0; k < 2 + Math.floor(Math.random() * 3); k++) voice(now() + k * 0.13, b, 0.09, 0.02, 'sine', { bus: ambBus, to: b * (0.8 + Math.random() * 0.5) }); }
     }
   }
   /* ------------------------------------------------- live internet radio */
