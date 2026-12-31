@@ -2,7 +2,7 @@
 import { MeshoptSimplifier as M } from 'meshoptimizer'; import sharp from 'sharp'; import { readFileSync, writeFileSync, statSync } from 'node:fs'; import { deflateRawSync } from 'node:zlib';
 const [, , dir, dst, ...names] = process.argv; await M.ready;
 // how far a surface may move (metres) at each level, by what it is
-const LIMIT = [[/^crown$/, .0006, .0015, .006], [/^head$/, .0004, .0009, .006], [/^hijab$/, .0003, .0022, .012], [/^mouth$/, .0006, .004, .02], [/^(skin)$/, .00045, .0035, .016], [/^(eyes|teeth|lashes)$/, .0004, .003, .02], [/^hair$/, .0009, .006, .022], [/^(shoes)/, .0014, .006, .02], [/^(peci|caping|udeng|cap|fins|branches|skirt)$/, .0008, .006, .02], [/./, .0013, .006, .018]], SKIN = /^(hands|feet|limbs|nails)$/;
+const LIMIT = [[/^(crown|bolts|shards)$/, .0006, .0025, .009], [/^wings$/, .001, .005, .02], [/^head$/, .0004, .0009, .006], [/^hijab$/, .0003, .0022, .012], [/^mouth$/, .0006, .004, .02], [/^(skin)$/, .00045, .0035, .016], [/^(eyes|teeth|lashes)$/, .0004, .003, .02], [/^hair$/, .0009, .006, .022], [/^(shoes)/, .0014, .006, .02], [/^(peci|caping|udeng|cap|fins|branches|skirt)$/, .0008, .006, .02], [/./, .0013, .006, .018]], SKIN = /^(hands|feet|limbs|nails)$/;
 for (const n of names) {
   const J = JSON.parse(readFileSync(`${dir}/${n}.raw.json`)), b = readFileSync(`${dir}/${n}.bin`), ab = b.buffer.slice(b.byteOffset, b.byteOffset + b.length), f = (k, T = Float32Array) => new T(ab, J.idx[k][0], J.idx[k][1]), P = f('P'), N = f('N'), U = f('U'), JO = f('J', Uint8Array), W = f('W'), I = f('I', Uint32Array), D = J.faces.map(k => f('D_' + k)), nv = P.length / 3;
   // points at the same place get exactly the same numbers, so that a seam closes at every level

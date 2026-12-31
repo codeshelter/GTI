@@ -74,6 +74,14 @@ export function createAudio() {
     clear: () => [1319, 1047, 784, 1047].forEach((f, k) => S(f, f, 0.28, 0.1, 'sine', k * 0.12)),
     yell: () => { const f = 420 + Math.random() * 260; S(f, f * 0.62, 0.38, 0.16, 'sawtooth', 0, { lp: 1700, q: 5, vib: 0.03 }); },
     honk: (dist, bike) => { const v = 0.22 * Math.max(0, 1 - dist / 45); if (v <= 0) return; const b = bike ? 620 : 410; for (const f of [b, b * 1.26]) { S(f, f, 0.2, v, 'square', 0, { lp: 2600, hold: 0.9 }); S(f, f, 0.34, v, 'square', 0.27, { lp: 2600, hold: 0.9 }); } },
+    satwa: (k, v) => { const o = 0.05 * v;      // animal voices, all made here
+      if (k === 'jago') { S(420, 640, 0.16, o * 1.5, 'sawtooth'); S(640, 820, 0.14, o * 1.5, 'sawtooth', 0.2); S(700, 940, 0.24, o * 1.7, 'sawtooth', 0.38); S(900, 430, 0.75, o * 1.8, 'sawtooth', 0.66); }
+      else if (k === 'ayam') for (let i = 0; i < 4; i++) S(430 + Math.random() * 90, 330, 0.07, o, 'square', i * 0.17); else if (k === 'kucing') { S(620, 880, 0.18, o * 1.2, 'triangle'); S(880, 520, 0.42, o * 1.2, 'triangle', 0.17); }
+      else if (k === 'anjing') for (const t of [0, 0.26]) { S(360, 150, 0.13, o * 2, 'sawtooth', t); N(0.08, o * 1.2, 'bandpass', 900, 1.2, t); } else if (k === 'kambing') for (let i = 0; i < 7; i++) S(430 + (i % 2) * 60, 400, 0.08, o * 1.1, 'sawtooth', i * 0.075);
+      else if (k === 'sapi') { S(150, 190, 0.5, o * 2.2, 'sawtooth'); S(190, 118, 0.9, o * 2.2, 'sawtooth', 0.45); } else if (k === 'gajah') { S(330, 760, 0.35, o * 1.7, 'sawtooth'); S(760, 420, 0.7, o * 1.7, 'sawtooth', 0.32); N(0.9, o, 'bandpass', 1400, 2); }
+      else if (k === 'monyet') for (let i = 0; i < 5; i++) S(700 + Math.random() * 500, 480, 0.08, o * 1.2, 'square', i * 0.12); else if (k === 'orangutan') { S(120, 260, 0.8, o * 2, 'triangle'); S(260, 110, 1.2, o * 2, 'triangle', 0.8); }
+      else if (k === 'harimau') { S(110, 60, 1.1, o * 2.4, 'sawtooth'); N(1.0, o * 1.6, 'lowpass', 500, 1); } else if (k === 'komodo') N(0.9, o * 1.6, 'highpass', 2600, 0.8); else if (k === 'camar') for (let i = 0; i < 3; i++) S(1500, 950, 0.2, o, 'triangle', i * 0.27);
+      else if (k === 'rangkong') for (let i = 0; i < 4; i++) S(260, 420, 0.16, o * 1.6, 'sawtooth', i * 0.24); else if (k === 'elang') S(2400, 1500, 0.8, o * 0.9, 'triangle'); else if (k === 'cendrawasih') for (let i = 0; i < 5; i++) S(900 + i * 60, 1300, 0.14, o, 'triangle', i * 0.2); },
     saw: v => { S(88, 150, 0.55, 0.09 * v, 'sawtooth'); S(176, 290, 0.55, 0.04 * v, 'square'); N(0.55, 0.07 * v, 'bandpass', 1100, 1.5); },
     spray: () => { N(1.3, 0.35, 'highpass', 4200, 0.7); N(0.9, 0.2, 'bandpass', 2600, 1, 0.5); },
     clop: v => { const k = Math.max(0.05, v); S(760, 420, 0.05, 0.13 * k, 'triangle'); N(0.03, 0.1 * k, 'bandpass', 1500, 3); S(700, 400, 0.05, 0.1 * k, 'triangle', 0.13); },

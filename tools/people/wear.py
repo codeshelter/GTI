@@ -200,3 +200,34 @@ def crown(Q, V, J, top):
     ring = lambda r, w: tube([tilt((np.sin(t) * r, np.cos(t) * r)) for t in np.linspace(0, tau, 49)], [w, w], n=6); L += [ring(1.5, 0.028), ring(1.28, 0.014)]
     for k in range(16): t = k / 16 * tau; r1 = 1.95 if k % 4 == 0 else 1.75 if k % 2 == 0 else 1.62; L.append(tube([tilt((np.sin(t) * r, np.cos(t) * r)) for r in np.linspace(1.5, r1, 4)], [0.03, 0.004], n=5))
     return join(L)
+
+def shards(Q, V, J, top):
+    """the lava visitor: splinters of black glass that grow from the skull and the shoulders"""
+    L = []; r = np.random.RandomState(7); z = J[4][2]; N = B.NAMES.index
+    for s in (-1, 1):
+        for k, (x, y, zz, l) in enumerate(((.16, -.10, .55, .95), (.42, -.22, .30, 1.25), (.55, -.42, -.05, 1.0), (.30, -.18, -.25, 1.15), (.48, -.62, -.40, .75))): a = np.array([s * x, top + y, z + zz]); d = np.array([s * (.30 + .5 * x), 1.0 - .25 * k * .5, -.75 - .12 * k]) * l + r.randn(3) * .06; L.append(tube(curve(a, a + d * .45 + [0, .08, 0], a + d, n=6), [.15, .12, .008], n=5))
+        a = J[N('arm' + ('L' if s > 0 else 'R'))]
+        for x, zz, l in ((-.15, .05, .95), (.22, -.10, .75), (-.50, -.15, .65)): b = a + [s * x, .30, zz]; d = np.array([s * (.45 + x), 1.0, -.45]) * l; L.append(tube(curve(b, b + d * .5, b + d, n=5), [.19, .13, .01], n=5, bone='chest' if 'chest' in B.NAMES else B.NAMES[2]))
+    return join(L)
+def wings(Q, V, J, top):
+    """the lantern visitor: four moth wings and two feelers with a light at the tip"""
+    L = []; z = J[4][2]; back = B.NAMES[2]; c = J[2]; q = Q[(np.abs(Q[:, 0]) < .6) & (np.abs(Q[:, 1] - c[1] - .9) < .5)]; zb = q[:, 2].min() - .02
+    def half(p, a, b): p = dict(p); p['uv'] = np.stack([p['uv'][:, 1], .5 + (a + (b - a) * p['uv'][:, 0]) * .5], 1); return p
+    for s in (-1, 1):
+        a = np.array([s * .22, top - .12, z + .45]); L.append(tube(curve(a, a + [s * .25, .75, .25], a + [s * .75, 1.25, .45], a + [s * 1.05, 1.10, .85], n=14), [.045, .03, .02, .015], v0=.0, v1=.42)); tip = a + [s * 1.05, 1.10, .85]; L.append(tube([tip + [0, y, 0] for y in np.linspace(-.075, .075, 5)], [.01, .07, .08, .07, .01], n=8, v0=.46, v1=.5))
+        for k, (r0, r1, spread) in enumerate((([.15, 1.25], [4.6, 3.6], 1), ([.15, .65], [3.4, -1.9], 0))):
+            n = 15; f = np.linspace(0, 1, n); e0, e1 = [], []
+            for t in f:
+                th = (1.02 - 1.05 * t) if k == 0 else (-.05 - 1.15 * t); R = (4.7 * (np.sin(np.pi * (t * .72 + .24)) ** .55) if k == 0 else 3.5 * (np.sin(np.pi * (t * .78 + .14)) ** .6)) * (1 + .035 * np.cos(t * 26)); d = np.array([s * np.cos(th) * .86, np.sin(th), -.50 * np.cos(th)]); o = np.array([s * .16, c[1] + (1.35 - .35 * t if k == 0 else .95 - .35 * t), zb]); e0.append(o); e1.append(o + d * R)
+            L.append(half(sheet(np.array(e0), np.array(e1), n, 9, back, .04), 0, 1))
+    return join(L)
+def bolts(Q, V, J, top):
+    """the harbour machine: ear discs, an aerial, a neck ring and round shoulder plates"""
+    N = B.NAMES.index; L = []; h = J[N('eyeL')]; z = J[4][2] + .35; w = np.abs(Q[np.abs(Q[:, 1] - h[1]) < .3][:, 0]).max()
+    for s in (-1, 1):
+        x = lambda d: np.array([s * (w + d), h[1] - .05, z]); L += [tube([x(d) for d in (-.12, -.02, .10, .12, .13)], [.34, .34, .32, .26, .01], n=14, v0=0, v1=.45), tube([x(d) for d in (.12, .20, .22, .23)], [.15, .15, .12, .01], n=10, v0=.55, v1=.85)]
+        a, o = J[N('arm' + ('L' if s > 0 else 'R'))], np.array([s * .55, .62, 0]); o /= np.linalg.norm(o); a = a + [s * .02, .02, 0]; L.append(tube([a + o * d for d in (.18, .34, .50, .60, .64)], [.92, .86, .62, .32, .01], n=14, bone='arm' + ('L' if s > 0 else 'R'), v0=0, v1=.45)); L += [tube([a + o * (.40 + .02 * k) + np.array([0, .0, .0]) + np.cross(o, [0, 0, 1.]) * .62 * np.cos(t) + np.array([0, 0, 1.]) * .62 * np.sin(t) + o * d for d in (0, .07, .08)], [.07, .06, .01], n=6, bone='arm' + ('L' if s > 0 else 'R'), v0=.55, v1=.7) for k, t in enumerate(np.linspace(0, tau, 6, endpoint=False))]
+    b = np.array([.42, top - .10, z - .05]); L += [tube([b, b + [.03, .7, -.05], b + [.05, 1.35, -.12]], [.045, .03, .02], n=6, v0=.55, v1=.8), tube([b + [.05, 1.35 + y, -.12] for y in np.linspace(-.09, .09, 5)], [.01, .08, .10, .08, .01], n=8, v0=.92, v1=1)]
+    n = J[N('neck')]; q = Q[np.abs(Q[:, 1] - n[1] - .25) < .15]; q = q[np.hypot(q[:, 0], q[:, 2] - n[2]) < 1.3]; R = np.hypot(q[:, 0], q[:, 2] - n[2]).max() + .04; R = min(R, .95)
+    L += [tube([n + [np.sin(t) * R, .28 + y, np.cos(t) * R] for t in np.linspace(0, tau, 25)], [.085, .085], n=7, v0=.05 if y == 0 else .55, v1=.45 if y == 0 else .85) for y in (0, .19)]
+    return join(L)

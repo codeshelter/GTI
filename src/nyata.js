@@ -36,27 +36,36 @@ export function setKind(g, k) { g.setAttribute('nk', new THREE.BufferAttribute(n
 
 /* ------------------------------------------------------------------ shaders */
 const blank = (srgb, v) => { const t = new THREE.DataArrayTexture(new Uint8Array([...v, 255]), 1, 1, 1); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; return t; };
-export const U = { nyC: { value: blank(true, [188, 188, 188]) }, nyR: { value: blank(false, [128, 128, 230]) }, nyA: { value: [] }, nyB: { value: [] }, nyMean: { value: LAYER.map(() => new THREE.Vector3(0.5, 0.5, 0.5)) }, nyOn: { value: 0 }, nyWet: { value: 0 }, nyLit: { value: 0 }, nySun: { value: new THREE.Vector3(0, 1, 0) }, nySky: { value: new THREE.Color(0.5, 0.6, 0.7) }, nyDay: { value: 1 }, nyT: { value: 0 } };
+export const U = { nyC: { value: blank(true, [188, 188, 188]) }, nyR: { value: blank(false, [128, 128, 230]) }, nyA: { value: [] }, nyB: { value: [] }, nyMean: { value: LAYER.map(() => new THREE.Vector3(0.5, 0.5, 0.5)) }, nyOn: { value: 0 }, nyWet: { value: 0 }, nyRain: { value: 0 }, nyLit: { value: 0 }, nySun: { value: new THREE.Vector3(0, 1, 0) }, nySky: { value: new THREE.Color(0.5, 0.6, 0.7) }, nyDay: { value: 1 }, nyT: { value: 0 } };
 for (const v of Object.values(KINDS)) { U.nyA.value.push(new THREE.Vector4(LAYER.indexOf(v[0]), 1 / v[1], v[2], v[3])); U.nyB.value.push(new THREE.Vector4(v[4], v[5], v[6] || 0, v[7] || 0)); }
-const HEAD = `uniform highp sampler2DArray nyC, nyR; uniform vec4 nyA[${NK}], nyB[${NK}]; uniform vec3 nyMean[${LAYER.length}], nySun; uniform vec3 nySky; uniform float nyOn, nyWet, nyLit, nyDay, nyT;
+const HEAD = `uniform highp sampler2DArray nyC, nyR; uniform vec4 nyA[${NK}], nyB[${NK}]; uniform vec3 nyMean[${LAYER.length}], nySun; uniform vec3 nySky; uniform float nyOn, nyWet, nyRain, nyLit, nyDay, nyT;
   float nyH(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float nyN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(nyH(i), nyH(i + vec2(1, 0)), f.x), mix(nyH(i + vec2(0, 1)), nyH(i + vec2(1, 1)), f.x), f.y); }`;
 const mats = new Set();
 function hook(mat, tag, fn) { const before = mat.onBeforeCompile, key = mat.customProgramCacheKey.bind(mat); mat.onBeforeCompile = (s, r) => { before?.call(mat, s, r); Object.assign(s.uniforms, U); fn(s); }; const k0 = key(); mat.customProgramCacheKey = () => k0 + '|' + tag; mats.add(mat); mat.defines = { ...mat.defines, NY_FULL: 1 }; mat.needsUpdate = true; return mat; }
+
+/* rain water: where it stands on flat ground, and the rings that drops make in it */
+const RAIN = ` varying vec2 vWp; flat varying float vUp; float pud = 0.;
+  vec2 nyRipple(vec2 p){ vec2 s = vec2(0.); for (int k = 0; k < 2; k++) { vec2 i = floor(p), f = fract(p) - .5; float t = fract(nyT * 1.1 + nyH(i)); vec2 q = f - (vec2(nyH(i + 3.), nyH(i + 7.)) - .5) * .5; float r = length(q), w = r - t * .42; s += q / max(r, .02) * sin(w * 60.) * exp(-abs(w) * 26.) * (1. - t); p = p * 1.31 + 5.7; } return s; }`;
+const PUDDLE = `
+      #ifdef NY_FULL
+        if (nyWet > .04 && vUp > .9 && (${['aspal', 'beton', 'paving', 'tanah', 'laterit', 'retak', 'kerikil'].map(k => 'nk == ' + K[k]).join(' || ')})) { float a = nyN(vWp * .21) * .62 + nyN(vWp * .83) * .28 + nyN(vWp * 3.7) * .1; pud = smoothstep(.72 - nyWet * .26, .78 - nyWet * .24, a); diffuseColor.rgb *= 1. - pud * .55; }
+      #endif
+`;
 
 /** Gives a material real surfaces. kind: one kind for the whole thing, or nothing to read it from the shape. */
 export function real(mat, { kind, moving = false } = {}) {
   const one = kind === undefined ? '' : `${K[kind]}.`;
   return hook(mat, 'ny' + one + moving, s => {
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-      ${one ? '' : 'attribute float nk;'} flat varying float vK; flat varying vec3 vT, vB, vTv, vBv; varying vec3 vP; uniform vec4 nyB[${NK}];`)
+      ${one ? '' : 'attribute float nk;'} flat varying float vK; flat varying vec3 vT, vB, vTv, vBv; varying vec3 vP;${moving ? '' : ' varying vec2 vWp; flat varying float vUp;'} uniform vec4 nyB[${NK}];`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-      { vK = ${one || 'nk'}; vec3 g = normal; vec3 t = abs(g.y) > .92 ? vec3(1., 0., 0.) : normalize(vec3(g.z, 0., -g.x)), b = normalize(cross(g, t)); if (nyB[int(vK + .5)].z > .5) { vec3 q = t; t = b; b = -q; } vT = t; vB = b; vP = position; mat3 m = mat3(modelViewMatrix);
+      { vK = ${one || 'nk'}; vec3 g = normal; vec3 t = abs(g.y) > .92 ? vec3(1., 0., 0.) : normalize(vec3(g.z, 0., -g.x)), b = normalize(cross(g, t)); if (nyB[int(vK + .5)].z > .5) { vec3 q = t; t = b; b = -q; } vT = t; vB = b; vP = position; ${moving ? '' : 'vWp = (modelMatrix * vec4(position, 1.)).xz; vUp = normalize(mat3(modelMatrix) * normal).y;'} mat3 m = mat3(modelViewMatrix);
       #ifdef USE_INSTANCING
-        vP *= vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); m = m * mat3(instanceMatrix);
+        ${moving ? '' : 'vUp = 0.;'} vP *= vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); m = m * mat3(instanceMatrix);
       #endif
         vTv = normalize(m * t); vBv = normalize(m * b); }`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${HEAD}\nflat varying float vK; flat varying vec3 vT, vB, vTv, vBv; varying vec3 vP;`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${HEAD}\nflat varying float vK; flat varying vec3 vT, vB, vTv, vBv; varying vec3 vP;${moving ? '' : RAIN}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       int nk = int(vK + .5); vec4 ka = nyA[nk], kb = nyB[nk]; vec2 nuv = vec2(dot(vP, vT), dot(vP, vB)) * ka.y; vec3 nr = vec3(.5, .5, .9);
       { vec3 mean = nyMean[int(ka.x)], c = texture(nyC, vec3(nuv, ka.x)).rgb;
@@ -68,11 +77,12 @@ export function real(mat, { kind, moving = false } = {}) {
         if (nk == ${K.cincin}) { vec2 q = vColor.rg - .5; float r = length(q) * 2., n = nyN(q * 9.); float ring = .5 + .5 * sin((r + n * .06) * 62.); diffuseColor.rgb = mix(vec3(.50, .31, .15), vec3(.30, .165, .07), ring * .75) * (1. - .55 * smoothstep(.86, .97, r)) * (.8 + .4 * nyN(q * 40.)); }
       #endif
         ${moving ? '' : `if (kb.w > 0.) { float d = smoothstep(1.3, 0., vP.y + (nyN(vec2(nuv.x * 2.3, vP.y * .7)) - .5) * .9) * (1. - abs(cross(vT, vB).y)); diffuseColor.rgb *= 1. - d * .42 * kb.w * vec3(.75, .95, 1.15); }`}
-        diffuseColor.rgb *= 1. - nyWet * .34 * (1. - ka.w) * step(.6, kb.x); }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor * mix(.92, nr.z, nyOn) * kb.x, .04, 1.);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = ka.w;')
+        diffuseColor.rgb *= 1. - nyWet * .34 * (1. - ka.w) * step(.6, kb.x); ${moving ? '' : PUDDLE} }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor * mix(.92, nr.z, nyOn) * kb.x, .04, 1.);' + (moving ? '' : '\nroughnessFactor = mix(roughnessFactor, .05, pud);')).replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = ka.w;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       #ifdef NY_FULL
-        { vec2 q = (nr.xy * 2. - 1.) * kb.y * nyOn * faceDirection; normal = normalize(normal + vTv * q.x + vBv * q.y); }
+        { vec2 q = (nr.xy * 2. - 1.) * kb.y * nyOn * faceDirection; normal = normalize(normal + vTv * q.x + vBv * q.y); }${moving ? '' : `
+        if (pud > .01) { vec2 q = nyRain > .05 ? nyRipple(vWp * 2.6) * nyRain * .5 : vec2(0.); normal = normalize(mix(normal, nonPerturbedNormal, pud) + (viewMatrix * vec4(q.x, 0., q.y, 0.)).xyz * pud); }`}
       #endif`);
   });
 }

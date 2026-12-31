@@ -25,6 +25,8 @@ import { createTouch } from './touch.js';
 import { Fall, riseFrom, G } from './fall.js';
 import { createLoose } from './loose.js';
 import * as B from './benda.js';
+import { createSatwa, createUdara, peopleTheWild } from './satwa.js';
+import { createTulisan, fillStreets, signal, LENS } from './jalanan.js';
 import { createJalan } from './jalan/index.js';
 import { routePoints, road as roadLine } from './jalan/line.js';
 
@@ -117,22 +119,32 @@ const nyata = createNyata({ small: PHONE, renderer }), pohon = createPohon({ sce
 
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
-  uniforms: { top: { value: new THREE.Color() }, bot: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color(1, 1, 1) }, time: { value: 0 }, night: { value: 0 }, soft: { value: 0 } },
+  uniforms: { top: { value: new THREE.Color() }, bot: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color(1, 1, 1) }, time: { value: 0 }, night: { value: 0 }, soft: { value: 0 }, warm: { value: 0 }, cover: { value: 0 }, moon: { value: new THREE.Vector3(0, 1, 0) }, phase: { value: 0.6 } },
   vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform vec3 top; uniform vec3 bot; uniform vec3 sunDir; uniform vec3 sunCol; uniform float time; uniform float night; uniform float soft; varying vec3 vP;
+  fragmentShader: `uniform vec3 top; uniform vec3 bot; uniform vec3 sunDir; uniform vec3 sunCol; uniform vec3 moon; uniform float time, night, soft, warm, cover, phase; varying vec3 vP;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
     float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + 17.0; a *= 0.5; } return s; }
-    void main(){ vec3 d = normalize(vP); float h = clamp(d.y * 1.5 + 0.02, 0.0, 1.0);
+    float fbm3(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 3; i++) { s += a * noise(p); p = p * 2.03 + 17.0; a *= 0.5; } return s; }
+    void main(){ vec3 d = normalize(vP); float h = clamp(d.y * 1.5 + 0.02, 0.0, 1.0), up = max(d.y, 0.0);
+      float az = 0.5 + 0.5 * dot(normalize(d.xz + 1e-5), normalize(sunDir.xz + 1e-5)), sd = max(dot(d, sunDir), 0.0);      // az: 1 towards the sun, 0 away from it
       vec3 col = mix(bot, top, pow(h, 0.65));
-      float sd = max(dot(d, sunDir), 0.0);
-      col += sunCol * (pow(sd, 420.0) * 3.5 + pow(sd, 14.0) * 0.22);
+      col = mix(col, vec3(1.0, 0.36, 0.075), warm * pow(az, 2.2) * exp(-up * 6.5) * 0.85);                                  // the sky catches fire where the sun is low
+      col = mix(col, vec3(0.95, 0.62, 0.28), warm * pow(az, 5.0) * exp(-up * 3.0) * 0.45);
+      col = mix(col, vec3(0.36, 0.23, 0.38), warm * (1.0 - az) * exp(-abs(up - 0.13) * 11.0) * 0.45);                        // and a mauve band faces it
+      col += sunCol * (pow(sd, 1400.0) * 9.0 + pow(sd, 240.0) * 0.8 + pow(sd, 14.0) * 0.22);
+      if (night > 0.02 && moon.y > -0.1) { vec3 mx = normalize(cross(vec3(0.0, 1.0, 0.0), moon)), my = cross(moon, mx); vec2 p = vec2(dot(d, mx), dot(d, my)) / 0.021; float r = length(p), f = max(dot(d, moon), 0.0);
+        col += vec3(0.30, 0.36, 0.52) * (pow(f, 900.0) * 0.5 + pow(f, 40.0) * 0.10) * night;
+        if (f > 0.9 && r < 1.0) { vec3 n = vec3(p, sqrt(1.0 - r * r)); float a = phase * 6.2832, l = smoothstep(-0.05, 0.25, dot(n, vec3(sin(a), 0.1, -cos(a)))); float sea = smoothstep(0.42, 0.62, fbm3(p * 1.9 + 4.0)); col = mix(col, vec3(1.9, 1.85, 1.65) * (1.0 - sea * 0.45) * (0.03 + l), smoothstep(1.0, 0.93, r) * night); } }
       if (d.y > 0.01) {
         vec2 uv = d.xz / (d.y + 0.14) * 1.2 + vec2(time * 0.008, time * 0.003);
-        float c = smoothstep(0.5, 0.82, fbm(uv)) * smoothstep(0.01, 0.22, d.y);
-        vec3 cc = mix(bot * 1.1, vec3(1.0), 0.6) * mix(1.0, 0.12, night) + sunCol * 0.25 * pow(sd, 3.0);
-        col = mix(col, cc, c * 0.85);
+        float n = fbm(uv), c = smoothstep(mix(0.5, 0.26, cover), mix(0.82, 0.62, cover), n) * smoothstep(0.01, 0.22, d.y);
+        float shade = clamp(0.62 + (n - fbm3(uv + normalize(sunDir.xz + 1e-4) * 0.16)) * 2.6, 0.0, 1.0);                      // the side of a cloud that faces the sun is bright, its belly is not
+        vec3 lit = mix(bot * 1.15, vec3(1.0), 0.62 * (1.0 - cover * 0.8)), belly = mix(bot * 0.72, top * 0.7, 0.4) * mix(1.0, 0.75, cover);
+        lit = mix(lit, mix(vec3(0.75, 0.40, 0.42), vec3(1.35, 0.52, 0.16), pow(az, 1.5)), warm * 0.85); belly = mix(belly, vec3(0.30, 0.20, 0.30), warm * 0.6);
+        vec3 cc = mix(belly, lit, shade) * mix(1.0, 0.12, night) + sunCol * 0.28 * pow(sd, 3.0) * shade + vec3(0.10, 0.12, 0.17) * night * pow(max(dot(d, moon), 0.0), 6.0) * (1.0 - cover);
+        col = mix(col, cc, c * 0.88);
       }
       if (soft > 0.0) { float l = dot(col, vec3(0.3, 0.5, 0.2)); col = mix(col, vec3(l) * vec3(1.0, 0.99, 0.95), soft); float lb = dot(bot, vec3(0.3, 0.5, 0.2)); col = mix(col, vec3(0.42, 0.37, 0.30) * lb, smoothstep(0.02, -0.12, d.y)); }      // the light things receive: hazy sky above, earth below
       gl_FragColor = vec4(col, 1.0);
@@ -157,6 +169,7 @@ const stars = new THREE.Points(starGeo, starMat);
 scene.add(stars);
 
 /* ------------------------------------------------------------ world builder */
+const tulisan = createTulisan({ small: PHONE });      // painted words on carts, gates and signs
 const batches = {};
 const plainMat = real(new THREE.MeshStandardMaterial({ vertexColors: true }));
 let atStart = false; const startPlain = { runs: [], lots: [], trees: [], instances: [], plants: [], set: null };      // the plain shapes that step aside for the detailed streets around the start
@@ -181,8 +194,10 @@ function buildThings(q) {      // joins everything of one square into one mesh
   for (const [t, x, y, z, ry, s] of L) { const g = modelOf(t), p = g.attributes.position.array, n = g.attributes.normal.array, ix = g.index.array, c = Math.cos(ry), d = Math.sin(ry); for (let i = 0, w = o * 3; i < p.length; i += 3, w += 3) { const a = p[i] * s, e = p[i + 2] * s; P[w] = a * c + e * d + x; P[w + 1] = p[i + 1] * s + y; P[w + 2] = e * c - a * d + z; N[w] = n[i] * c + n[i + 2] * d; N[w + 1] = n[i + 1]; N[w + 2] = n[i + 2] * c - n[i] * d; } Q.set(t.tint ? t.tint(g) : g.attributes.color.array, o * 3); T.set(g.attributes.nk.array, o); for (let i = 0; i < ix.length; i++) I[k++] = ix[i] + o; o += p.length / 3; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(Q, 3)); g.setAttribute('nk', new THREE.BufferAttribute(T, 1)); g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere();
   q.mesh = new THREE.Mesh(g, plainMat); q.mesh.name = 'benda'; q.mesh.castShadow = q.mesh.receiveShadow = true; q.mesh.matrixAutoUpdate = false; scene.add(q.mesh);
+  const W = []; for (const [t, x, y, z, ry, s] of L) for (const [id, c] of modelOf(t).userData.text || []) { const e = Math.cos(ry), d = Math.sin(ry), o = []; for (let i = 0; i < 12; i += 3) o.push((c[i] * e + c[i + 2] * d) * s + x, c[i + 1] * s + y, (c[i + 2] * e - c[i] * d) * s + z); W.push([id, o]); }
+  if (W.length) { q.words = tulisan.mesh(W); q.words.name = 'tulisan'; scene.add(q.words); }
 }
-const dropThings = q => { if (q.mesh) { scene.remove(q.mesh); q.mesh.geometry.dispose(); q.mesh = null; } q.empty = false; };
+const dropThings = q => { if (q.words) { scene.remove(q.words); q.words.geometry.dispose(); q.words = null; } if (q.mesh) { scene.remove(q.mesh); q.mesh.geometry.dispose(); q.mesh = null; } q.empty = false; };
 const flagAt = (x, y, z) => addThing(once('flag', () => B.flag(), 500), x, y, z), cartAt = (x, y, z) => { const k = Math.floor(seedAt(x, z) * 6), hex = ['#2f7fd6', '#c23a2c', '#2f8f6f', '#e8a020', '#e8e4d8', '#4f7ea6'][k]; addThing(once('cart' + k, () => B.cart(hex, k + 1)), x, y, z); }, gateAt = (x, y, z) => addThing(once('gate', () => B.gate(), 400), x, y, z);
 
 const JC = 40, JN = Math.ceil(2 * JKT.hx / JC);      // Jakarta has its own, finer collider grid after the city's
@@ -886,7 +901,7 @@ function buildKota(k) {
     for (const [a0, a1, c0, c1, nm] of labels) { const d = Math.hypot(x - clamp(x, a0, a1), z - clamp(z, c0, c1)); if (d < bd) { bd = d; best = nm; } }
     if (!best) { bd = 70; for (const [rx, rz, nm] of named) { const d = Math.hypot(x - rx, z - rz); if (d < bd) { bd = d; best = nm; } } }
     k.label[i + j * KN] = best.length > 38 ? best.slice(0, 36) + '…' : best; }
-  const free = k.free = (x, z, r) => !cells[cellIndex(x, z)].some(b => x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r);
+  k.clear = (x, z, r) => Math.abs(x - ox) < KH - 3 && Math.abs(z - oz) < KH - 3 && !nearRoad(x, z, r) && free(x, z, r); const free = k.free = (x, z, r) => !cells[cellIndex(x, z)].some(b => x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r);
   const inPoly = (pts, x, z) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) if ((pts[i].y > z) !== (pts[j].y > z) && x < (pts[j].x - pts[i].x) * (z - pts[i].y) / (pts[j].y - pts[i].y) + pts[i].x) c = !c; return c; };
   const trees = [];
   for (const pts of parks) { const ar = Math.abs(THREE.ShapeUtils.area(pts)); if (ar < 300) continue; let a0 = 1e9, a1 = -1e9, c0 = 1e9, c1 = -1e9; for (const p of pts) { a0 = Math.min(a0, p.x); a1 = Math.max(a1, p.x); c0 = Math.min(c0, p.y); c1 = Math.max(c1, p.y); }
@@ -987,7 +1002,7 @@ const tiles = [];
 function cullTiles(p) {      // the haze has swallowed the rest
   for (const b of boards) if (b.userData.off === undefined) b.traverse(m => { if (m.isMesh) m.visible = Math.hypot(b.position.x - p.x, b.position.z - p.z) < 480; });
   for (const m of tiles) { const s = m.geometry.boundingSphere; m.visible = Math.hypot(s.center.x - p.x, s.center.z - p.z) < 1010 + s.radius + Math.max(0, p.y - 60) * 2; }
-  let best = null, bd = 1e9; for (const q of spots3.values()) { const d = Math.hypot(q.x - p.x, q.z - p.z) - q.r, on = d < q.see + (q.see > 900 ? Math.max(0, p.y - 60) * 2 : 0); if (q.mesh) { q.mesh.visible = on; if (d > q.see * 1.5 + 300) dropThings(q); } else if (on && !q.empty) { if (d < 45) buildThings(q); else if (d < bd) { bd = d; best = q; } } }      // what is close at hand at once, the rest one square a frame
+  let best = null, bd = 1e9; for (const q of spots3.values()) { const d = Math.hypot(q.x - p.x, q.z - p.z) - q.r, on = d < q.see + (q.see > 900 ? Math.max(0, p.y - 60) * 2 : 0); if (q.mesh) { q.mesh.visible = on; if (q.words) q.words.visible = on; if (d > q.see * 1.5 + 300) dropThings(q); } else if (on && !q.empty) { if (d < 45) buildThings(q); else if (d < bd) { bd = d; best = q; } } }      // what is close at hand at once, the rest one square a frame
   if (best) buildThings(best);
 }
 
@@ -1644,6 +1659,32 @@ for (let a = 0; a < cars.length; a++) for (let b = a + 1; b < cars.length; b++) 
   if (A.mode === 'parked' && B.mode === 'parked' && dist2(A.x, A.z, B.x, B.z) < 5) { hideCar(B); B.role = 'spare'; }
 }
 
+/* what fills the streets (src/jalanan.js), written down now that every wall, tree and parked car has its place */
+const sellers = [], signals = [];      // sellers: who stands behind a cart; signals: crossings with traffic lights
+{
+  const mine = roadLine ? Array.from({ length: 27 }, (_, k) => roadLine.at(k * 10)).filter(p => p && Number.isFinite(p.x)).map(p => [JKT.x + p.x, JKT.z + p.z]) : [], at0 = (yes, fn) => { const was = atStart; atStart = yes; fn(); atStart = was; }, plants = {}, still = cars.filter(c => c.mode === 'parked');
+  startPlain.solid = []; startPlain.sellers = [];
+  sellers.filled = fillStreets({ blocks, roadC, N, P, RW, H, BOUND, bridge: BRX, once, sellers: { push: s => { s.off = atStart; sellers.push(s); } }, seed: seedAt, add: addThing, solid: (x, z, w, d, h) => { const b = addCollider(x, z, w, d, h); if (atStart) startPlain.solid.push(b); return b; }, free: clearOf, road: (x, z, r) => still.every(c => dist2(c.x, c.z, x, z) > r + 1.2) && clearOf(x, z, 1.1),
+    tree: (kind, l) => (plants[kind + (atStart ? 1 : 0)] ||= []).push(l), light: (x, z) => lampSpots.push([x, z]), start: (b, fn) => at0(Math.abs(b.i - 4) < 2 && Math.abs(b.j - 4) < 2, fn), startAt: (x, z, fn) => at0(Math.max(Math.abs(x), Math.abs(z)) < 118, fn),
+    zones: [{ key: 'jakarta', routes: jZone.routes, clear: (x, z, r) => Math.abs(x - JKT.x) < JKT.hx - 3 && Math.abs(z - JKT.z) < JKT.hz - 3 && jSpots.free(x, z, r) && mine.every(m => dist2(m[0], m[1], x, z) > 24) }, ...KOTA.map(k => ({ key: k.key, routes: k.routes, clear: k.clear }))] });
+  for (const k in plants) { const h = pohon.plant(k.slice(0, -1), plants[k]); if (k.endsWith('1')) startPlain.plants.push(h); }
+  const COST = { tenda: ['nasi and sambal', 25000], kopi: ['coffee', 8000], cendol: ['es cendol', 10000], kelapa: ['a young coconut', 15000], gorengan: ['gorengan', 10000] };
+  for (const s of sellers) { const [what, cost] = COST[s.what] || [{ mieayam: 'mie ayam', nasgor: 'nasi goreng' }[s.what] || s.what, 15000], o = s.what === 'tenda' ? 3.3 : 2.1, u = { x: s.x + Math.sin(s.h) * o, z: s.z + Math.cos(s.h) * o, kind: 'warung', cost, seller: s, food: what, label: `buy ${what} (${rupiah(cost)}, +50 health)` }; USE.push(u); if (s.off) startPlain.sellers.push(u); }
+  /* traffic lights */
+  const list = []; for (let i = 1; i < N; i++) for (let j = 1; j < N; j++) if ((i * 3 + j * 5) % 7 < 3) { const g = { i, j, off: (i * 7 + j * 11) % 26, was: -1, at: list.length }; signals.push(g); for (const [dx, dz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { const x = roadC(i) - dx * (RW / 2 + 4) + dz * (RW / 2 + 0.45), z = roadC(j) - dz * (RW / 2 + 4) - dx * (RW / 2 + 0.45), ry = Math.atan2(-dx, -dz); at0(Math.max(Math.abs(x), Math.abs(z)) < 118, () => addThing(once('lampu lalin', signal, 200), x, 0.15, z, ry)); const b = addCollider(x, z, 0.3, 0.3, 5); b.prop = true; if (Math.max(Math.abs(x), Math.abs(z)) < 118) startPlain.solid.push(b);
+    for (const [lx, ly, lz] of LENS) for (let k = 0; k < 3; k++) list.push([x + lx * Math.cos(ry) + lz * Math.sin(ry), 0.15 + ly + 0.22 - k * 0.3, z - lx * Math.sin(ry) + lz * Math.cos(ry), ry, dz ? 0 : 1, k]); } }
+  const lens = signals.lens = new THREE.InstancedMesh(new THREE.CircleGeometry(0.105, 12), new THREE.MeshBasicMaterial(), list.length), M = new THREE.Matrix4(); list.forEach((l, k) => { lens.setMatrixAt(k, M.makeRotationY(l[3]).setPosition(l[0], l[1], l[2])); lens.setColorAt(k, C('#111111')); }); lens.frustumCulled = false; scene.add(lens); signals.list = list;
+}
+const phaseOf = g => (state.t + g.off) % 26, greenFor = (g, axis) => { const p = phaseOf(g); return axis ? p >= 13 && p < 23.5 ? 2 : p >= 23.5 ? 1 : 0 : p < 10.5 ? 2 : p < 13 ? 1 : 0; };      // axis 0: north-south; 2 green, 1 amber, 0 red
+const signalAt = new Map(signals.map(g => [g.i + ',' + g.j, g])), mustWait = (ni, nj, dx) => { const g = signalAt.get(ni + ',' + nj); return !!g && greenFor(g, dx ? 1 : 0) < 2; };
+const LAMP = [[3.4, 0.25, 0.12], [3.2, 1.7, 0.15], [0.2, 3.0, 0.7]].map(c => new THREE.Color(...c)), LOFF = [[0.09, 0.02, 0.02], [0.09, 0.06, 0.01], [0.01, 0.08, 0.03]].map(c => new THREE.Color(...c));
+function updateSignals() { for (const g of signals) { const now = greenFor(g, 0) * 3 + greenFor(g, 1); if (now === g.was) continue; g.was = now; for (let k = g.at; k < g.at + 24; k++) { const l = signals.list[k], s = greenFor(g, l[4]); signals.lens.setColorAt(k, s === l[5] ? LAMP[s] : LOFF[l[5]]); } signals.lens.instanceColor.needsUpdate = true; } }
+/* the people behind the carts: the same characters as everybody else, moved to whichever carts are close */
+const keepers = Array.from({ length: PHONE ? 3 : 6 }, (_, k) => { const who = ['joko', 'sri', 'agus', 'siti', 'budi', 'joko'][k], m = makePerson(0xe8e4d8, 0x2b2d42, 0xc68642, { siti: 1, sri: 1, budi: 2, joko: 3 }[who] || 0, who, { shirt: [0x2f6b9a, 0xb5432f, 0xf4f0e2, 0x2f8f6f, undefined, 0xd9a441][k], size: 0.96 + k * 0.012 }); m.g.visible = false; scene.add(m.g); return { m, s: null, t: k }; }); let keepT = 0;
+function updateKeepers(dt) {
+  keepT -= dt; if (keepT <= 0) { keepT = 0.6; const near = sellers.filter(s => Math.abs(s.x - player.x) < 70 && Math.abs(s.z - player.z) < 70 && !(s.off && startPlain.off)).map(s => [dist2(s.x, s.z, player.x, player.z), s]).sort((a, b) => a[0] - b[0]).slice(0, keepers.length).map(q => q[1]); for (const k of keepers) if (k.s && !near.includes(k.s)) { k.s = null; k.m.g.visible = false; } for (const s of near) if (!keepers.some(k => k.s === s)) { const k = keepers.find(q => !q.s); if (!k) break; k.s = s; k.h = s.h; k.m.g.visible = true; } }
+  for (const k of keepers) if (k.s) { const s = k.s, d = dist2(s.x, s.z, player.x, player.z), want = d < 7 ? Math.atan2(player.x - s.x, player.z - s.z) : s.h + Math.sin(state.t * 0.3 + k.t) * 0.25; k.h += wrapA(s.h + clamp(wrapA(want - s.h), -0.9, 0.9) - k.h) * Math.min(1, dt * 5); k.m.g.position.set(s.x, groundY(s.x, s.z), s.z); k.m.g.rotation.set(0, k.h, 0); animPerson(k.m, 0, 0); }
+}
 const peds = [];
 const umbrellaGeo = mergeGeometries([(() => { const g = new THREE.ConeGeometry(0.62, 0.3, 9, 1, true); g.translate(0, 2.12, 0.05); return g; })(), (() => { const g = new THREE.CylinderGeometry(0.012, 0.012, 1.05, 5); g.translate(0, 1.72, 0.05); return g; })()]);
 function umbrellaFor(m, k) { const o = new THREE.Mesh(umbrellaGeo, new THREE.MeshStandardMaterial({ color: [0xd7263d, 0x2f7fd6, 0xf4b942, 0x1b998b, 0x7b4fbf][k % 5], roughness: 0.6, side: THREE.DoubleSide })); o.position.set(0.27, 0, 0.12); o.castShadow = true; o.visible = false; m.g.add(o); return o; }
@@ -2173,7 +2214,7 @@ const rakyat = { tyres: [], crowd: [], posko: null };
   for (const [i, j] of [[3, 3], [5, 3], [3, 5], [5, 5]]) { const g = new THREE.Group(); g.position.set(roadC(i) + 2, 0, roadC(j) - 2); for (let k = 0; k < 4; k++) part(g, L(0x18181a), 1.0, 0.32, 1.0, (k % 2) * 0.9 - 0.45, 0.16 + Math.floor(k / 2) * 0.3, (k % 3) * 0.3 - 0.3, CYL);
     const f = new THREE.Mesh(new THREE.IcosahedronGeometry(0.9, 1), fireMat); f.position.y = 1.1; g.add(f); g.visible = false; scene.add(g); rakyat.tyres.push({ x: g.position.x, z: g.position.z, g, f }); }
   const SH = [0xd7263d, 0xffffff, 0x1f4f8f, 0x2f6b3a, 0xf4b942, 0x333333];
-  for (let k = 0; k < 18; k++) { const who = ['yosua', 'siti', 'ayu', 'joko', 'raka', 'putri', 'budi'][(k * 3 + Math.floor(k / 6)) % 7], m = makePerson(SH[k % 6], 0x23263a, 0xc68642, k % 4, who, { shirt: who === 'putri' ? 0xffffff : who === 'budi' ? undefined : SH[(k * 5 + Math.floor(k / 6) * 2) % 6], size: 0.95 + (k * 7 % 10) / 100 }), x = posko.x + 4 + (k % 6) * 1.5, z = posko.z + 3 + Math.floor(k / 6) * 1.6; m.g.position.set(x, groundY(x, z), z); m.g.rotation.y = Math.PI; scene.add(m.g);
+  for (let k = 0; k < 18; k++) { const who = ['yosua', 'siti', 'ayu', 'joko', 'raka', 'maria', 'budi', 'dewi', 'wayan', 'putri'][(k * 3 + Math.floor(k / 6)) % 10], m = makePerson(SH[k % 6], 0x23263a, 0xc68642, k % 4, who, { shirt: who === 'putri' ? 0xffffff : who === 'budi' ? undefined : SH[(k * 5 + Math.floor(k / 6) * 2) % 6], size: 0.95 + (k * 7 % 10) / 100 }), x = posko.x + 4 + (k % 6) * 1.5, z = posko.z + 3 + Math.floor(k / 6) * 1.6; m.g.position.set(x, groundY(x, z), z); m.g.rotation.y = Math.PI; scene.add(m.g);
     if (k % 2 === 0) { part(m.g, L(0x8a6a45), 0.05, 1.3, 0.05, 0.32, 1.9, 0.1); part(m.g, L(k % 4 ? 0xffffff : 0xffd23f), 0.9, 0.55, 0.04, 0.32, 2.5, 0.1); } m.g.visible = false; m.fist = k % 2 === 1; m.face = { angry: 0.7 }; m.talk = true; rakyat.crowd.push(m); }
 }
 const NEWS = ['The regency raises land and building tax again. Nothing is said about what it will pay for.', 'Council members award themselves a new housing allowance.', 'Rice and fuel are up again. Wages are not.', 'The road budget is spent. The potholes are still there.',
@@ -2246,6 +2287,7 @@ function useTarget() {      // what E would act on right now
   if (player.car || state.dead || state.hidden) return null; let best = null, bd = 3;
   for (const p of peds) { if (!p.m.g.visible) continue; const d = dist2(p.x, p.z, player.x, player.z); if (d < bd) { bd = d; best = { ped: p, label: p.st === 'up' ? 'talk' : p.st === 'down' ? 'help them up' : p.talk > 0 ? 'give Rp 10.000' : 'talk' }; } }
   for (const u of USE) { if (u.off) continue; const d = dist2(u.x, u.z, player.x, player.z); if (d < Math.min(bd, 2.6)) { bd = d; best = u; } }
+  if (!best) { const a = satwa.touch(player.x, player.z); if (a) best = { ...a, kind: 'satwa' }; }
   return best;
 }
 function interact() {
@@ -2257,8 +2299,9 @@ function interact() {
     else if (p.flee > 0) banner('', 'They are too scared to talk.', '#fff', 2);
     else { p.talk = 5; banner('', (alam.talk(p) || '"' + TALK[Math.floor(Math.random() * TALK.length)] + '"') + '  ·  E again: give Rp 10.000', '#fff', 6); sfx.pick(); }
   } else if (t.kind === 'alam') { t.act();
+  } else if (t.kind === 'satwa') { const l = t.act(); state.pets = (state.pets || 0) + 1; player.hp = Math.min(maxHp(), player.hp + 3); banner('', l + '  ♥', '#ffd9a0', 3);
   } else if (t.kind === 'gate') { travel(t.to(), t.toName);
-  } else if (t.kind === 'warung') { const drank = alam.stall(); if (player.hp >= maxHp()) banner('', drank ? 'Cold water and a fresh mask. Free, of course.' : 'You are not hungry.', '#fff', 2.5); else if (pay(t.cost || 15000)) { player.hp = Math.min(maxHp(), player.hp + 50); banner('', 'Nasi goreng, es teh. Enak!  +50', '#7dffb0', 2.5); sfx.pick(); } }
+  } else if (t.kind === 'warung') { const drank = alam.stall(); if (player.hp >= maxHp()) banner('', drank ? 'Cold water and a fresh mask. Free, of course.' : 'You are not hungry.', '#fff', 2.5); else if (pay(t.cost || 15000)) { player.hp = Math.min(maxHp(), player.hp + 50); banner('', (t.food ? t.food[0].toUpperCase() + t.food.slice(1) : 'Nasi goreng, es teh') + '. Enak!  +50', '#7dffb0', 2.5); sfx.pick(); } }
   else if (t.kind === 'rs') { if (player.hp >= maxHp()) banner('', 'The nurse says you are fine.', '#fff', 2); else if (pay(50000)) { player.hp = maxHp(); banner('', 'Patched up at the hospital.', '#7dffb0', 2.5); sfx.pick(); } }
   else if (t.kind === 'polisi') { if (!state.wanted) banner('', 'Nothing against your name.', '#fff', 2); else if (state.hunt) banner('', 'These are not real police. Paying will not help.', '#ff6b81', 3); else if (state.wanted > 2) banner('', 'Too serious for a fine. Lose them first.', '#ff6b81', 3);
     else if (pay(150000 * state.wanted)) { state.wanted = 0; state.evadeT = 0; for (const c of cars) if (c.mode === 'chase') toTraffic(c); banner('DENDA DIBAYAR', 'Fine paid. You are free to go.', '#7dffb0', 3); sfx.clear(); } }
@@ -2511,6 +2554,7 @@ function aiDrive(c, dt, depth = 0) {
     [tx, tz] = c.wp[0];
     if (dist2(c.x, c.z, tx, tz) < (chase ? 7 : 3.2)) { c.wp.shift(); if (chase && c.wp.length === 0 && depth < 4) return aiDrive(c, dt, depth + 1); if (c.wp.length) [tx, tz] = c.wp[0]; }
     want = chase ? 40 : Math.min(c.spec.max * 0.8, c.spec.bike ? 15 : 13);
+    c.waits = false; if (!chase && !c.rt && c.wp.length === 1) { const d = dist2(c.x, c.z, tx, tz); if (d < 26 && d > 3.3 && mustWait(c.ni, c.nj, c.dx)) { want = d < 5.4 ? 0 : Math.min(want, 2 + (d - 5.4) * 0.75); c.waits = want < 2; } }
   }
   const fx = Math.sin(c.h), fz = Math.cos(c.h);
   const err = wrapA(Math.atan2(tx - c.x, tz - c.z) - c.h);
@@ -2529,7 +2573,7 @@ function aiDrive(c, dt, depth = 0) {
     }
     if (!blocked && !player.car) { const dx = player.x - c.x, dz = player.z - c.z, f = dx * fx + dz * fz; if (f > 0 && f < look && Math.abs(dx * fz - dz * fx) < 1.5) blocked = true; }
     if (blocked && lead && gap > 5 + lead.spec.l / 2 && lead.vF > 1.5 && Math.cos(lead.h - c.h) > 0.5) want = Math.min(want, lead.vF * 0.95);
-    else if (blocked) { want = 0; c.blockT += dt; if (c.blockT > 1.4 && !c.honked && pd < 40) { c.honked = true; sfx.honk(pd, c.spec.bike); } if (c.blockT > 5) { c.ignoreT = 2.5; c.blockT = 0; } } else { c.blockT = Math.max(0, c.blockT - dt); if (c.blockT === 0) c.honked = false; }
+    else if (blocked && lead && lead.waits) { want = 0; c.waits = true; } else if (blocked) { want = 0; c.blockT += dt; if (c.blockT > 1.4 && !c.honked && pd < 40) { c.honked = true; sfx.honk(pd, c.spec.bike); } if (c.blockT > 5) { c.ignoreT = 2.5; c.blockT = 0; } } else { c.blockT = Math.max(0, c.blockT - dt); if (c.blockT === 0) c.honked = false; }
   } else c.ignoreT -= dt;
   let thr = 0, brake = 0;
   if (c.revT > 0) { c.revT -= dt; thr = -1; steer = -steer; }
@@ -2939,8 +2983,8 @@ function updateCamera(dt) {
   const fov = viewAngle(c ? Math.min(22, c.speed * 0.36) : player.down ? 0 : clamp((Math.hypot(player.mx, player.mz) - 5) * 1.6, 0, 7)); if (Math.abs(fov - camera.fov) > 0.05) { camera.fov = lerp(camera.fov, fov, Math.min(1, dt * 4)); camera.updateProjectionMatrix(); }
   sky.position.copy(camera.position); stars.position.copy(camera.position);
 }
-const cDay = new THREE.Color(0x2f7fd8), cNight = new THREE.Color(0x04071a), cDusk = new THREE.Color(0x5a3d8c), bDay = new THREE.Color(0xb4dcf5), bNight = new THREE.Color(0x10163a), bDusk = new THREE.Color(0xff8a50);
-const sunWhite = new THREE.Color(0xfff6e6), sunWarm = new THREE.Color(0xff9a50), moonCol = new THREE.Color(0x9fb4ff), tmpC = new THREE.Color(), sunDir = new THREE.Vector3(), trueSun = new THREE.Vector3();
+const cDay = new THREE.Color(0x2f7fd8), cNight = new THREE.Color(0x04071a), cDusk = new THREE.Color(0x35508f), bDay = new THREE.Color(0xb4dcf5), bNight = new THREE.Color(0x10163a), bDusk = new THREE.Color(0xe9a67c);
+const sunWhite = new THREE.Color(0xfff6e6), sunWarm = new THREE.Color(0xff9a50), moonCol = new THREE.Color(0x9fb4ff), tmpC = new THREE.Color(), sunDir = new THREE.Vector3(), trueSun = new THREE.Vector3(), moonAt = new THREE.Vector3(); let lastHour = 0, wetK = 0;
 let envRT = null, envKey = -99;
 const wetMats = [plainMat, ...Object.values(batchMats)].filter((m, i, a) => m && m.roughness !== undefined && a.indexOf(m) === i);
 function updateSky(dt) {
@@ -2948,23 +2992,25 @@ function updateSky(dt) {
   const ang = (state.time - 6) / 12 * Math.PI, s = Math.sin(ang), U = skyMat.uniforms;
   const dayF = clamp((s + 0.12) / 0.4, 0, 1), duskF = clamp(1 - Math.abs(s) * 3.2, 0, 1), nightF = 1 - dayF; state.nightF = nightF;
   U.top.value.copy(cNight).lerp(cDay, dayF).lerp(cDusk, duskF * 0.55);
-  U.bot.value.copy(bNight).lerp(bDay, dayF).lerp(bDusk, duskF * 0.85 * (0.35 + 0.65 * dayF));
+  U.bot.value.copy(bNight).lerp(bDay, dayF).lerp(bDusk, duskF * 0.75 * (0.3 + 0.7 * dayF)); U.warm.value = duskF * clamp(dayF * 2.4, 0, 1) * (alam ? 1 - alam.W.cloud * 0.8 : 1); U.cover.value = alam ? alam.W.cloud : 0;
+  moonAt.set(-Math.cos(ang) * 0.8, -s, 0.5).normalize(); U.moon.value.copy(moonAt); if (state.time < lastHour) U.phase.value = (U.phase.value + 0.09) % 1; lastHour = state.time;
   scene.fog.color.copy(U.bot.value);
   volcanoMat.color.copy(U.bot.value).lerp(tmpC.set(0x1c2a44), 0.5);
   trueSun.set(Math.cos(ang) * 0.75, s, 0.45).normalize(); U.sunDir.value.copy(trueSun);
   U.sunCol.value.copy(sunWhite).lerp(sunWarm, duskF).multiplyScalar(clamp((s + 0.1) * 5, 0, 1));
   U.time.value += dt; U.night.value = nightF;
   if (s > 0.03) { sunDir.copy(trueSun); sun.color.copy(sunWhite).lerp(sunWarm, duskF); sun.intensity = 3.0 * clamp(s * 4, 0.15, 1); }
-  else { sunDir.set(0.35, 0.8, 0.45).normalize(); sun.color.copy(moonCol); sun.intensity = 0.7 * nightF; }
+  else { sunDir.copy(moonAt); sunDir.y = Math.max(sunDir.y, 0.42); sunDir.normalize(); sun.color.copy(moonCol); sun.intensity = 0.7 * nightF; }
   sun.target.position.set(player.x, 0, player.z); sun.position.copy(sun.target.position).addScaledVector(sunDir, 220);
   hemi.intensity = 0.55 + dayF * 0.25; hemi.color.setHex(0x7088d8).lerp(tmpC.set(0xcfe8ff), dayF);
   if (alam) alam.sky(U, hemi, sun, wetMats);
+  { const m = clamp((state.time - 4.6) / 0.9, 0, 1) * clamp((8.2 - state.time) / 1.5, 0, 1) * (Math.max(Math.abs(player.x), Math.abs(player.z)) < BOUND ? 0.45 : 0.85) * (alam ? 1 - alam.W.haze : 1); if (m > 0.01) { const f = scene.fog; f.near = f.near * (1 - m) + 14 * m; f.far = f.far * (1 - m) + 430 * m; f.color.lerp(tmpC.setRGB(0.62, 0.64, 0.68).multiplyScalar(0.15 + 0.85 * dayF), m * 0.4); U.bot.value.copy(f.color); } }      // morning mist
   const lit = clamp(nightF * 1.7 - 0.6 + (alam ? alam.W.rain * 0.3 + alam.W.ash * 0.5 + alam.W.haze * 0.2 : 0), 0, 1); state.lit = lit;
-  NY.nyLit.value = lit; NY.nySun.value.copy(sunDir); NY.nySky.value.copy(U.top.value).lerp(U.bot.value, 0.5); NY.nyDay.value = dayF; NY.nyWet.value = alam ? alam.W.rain : 0;
-  cullTiles(camera.position); signMat.emissiveIntensity = 0.08 + lit * 1.6; pohon.update(camera.position, dt, alam ? 0.35 + (alam.W.wind || 0) * 0.6 + alam.W.rain * 0.8 : 0.4);
+  NY.nyLit.value = lit; NY.nySun.value.copy(sunDir); NY.nySky.value.copy(U.top.value).lerp(U.bot.value, 0.5); NY.nyDay.value = dayF; const rain = alam ? alam.W.rain : 0; wetK = rain > wetK ? Math.min(rain, wetK + dt * 0.1) : Math.max(rain, wetK - dt * 0.008); NY.nyWet.value = wetK; NY.nyRain.value = rain;      // the road stays wet for a while after the shower
+  cullTiles(camera.position); signMat.emissiveIntensity = 0.08 + lit * 1.6; tulisan.mat.emissiveIntensity = 0.02 + lit * 0.5; pohon.update(camera.position, dt, alam ? 0.35 + (alam.W.wind || 0) * 0.6 + alam.W.rain * 0.8 : 0.4);
   lampBulbMat.color.setRGB(0.35 + lit * 6, 0.35 + lit * 4.6, 0.35 + lit * 2.4); glowMat.opacity = lit * 0.3;
   headMat.color.setRGB(0.8 + nightF * 5, 0.8 + nightF * 4.6, 0.75 + nightF * 3.4); tailMat.color.setRGB(0.45 + nightF * 4, 0.04, 0.04);
-  starMat.opacity = clamp(nightF * 1.4 - 0.4, 0, 1);
+  starMat.opacity = clamp(nightF * 1.4 - 0.4, 0, 1) * (alam ? 1 - alam.W.cloud * 0.95 : 1);
   seaMat.userData.t.value += dt; seaMat.normalMap.offset.x += dt * 0.012; seaMat.normalMap.offset.y += dt * 0.007;
   const c = player.car;
   if (c && nightF > 0.3) {
@@ -3058,9 +3104,22 @@ function looseSites() {      // the home city at once; every other district when
 }
 alam = createAlam({ pohon, THREE, scene, camera, player, state, sfx, puff, banner, hurt, knockPlayer, knockPed, damageCar, peds, cars, cells, cellIndex, USE, seaMat, nAdd, world: nuWorld, nuSites, KOTA, JKT, jZone, kotaAt, isLand, surfaceAt, groundY, calm, skill, small: PHONE, busy: () => !!job.m,
   province: (x, z) => { const p = nuProv(x, z); return p ? NUS[p - 1][0].slice(3) : null; } });
+/* animals, fireflies, kites and cooking smoke (src/satwa.js) */
+const satwa = createSatwa({ scene, small: PHONE, player, sea: SEA, ground: groundY, clear: (x, z, r) => isLand(x, z) && clearOf(x, z, r), time: () => state.time, wet: () => alam.W.rain, cry: (k, v) => sfx.satwa(k, v), splash: (x, z, d) => { if (d > 140) return; for (let k = 0; k < 9; k++) puff(x + mr(-0.4, 0.4), 0, z + mr(-0.4, 0.4), mr(-1, 1), mr(1.5, 3.4), mr(-1, 1), mr(0.4, 0.8), 0.12, 0.5, 0.85, 0.92, 0.95, 0.4); if (d < 60) sfx.splash(clamp(1 - d / 60, 0.05, 0.5)); },
+  push: (dx, dz, n) => { const c = player.car; if (c) { if (c.spec.air && player.y > 3) return; c.x -= dx * n; c.z -= dz * n; c.v *= 0.86; } else { player.x -= dx * n; player.z -= dz * n; } } });
+const udara = createUdara({ scene, small: PHONE, player, ground: groundY, height: () => renderer.domElement.height, puff });
+{
+  const R = mulberry32(4711), ISLE = {}; for (const [k, l] of Object.entries({ sumatra: 'AC SU SB RI JA SS BE LA BB KR', jawa: 'BT JB JK JT YO JI', kalimantan: 'KB KT KS KI KU', sulawesi: 'SA ST SN SR SG GO', bali: 'BA NB NT', maluku: 'MA MU', papua: 'PA PB PD PE PS PT' })) for (const c of l.split(' ')) ISLE[c] = k;
+  const shores = [], straits = [], away = (l, x, z, d) => l.every(p => dist2(p[0], p[1], x, z) > d); for (let t = 0; t < 6000 && (shores.length < 9 || straits.length < 7); t++) { const x = NU.x0 + R() * (NU.x1 - NU.x0), z = NU.z0 + R() * (NU.z1 - NU.z0); if (isLand(x, z)) { if (shores.length < 9 && away(shores, x, z, 220) && !isLand(x + 11, z) !== !isLand(x - 11, z) && isLand(x, z + 4) && isLand(x, z - 4) && clearOf(x, z, 4) && nuWorld.offRoad(x, z, 5)) shores.push([x, z]); } else if (straits.length < 7 && away(straits, x, z, 320) && [0, 1, 2, 3, 4, 5, 6, 7].every(k => !isLand(x + Math.sin(k * 0.785) * 38, z + Math.cos(k * 0.785) * 38))) straits.push([x, z]); }
+  const wild = (x, z, r) => clearOf(x, z, r) && (x > -BOUND - 6 || Math.abs(z - RZ) > 9);
+  peopleTheWild(satwa, { rnd: R, kampung: kampungSpots, carts: sellers.filter(s => !s.off), alun: [blockAt(4, 4).cx, blockAt(4, 4).cz], edge: H, forest: RIMBA, east: MUARA, nusa: NU, shores, straits, land: isLand, clear: wild, offRoad: nuWorld.offRoad, isle: (x, z) => { const p = nuProv(x, z); return p ? ISLE[NUS[p - 1][0].slice(3)] : null; }, towns: [...KOTA.map(k => ({ key: k.key, x: k.x, z: k.z, h: KH, clear: k.clear })), { key: 'jakarta', x: JKT.x, z: JKT.z, h: Math.min(JKT.hx, JKT.hz), clear: (x, z, r) => jSpots.free(x, z, r) }] });
+  for (const h of satwa.homes) if (h.k === 'kupu' || h.k === 'orangutan' || h.k === 'rusa') udara.flies.push({ x: h.x, z: h.z });
+  for (const [x, z] of [[40, -H - 20], [-160, -H - 20], [220, -H - 20], [blockAt(4, 4).cx - 10, blockAt(4, 4).cz + 16], ...kampungSpots.filter((_, i) => i % 3 === 0), ...KOTA.map(k => [k.x + 12, k.z + 12]), ...shores]) udara.kites.push({ x, z, l: 30 + R() * 16 });
+  for (const s of sellers) if (/sate|gorengan|martabak|nasgor|bakso|mieayam|tenda/.test(s.what)) udara.stoves.push({ x: s.x + Math.sin(s.h) * 0.8 + Math.cos(s.h) * (s.what === 'tenda' ? 1.5 : 0.2), y: 1.3, z: s.z + Math.cos(s.h) * 0.8 - Math.sin(s.h) * (s.what === 'tenda' ? 1.5 : 0.2), dark: s.what === 'sate', get off() { return !!(s.off && startPlain.off); } });
+}
 function update(dt) {
   state.t += dt;
-  updateCars(dt); updatePlayer(dt); updatePeds(dt); updateLoose(dt); updateLamps(dt); updateWanted(dt); updateOfficers(dt); updateJob(dt); updateRimba(dt); updateCamps(dt); updateRakyat(dt); alam.step(dt); updateMisc(dt);
+  updateCars(dt); updatePlayer(dt); updatePeds(dt); updateLoose(dt); updateLamps(dt); updateWanted(dt); updateOfficers(dt); updateJob(dt); updateRimba(dt); updateCamps(dt); updateRakyat(dt); alam.step(dt); updateSignals(); updateKeepers(dt); satwa.update(dt); udara.update(dt, { night: state.nightF || 0, rain: alam.W.rain, hour: state.time, wind: { k: alam.W.wind, dir: alam.W.dir } }); updateMisc(dt);
   state.tick += dt; if (state.tick > 1) { state.tick = 0; housekeeping(); }
 }
 
@@ -3090,7 +3149,7 @@ function drawBigMap() {
   if (z > 0.8) for (const [t, x, y] of [['Alun-Alun', roadC(4) + P / 2, roadC(4) + P / 2], ['Pos Polhut', POST.x, POST.z], ['Kamp Pembalakan', CAMP.x, CAMP.z], ['Kampung Adat', ADAT.x, ADAT.z], ['Kantor Bupati', BUP.x, BUP.z], ['Pengadilan', COURT.x, COURT.z], ['Sawmill', SAW.x, SAW.z], ['Bandara', 196, H + 24], ['Monas', jSpots.monas ? jSpots.monas.x : JKT.x, jSpots.monas ? jSpots.monas.z : JKT.z], ['Istiqlal', jSpots.istiqlal ? jSpots.istiqlal.x : JKT.x, jSpots.istiqlal ? jSpots.istiqlal.z : JKT.z]]) text(t, sx(x), sy(y), 11, '#ffe9a8');
   alam.map(c, sx, sy, z, text);
   const dot = (x, y, col, r, label) => { c.fillStyle = col; c.strokeStyle = '#000'; c.lineWidth = 1.5; c.beginPath(); c.arc(sx(x), sy(y), r, 0, 6.3); c.fill(); c.stroke(); if (label) text(label, sx(x), sy(y) - r - 9, 12, col); };
-  if (z > 0.45) for (const u of USE) if (u.kind === 'rs' || u.kind === 'polisi' || (z > 1.1 && u.kind === 'warung')) { const rs = u.kind === 'rs', wr = u.kind === 'warung', x = sx(u.x), y = sy(u.z), r = wr ? 4 : 7;
+  if (z > 0.45) for (const u of USE) if (u.kind === 'rs' || u.kind === 'polisi' || (z > (u.seller ? 2.6 : 1.1) && u.kind === 'warung')) { const rs = u.kind === 'rs', wr = u.kind === 'warung', x = sx(u.x), y = sy(u.z), r = wr ? 4 : 7;
     c.fillStyle = wr ? '#2f7fd6' : rs ? '#ffffff' : '#2f6fe0'; c.fillRect(x - r, y - r, 2 * r, 2 * r); if (rs) { c.fillStyle = '#d7263d'; c.fillRect(x - 1.5, y - 5, 3, 10); c.fillRect(x - 5, y - 1.5, 10, 3); }
     if (z > 1.3 && !wr) text(u.name || (rs ? 'Rumah Sakit' : 'Kantor Polisi'), x, y - 15, 11, rs ? '#ffd1d6' : '#bcd6ff'); else if (z > 2 && wr) text('Warung', x, y - 12, 11); }
   for (const w of WORKSHOPS) dot(w.x, w.z, '#5dff8a', 5, z > 0.9 ? 'Bengkel' : ''); dot(POST.x, POST.z, '#9dff5a', 7, 'Jaga Rimba');
@@ -3139,7 +3198,7 @@ document.addEventListener('mousemove', e => {
 startPlain.set = yes => {      // shows or hides the plain city around the start
   for (const { at, runs, was } of startPlain.runs) { at.clearUpdateRanges(); runs.forEach(([a, b], k) => { if (yes) at.array.set(was[k], a * 3); else at.array.fill(0, a * 3, b * 3); at.addUpdateRange(a * 3, (b - a) * 3); }); at.needsUpdate = true; }
   for (const q of startPlain.instances) { const [m, ids] = q; q[2] ||= ids.map(k => { const M = new THREE.Matrix4(); m.getMatrixAt(k, M); return M; }); const none = new THREE.Matrix4().makeScale(0, 0, 0); ids.forEach((k, n) => m.setMatrixAt(k, yes ? q[2][n] : none)); m.instanceMatrix.needsUpdate = true; }
-  for (const h of startPlain.plants) h.hide(!yes); startPlain.off = !yes; for (const q of spots3.values()) if (q.start) dropThings(q);
+  for (const h of startPlain.plants) h.hide(!yes); startPlain.off = !yes; for (const u of startPlain.sellers) u.off = !yes; for (const b of startPlain.solid) { const c = cells[cellIndex((b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2)], i = c.indexOf(b); if (yes && i < 0) c.push(b); else if (!yes && i >= 0) c.splice(i, 1); } for (const q of spots3.values()) if (q.start) dropThings(q);
 };
 const addSolid = b => { if (b.maxZ < JKT.z1 + 2) return jSpots.add(b); for (const i of new Set([cellIndex(b.minX, b.minZ), cellIndex(b.maxX, b.maxZ), cellIndex(b.minX, b.maxZ), cellIndex(b.maxX, b.minZ)])) cells[i].push(b); return b; };
 const dropSolids = () => { jSpots.drop(); for (let i = 0; i < N * N; i++) if (cells[i].some(b => b.jalan)) cells[i] = cells[i].filter(b => !b.jalan); };
@@ -3335,5 +3394,5 @@ function frame(now) {
 updateHUD();
 requestAnimationFrame(frame);
 vehicles.start().then(() => people.start());
-window.__game = { play, resetCharacter, nyata, pohon, alam, nuWorld, nuZone, loose, looseSites, ramps, felled, knockPlayer, knockPed, thrownOff, spill, tip, touch, people, studio, updatePeople, setWho, stick, vehicles, updateVehicles, setPaint, explode, placeCar, registerModel, composer, jalan, camera, cells, cellIndex, groundY, setQuality, look: (y, p) => { camYaw = y; camPitch = p; }, setPaused, account, users, collect, applySave, SITES, WORKSHOPS, muara, startAmbulance, newJobSpot, civicPark, die, officers, lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
+window.__game = { satwa, udara, sellers, signals, keepers, addThing, spots3, play, resetCharacter, nyata, pohon, alam, nuWorld, nuZone, loose, looseSites, ramps, felled, knockPlayer, knockPed, thrownOff, spill, tip, touch, people, studio, updatePeople, setWho, stick, vehicles, updateVehicles, setPaint, explode, placeCar, registerModel, composer, jalan, camera, cells, cellIndex, groundY, setQuality, look: (y, p) => { camYaw = y; camPitch = p; }, setPaused, account, users, collect, applySave, SITES, WORKSHOPS, muara, startAmbulance, newJobSpot, civicPark, die, officers, lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
   isLand, surfaceAt, toggleHide, isLand2: isLand, rimba, rimbaObj, startRimba, CAMPS, muaraObj, blackCar, superCar, logTruck, POST, YARD, CAMP, zoneName, downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };

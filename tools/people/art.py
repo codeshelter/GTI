@@ -35,3 +35,11 @@ def bumps(h, strength):
 def spread(rgb, a, n=24):
     """carry the colour a little way out over the empty part, so edges stay clean"""
     i = nd.distance_transform_edt(a < 0.5, return_distances=False, return_indices=True); return rgb[i[0], i[1]]
+def cells(X, seed=0):
+    """distance to the nearest and the second nearest of many scattered points: stones, cracks and plates"""
+    i = np.floor(X).astype(np.int64); f1 = np.full(X.shape[:-1], 9., np.float32); f2 = f1.copy()
+    for a in (-1, 0, 1):
+        for b in (-1, 0, 1):
+            for c in (-1, 0, 1):
+                j = i + [a, b, c]; h = (j[..., 0] * 73856093) ^ (j[..., 1] * 19349663) ^ (j[..., 2] * 83492791) ^ (seed * 2654435); o = np.stack([((h * m) % 1000003) / 1000003. for m in (1, 7919, 104729)], -1); d = np.sqrt(((j + o - X) ** 2).sum(-1)).astype(np.float32); f2 = np.where(d < f1, f1, np.minimum(f2, d)); f1 = np.minimum(f1, d)
+    return f1, f2

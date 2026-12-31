@@ -9,7 +9,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v, mix = (a, b, t) => a + (b 
 /* ------------------------------------------------------------------ the workbench */
 /** collects painted pieces of a thing. Every piece: shape, colour, what it is made of, where it goes */
 export function kit() {
-  const P = [], N = [], C = [], T = [], I = []; let hold = null;
+  const P = [], N = [], C = [], T = [], I = [], W = []; let hold = null;
   const api = {
     /** at: [x, y, z, ry, rx, rz, scale] */
     put(g, hex, kind = 'polos', at) {
@@ -37,8 +37,10 @@ export function kit() {
     cloth: (f, nu, nv, hex, kind = 'terpal', at) => { const g = sheet(f, nu, nv); api.put(g, hex, kind, at); return api; },
     /** everything added inside fn is moved and turned together */
     group: (at, fn) => { const was = hold, m = new THREE.Matrix4().compose(new V3(at[0] || 0, at[1] || 0, at[2] || 0), new THREE.Quaternion().setFromEuler(new THREE.Euler(at[4] || 0, at[3] || 0, at[5] || 0, 'YXZ')), new V3(1, 1, 1).multiplyScalar(at[6] || 1)); hold = was ? was.clone().multiply(m) : m; fn(api); hold = was; return api; },
+    /** a painted text (src/jalanan.js holds the words): its middle, its size; it faces along +z before it is turned */
+    text: (id, x, y, z, w, h, { ry = 0, rx = 0, two = false } = {}) => { for (const s of two ? [1, -1] : [1]) { const m = new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx * s, ry + (s < 0 ? PI : 0), 0, 'YXZ')), new V3(1, 1, 1)), o = two ? 0.02 : 0; if (hold) m.premultiply(hold); const c = []; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { VA.set(a * w / 2, b * h / 2, o).applyMatrix4(m); c.push(VA.x, VA.y, VA.z); } W.push([id, c]); } return api; },
     get size() { return P.length / 3; },
-    geo() { const g = new THREE.BufferGeometry(), A = (n, a, k) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, k)); A('position', P, 3); A('normal', N, 3); A('color', C, 3); A('nk', T, 1); g.setIndex(I); g.computeBoundingSphere(); return g; },
+    geo() { const g = new THREE.BufferGeometry(), A = (n, a, k) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, k)); A('position', P, 3); A('normal', N, 3); A('color', C, 3); A('nk', T, 1); g.setIndex(I); g.computeBoundingSphere(); if (W.length) g.userData.text = W; return g; },
   };
   return api;
 }
