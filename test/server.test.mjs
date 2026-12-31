@@ -1,5 +1,9 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { startServer } from './pb.mjs';
 
 const dirs = process.env.PB_INSTALL && { bin: `${process.env.PB_INSTALL}/pocketbase`, hooks: `${process.env.PB_INSTALL}/pb_hooks`, migrations: `${process.env.PB_INSTALL}/pb_migrations` };
@@ -94,4 +98,22 @@ test('the administrator password cannot be guessed through the tunnel', async ()
 test('deleting the account removes the save', async () => {
   assert.equal((await s.api(`/api/collections/users/records/${ani.record.id}`, { method: 'DELETE', token: ani.token })).status, 204);
   assert.equal((await s.api(saves, { token: s.admin })).body.totalItems, 0);
+});
+
+// The real installer, in a throwaway folder: everything the game fetches must be there, and a second run must keep the accounts.
+test('setup.sh installs the whole game and can be run again', { skip: !process.env.PB_BIN }, () => {
+  const root = new URL('../', import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), 'nk-setup-')), pub = join(dir, 'pb_public');
+  const setup = env => execFileSync('bash', [root + 'server/setup.sh'], { env: { ...process.env, NK_DIR: dir, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    copyFileSync(process.env.PB_BIN, join(dir, 'pocketbase'));      // the right version is there already, so nothing is downloaded
+    execFileSync('chmod', ['+x', join(dir, 'pocketbase')]);
+    setup({ NK_ADMIN_EMAIL: 'admin@test.local', NK_ADMIN_PASSWORD: 'test-password-123' });
+    const src = readdirSync(root + 'src', { recursive: true }).filter(f => f.endsWith('.js')).map(f => readFileSync(root + 'src/' + f, 'utf8')).join('\n');
+    const folders = [...new Set([...src.matchAll(/DIR = '([a-z]+)\/'/g)].map(m => m[1]))]; assert.ok(folders.length >= 3, 'the folders the game fetches from: ' + folders);
+    for (const f of folders) assert.deepEqual(readdirSync(join(pub, f)).sort(), readdirSync(root + f).sort(), f + '/ is not installed');
+    assert.match(readFileSync(join(pub, 'index.html'), 'utf8').slice(0, 2000), /<meta name="nk-accounts">/); assert.ok(existsSync(join(pub, 'privacy.html')));
+    const data = readFileSync(join(dir, 'pb_data/data.db'));
+    setup({});      // asks for nothing
+    assert.equal(readdirSync(join(dir, 'backups')).length, 1); assert.equal(readFileSync(join(dir, 'pb_data/data.db')).length, data.length);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

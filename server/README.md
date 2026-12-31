@@ -43,6 +43,27 @@ ingress:
 cloudflared service install
 ```
 
+To keep the admin page off the internet as well, put this rule above the one for the game (the order matters):
+
+```yaml
+  - hostname: game.example.com
+    path: ^/_(/|$)
+    service: http_status:404
+```
+
+Leave `/api/` open: signing in and saving use it. The rule hides only the page; the admin part of `/api/` is refused by
+the game server itself for every request that comes through Cloudflare.
+
+### If you already have a tunnel
+Don't install a second `cloudflared`. Add two public hostnames to the tunnel you have, in this order. The machine it runs on
+must be able to reach the container:
+
+1. `game.example.com` with the path `^/_(/|$)`, service `http_status:404`: hides the admin page.
+2. `game.example.com` without a path, service `http://CONTAINER-IP:8090`: the game.
+
+Requests then reach the game server from that machine's address on your network, not from `127.0.0.1`. That makes no difference:
+the server goes by the `Cf-Connecting-Ip` header, which Cloudflare adds to everything from the internet.
+
 ## 4. Register the game with the sign-in providers
 Use any or all. In each, the return (redirect) address is `https://game.example.com/api/oauth2-redirect`.
 
