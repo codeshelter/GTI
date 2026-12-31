@@ -17,7 +17,8 @@ Open `index.html` in a desktop browser (double-click works, no server needed) an
 | E | Use what the floating sign shows: get in, talk, buy, help. You can also click the sign |
 | F | Get in or out of any working vehicle: cars, bikes, carts, trucks, police cars, boats |
 | V | Lock the camera behind you |
-| 1 to 5 | The bar at the bottom: map, skills, radio, always run, lock view |
+| 1 to 6 | The bar at the bottom: map, skills, radio, always run, lock view, mission book (also `J`) |
+| E / N | Take a mission, or not now |
 | Esc | Menu, with Resume, Reset character and Leave game |
 | R / T | Next radio station / switch between game radio and live streams |
 | H, M, G | Horn or bell, mute, graphics high / fast |
@@ -43,10 +44,40 @@ The controls are in `src/play.js`, and `node test/play.mjs` checks them.
 - Districts: Segitiga Emas (towers), Ruko Raya (shophouses), Kampung Melati (tiled-roof houses),
   Pasar Lama (market), Pelabuhan Karang (harbour), Pantai Jingga (beach), Alun-Alun Kirana (central square)
 - Landmarks: the alun-alun monument, a mosque, the jetty and a volcano across the strait
-- Jobs (follow the blue beam): Kurir Kilat deliveries, Mobil Titipan car pick-ups, Balap Liar checkpoint races
+- Jobs (follow the blue light): Kurir Kilat deliveries, Mobil Titipan car pick-ups, Balap Liar checkpoint races
+- Streets with power poles and hanging cables, food carts, warung tents, parked motorbikes, gates, bunting, traffic lights and bus shelters (`src/jalanan.js`)
+- 27 kinds of animals, fireflies at night, kites on windy afternoons and smoke from kitchens (`src/satwa.js`)
 - Four original synthesised radio stations, engine, tyre, horn, siren, crash and ambient sound (all generated in `src/audio.js`, no audio files)
 - PBR materials, sky reflections, bloom, soft shadows, animated sea and clouds; drops to a fast mode automatically on slow machines
 - Police wanted levels, a respray garage (green beam), 20 hidden batik tokens, day/night cycle, minimap
+
+## Missions, medals and the mission book
+
+A person stands beside every mission light. Walk in, hear what they need, then **E** to take it or **N** for not now (tap the buttons on a phone).
+
+- **The way there:** arrows on the road and a line on the small map lead along the streets to the next place (`src/rute.js`).
+- **Medals:** every mission has bonus goals such as a gold time, no police stars or no scratch on the car. Bronze pays the normal reward, silver 1.25 times and gold 1.5 times.
+- **Not this time?** A failed mission can be tried again at once, on the spot.
+- **Mission book** (`6`, or ☰ then **MISSIONS** on a phone): all 60 missions with their medals, the way to each one, and finished ones to play again.
+
+| Story mission | Who asks | What you do | What stays |
+| --- | --- | --- | --- |
+| Kejar Setoran | Mas Joko, angkot driver | Drive five stops without shaking the passengers | |
+| Potret Rimba, Album Nusantara | Rimbun | Photograph animals in the wild; close and sharp earns more stars | |
+| Tukik Pulang | Nona Maria | Walk twenty baby turtles to the sea before the tide turns | |
+| Bintang Jatuh | Lintang | Find five humming pieces of a star | Higher jumps |
+| Mesin Jumat | Besi | Wake an old harbour machine by stopping the needle in the green | |
+| Jaring Hantu | Segara | Pull lost fishing nets out of the sea | Faster swimming |
+| Batu Panas | Bara | Carry a hot stone from fire to fire before it cools | You heal faster |
+| Kebun Lentera | Kunang | Remember the order in which the lanterns light up | The garden stays lit |
+
+**Village projects:** eight signs in the kampung streets show what the neighbours are saving for: a playground, clean water, a reading corner, solar lamps, a vegetable garden, a stage, a fish pond and a mural. Pay for one with **E** and it is built and stays.
+Medals, gifts and buildings are part of your saved progress. The words are in `src/naskah.js`, the engine in `src/misi.js`, the story missions and projects in `src/cerita.js`, and `node test/misi.mjs` plays all 60 missions from start to finish.
+
+## Animals
+
+Hens and roosters, cats, dogs, goats, buffalo, Bali cattle and pigeons live around the houses and fields. In the wild: Sumatran elephants, tigers, orangutans, macaques, deer, hornbills, eagles, egrets and butterflies,
+Komodo dragons and babirusa on their own islands, cassowaries and birds of paradise in Papua, turtles on the beach at night, dolphins and gulls at sea, and fruit bats at dusk. Tame ones can be petted with **E**. Wild ones keep their distance, and nothing in the game hurts them.
 
 ## Jaga Rimba ranger missions
 
@@ -121,7 +152,8 @@ Everything pulls on its weight, still without a physics engine:
 
 ## People and characters
 
-Thirteen detailed people fill the city: ten Indonesians from 23 to 70 years old and three visitors of our own invention, Lintang (from the stars), Segara (from the Banda Sea) and Rimbun (from the forest), who wear glowing batik.
+Nineteen detailed people fill the city: thirteen Indonesians from 23 to 70 years old and six beings of our own invention. Lintang comes from the stars, Segara from the Banda Sea, Rimbun from the forest and Bara from a sea volcano;
+Kunang lights the night garden, and Besi is a harbour machine that woke up. The same detailed people give out the missions and walk the streets.
 **Character** on the main page is a small photo studio: choose who you are and the colours, try movements and faces, change the three lights and the blur, and look inside at the wire frame, skeleton,
 skin weights, UV checker, normals and roughness. Your choice is kept with your progress, and your own character also rides the motorbike.
 
@@ -391,7 +423,7 @@ Real names and positions come from OpenStreetMap / Overture Maps places, placed 
 - **Police station** (`E`): pay a fine for one or two stars, and where you wake up after arrest. Two patrol cars are parked outside; taking one is an offence.
 - **Garage** (green ring): drive in slowly to repair and respray, which also clears your stars (Rp 200.000).
 - **Ambulance calls:** in any ambulance press `E`, reach the patient, then get them to the nearest hospital before time runs out.
-- **Side jobs:** the blue beam now appears in the cities too: courier, ojek (passenger) and street race.
+- **Side jobs:** the blue light now appears in the cities too: courier, ojek (passenger) and street race.
 
 ## Players and saved progress
 
