@@ -116,7 +116,7 @@ async function load(n, small) {
 export function createPeople({ camera, scene, renderer, small }) {
   const self = { lib: {}, state: 'idle', error: null, all: [], hero: null, KINDS, count: 0 }, want = {}, big = {}, large = {}, near = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), far = near.clone(), tmp = new V3(), eye = new V3(), inv = new THREE.Matrix4(), look = new V3();
   /* m = what makePerson made; from now on it is this character as soon as the files are in */
-  self.dress = (m, kind, o = {}) => { m.kind = kind; m.look = o; if (!self.all.includes(m)) self.all.push(m); if (self.lib[kind]) apply(m); else if (self.state === 'ready' || self.state === 'loading') self.need(kind); return m; };
+  self.dress = (m, kind, o = {}) => { m.kind = kind; m.look = o; if (!self.all.includes(m)) self.all.push(m); if (self.lib[kind]) apply(m); else if (self.state === 'ready' || self.state === 'loading') self.need(kind).catch(e => { self.error = String(e?.message || e); }); return m; };
   const paint = m => { const u = m.body.mesh.material.userData.u, K = KINDS[m.kind], o = m.look, set = (c, hex) => c.setHex(hex); set(u.uTop.value, o.shirt ?? K.shirt ?? 0xffffff); set(u.uLow.value, o.pants ?? K.pants ?? 0xffffff); if (K.shirt !== undefined && !K.print) u.uTop.value.multiplyScalar(1.15); if (!K.print || K.pants !== 0xffffff) u.uLow.value.multiplyScalar(1.7); u.uSkin.value.setScalar(o.skin ?? 1); };
   self.tint = (mat, kind, o) => paint({ body: { mesh: { material: mat } }, kind, look: o }); self.large = kind => large[kind] ||= pictures(kind, KINDS[kind].alien, true, small).then(t => big[kind] = t, e => { delete large[kind]; throw e; });
   const apply = self.apply = m => {
