@@ -158,6 +158,9 @@
   body.phone #prompt { bottom: 18px; font-size: 13px; padding: 6px 12px; max-width: min(34vw, calc(100vw - 520px)); width: max-content; box-sizing: border-box; text-align: center; }
   body.phone #banner { font-size: 30px; letter-spacing: 1px; } body.phone #banner small { font-size: 15px; }
   body.phone #banner.note { top: 60px; left: 98px; right: 170px; } body.phone #banner.note small { display: inline-block; margin: 0; font-size: 12px; line-height: 15px; font-weight: 700; letter-spacing: 0; padding: 5px 10px; border-radius: 8px; background: rgba(0,0,0,.55); }
+  /* a small window on a computer */
+  @media (max-width: 1400px) { body:not(.phone) #hint { top: 92px; } }
+  @media (max-width: 1180px) { body:not(.phone) #zone { font-size: 14px; max-width: 205px; } body:not(.phone) #carname:not(:empty) { max-width: 24vw; } body:not(.phone).talk #hint, body:not(.phone).talk #carname { visibility: hidden; } }
   @media (orientation: portrait) {
     body.phone #turn { display: block; } body.phone #hint { top: 200px; }
     body.phone #tl { left: 10px; top: 110px; max-width: calc(100vw - 20px); }
