@@ -12,7 +12,7 @@ const x3 = new V3(), y3 = new V3(), z3 = new V3(), t3 = new V3(), u3 = new V3();
 export class Fall {
   /* m: the person (makePerson). v: the speed they are thrown with, low: how much more the legs take of it (1 = hit at the shins by a bumper, 0 = pushed as a whole) */
   constructor(m, v, { low = 0, spin = 0, skip = null } = {}) {
-    const g = m.g, b = m.body; g.updateWorldMatrix(true, false); this.m = m; this.t = 0; this.rest = 0; this.skip = skip; this.hits = 0; this.hard = 0; this.awake = true;
+    const g = m.g, b = m.body; g.updateWorldMatrix(true, false); this.m = m; this.t = 0; this.rest = 0; this.skip = skip; this.hits = 0; this.hard = 0; this.awake = true; this.up = max(2.6, v.y * 1.15 + 0.8); this.go = hypot(v.x, v.z) * 1.15 + 1.5;
     const s = b ? b.mesh.scale.x : 1, at = b ? [...['th', 'ar'].flatMap(k => b.L.map(l => b.p[l[k]])), t3.set(0, 0.10, 0.02).applyQuaternion(b.q[b.id.head]).add(b.p[b.id.head]), ...['fo', 'ha', 'sh', 'ft'].flatMap(k => b.L.map(l => b.p[l[k]]))] : PLAIN.map(p => new V3(...p));
     this.p = at.map(p => p.clone().multiplyScalar(s).applyMatrix4(g.matrixWorld)); this.o = this.p.map(p => p.clone()); this.size = b ? b.size * s : 1;
     // the lengths come from the skeleton at rest, so a bent start does not shorten a leg
@@ -22,7 +22,7 @@ export class Fall {
     this.p.forEach((p, i) => { const h = (p.y - foot) / tall, k = 1 + low * (0.55 - h) * 1.1, side = (i % 2 ? -1 : 1) * (i === 4 ? 0 : 1); this.o[i].x = p.x - (v.x * k + spin * side * v.z * 0.12) * H; this.o[i].z = p.z - (v.z * k - spin * side * v.x * 0.12) * H; this.o[i].y = p.y - (v.y * (1 + low * (h - 0.5) * 0.3)) * H; });
   }
   get x() { return (this.p[0].x + this.p[1].x) / 2; } get y() { return (this.p[0].y + this.p[1].y) / 2; } get z() { return (this.p[0].z + this.p[1].z) / 2; }
-  push(vx, vy, vz) { const H = 1 / 90; for (const o of this.o) { o.x -= vx * H; o.y -= vy * H; o.z -= vz * H; } this.awake = true; this.rest = 0; }
+  push(vx, vy, vz) { const H = 1 / 90; this.up = max(this.up, vy + 2); this.go = max(this.go, hypot(vx, vz) * 1.15 + 1.5); for (const o of this.o) { o.x -= vx * H; o.y -= vy * H; o.z -= vz * H; } this.awake = true; this.rest = 0; }
   front(out = z3) { x3.subVectors(this.p[0], this.p[1]).add(t3.subVectors(this.p[2], this.p[3])); y3.addVectors(this.p[2], this.p[3]).sub(this.p[0]).sub(this.p[1]); return out.crossVectors(x3, y3).normalize(); }      // which way the belly points
   /* W: { ground(x, z, y), boxes [{minX..maxZ, h}], cars, sea } */
   step(dt, W) {
@@ -40,6 +40,9 @@ export class Fall {
       for (let n = 0; n < 2; n++) { this.apart(n, 11 + n, 0.30 * s); this.apart(2 + n, 7 + n, 0.20 * s); this.apart(4, 7 + n, 0.17 * s); this.apart(7 + n, n, 0.15 * s); this.apart(9 + n, 2 + n, 0.30 * s); this.apart(9 + n, 3 - n, 0.30 * s); } this.apart(9, 10, 0.15 * s); this.apart(11, 12, 0.13 * s);
       if (it % 3 === 0) this.joints(); this.solid(W, it === 6);
     }
+    // being squeezed between a bumper and the road may bend a body, but never fire it off faster than it was hit
+    let mx = 0, my = 0, mz = 0, kg = 0; for (let i = 0; i < 13; i++) { mx += (P[i].x - O[i].x) * KG[i]; my += (P[i].y - O[i].y) * KG[i]; mz += (P[i].z - O[i].z) * KG[i]; kg += KG[i]; }
+    mx /= kg; my /= kg; mz /= kg; const m = hypot(mx, mz), over = m > this.go * H ? 1 - this.go * H / m : 0, rise = max(0, my - this.up * H); if (over || rise) for (const o of O) { o.x += mx * over; o.z += mz * over; o.y += rise; }
   }
   hold(i, j, len, k, minOnly) { const a = this.p[i], b = this.p[j], dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = sqrt(dx * dx + dy * dy + dz * dz) || 1e-4; if (minOnly && d > len * 0.9 && d < len * 1.02) return; const f = (d - len * (minOnly && d < len ? 0.9 : 1)) / d * k / (WT[i] + WT[j]); a.x += dx * f * WT[i]; a.y += dy * f * WT[i]; a.z += dz * f * WT[i]; b.x -= dx * f * WT[j]; b.y -= dy * f * WT[j]; b.z -= dz * f * WT[j]; }
   apart(i, j, len) { const a = this.p[i], b = this.p[j]; if (a.distanceToSquared(b) < len * len) this.hold(i, j, len, 0.8); }

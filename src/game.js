@@ -2463,6 +2463,7 @@ function tryEnter(c) {
   player.entering = { c, t: c.door ? 0.4 : 0.18 }; c.doorT = 0.75; c.holdT = 0.7; if (c.door) sfx.door();
 }
 function onFoot(c) {      // the driver steps into the world: the person farthest from the player takes the part
+  if (!peds.length) return null;
   const p = peds.reduce((a, b) => dist2(a.x, a.z, player.x, player.z) > dist2(b.x, b.z, player.x, player.z) ? a : b); p.st = 'walk'; p.talk = 0; upright(p.m); p.m.g.visible = true;
   p.x = c.x + Math.cos(c.h) * 1.8; p.z = c.z - Math.sin(c.h) * 1.8; p.y = groundY(p.x, p.z); p.h = c.h;
   if (c.rt) { p.rt = { r: c.rt.r, i: c.rt.i, dir: -c.rt.dir, side: c.rt.r.w / 2 + 0.8 }; p.zone = c.zone; }
@@ -2471,10 +2472,10 @@ function onFoot(c) {      // the driver steps into the world: the person farthes
 }
 function spill(c, v) {      // a rider comes off: the bike falls over and slides on, and the rider tumbles
   const cop = c.mode === 'chase', p = onFoot(c); if (c.rider) c.rider.visible = false; c.mode = 'parked'; c.abandoned = true; c.wp.length = 0; c.spinV += (Math.random() < 0.5 ? -1 : 1) * 3.2; void cop;
-  p.x = c.x; p.z = c.z; p.y = c.y + 0.3; p.m.g.position.set(p.x, p.y, p.z); p.m.g.rotation.set(0, c.h, 0); knockPed(p, c.vx * 0.8, c.vz * 0.8, { up: 2.6 + v * 0.08, skip: c, spin: 0.6 });
+  if (!p) return; p.x = c.x; p.z = c.z; p.y = c.y + 0.3; p.m.g.position.set(p.x, p.y, p.z); p.m.g.rotation.set(0, c.h, 0); knockPed(p, c.vx * 0.8, c.vz * 0.8, { up: 2.6 + v * 0.08, skip: c, spin: 0.6 });
 }
 function enterCar(c) {
-  if (c.mode === 'traffic') { onFoot(c).flee = 8; if (c.spec.key === 'polisi') offence('Stealing a police car', 2); else if (state.wanted < 2) offence('Taking someone\'s vehicle', 1); }
+  if (c.mode === 'traffic') { const p = onFoot(c); if (p) p.flee = 8; if (c.spec.key === 'polisi') offence('Stealing a police car', 2); else if (state.wanted < 2) offence('Taking someone\'s vehicle', 1); }
   if (c.mode === 'chase') crime(2);
   if (c.mode === 'parked' && c.spec.key === 'polisi') offence('Stealing a police car', 2);
   player.mesh.fall = player.mesh.up = null; player.down = false; player.rolling = 0; if (Math.abs(c.roll3) > 0.2) c.righting = true; c.rt = null; c.mode = 'player'; c.abandoned = false; player.car = c; player.mesh.g.visible = false; if (c.rider) c.rider.visible = true;
