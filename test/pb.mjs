@@ -61,7 +61,7 @@ export async function startServer({ page, dirs, providers = ['oidc', 'oidc2'] } 
     name, clientId: 'id', clientSecret: 'secret', displayName: ['Test', 'Other'][i] || name, pkce: false,
     authURL: mock.url + '/auth', tokenURL: mock.url + '/token', userInfoURL: mock.url + '/userinfo' })) } } });
   if (patched.status !== 200) throw new Error('provider setup failed: ' + JSON.stringify(patched.body));
-  // sign in the way the game's popup does, without the popup
+  // sign in the way the game does, without its page
   const signIn = async (who, provider = 'oidc') => { mock.who = who; const code = Buffer.from(JSON.stringify(who)).toString('base64url');
     return api('/api/collections/users/auth-with-oauth2', { method: 'POST', body: { provider, code, codeVerifier: 'x'.repeat(43), redirectURL: url + '/api/oauth2-redirect' } }); };
   return { url, api, admin, mock, settings, signIn, stop: () => { proc.kill(); mock.stop(); rmSync(tmp, { recursive: true, force: true }); } };

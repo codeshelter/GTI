@@ -71,9 +71,9 @@ export function createAccount({ users, host, before, changed }) {
   const failed = e => (e?.response?.message?.includes('already has an account') ? e.response.message : 'Sign-in did not finish. Please try again.');
   const redirect = location.origin + '/api/oauth2-redirect';
 
-  // Phones pause a page that is behind another one, and that breaks a sign-in window. There the page itself goes to the
-  // provider and back; main.pb.js sends an answer whose state starts with "page." here instead of to a waiting window.
-  async function goSignIn(provider) {
+  // The page itself goes to the provider and comes back. A separate window would need a live connection to this page the
+  // whole time, and phones, pop-up blockers and changing network addresses all break that. main.pb.js sends the answer here.
+  async function signIn(provider) {
     users.save(); draw('Opening the sign-in page...');
     try {
       const p = (await pb.collection('users').listAuthMethods()).oauth2.providers.find(p => p.name === provider), url = new URL(p.authURL + encodeURIComponent(redirect));
@@ -92,17 +92,7 @@ export function createAccount({ users, host, before, changed }) {
     if (!code) return draw(failed());
     draw('Signing in...');
     try { await pb.collection('users').authWithOAuth2Code(provider, code, verifier, redirect); } catch (e) { return draw(failed(e)); }
-    draw('Signed in.'); return pull(true);
-  }
-
-  function signIn(provider) {
-    if (matchMedia('(pointer: coarse)').matches) return goSignIn(provider);
-    const win = window.open('', 'nk_signin', 'width=520,height=680');      // opened inside the click so it is not blocked
-    if (!win) return draw('Your browser blocked the sign-in window. Allow pop-ups for this site and press the button again.');
-    draw('Finish signing in in the window that opened. If you closed it, press the button again.');
-    pb.collection('users').authWithOAuth2({ provider, urlCallback: url => { win.location.href = url; } })
-      .then(() => { win.close(); draw('Signed in.'); return serial(() => pull(true)); })
-      .catch(e => { win.close(); draw(failed(e)); });
+    draw('Signed in.'); await pull(true); draw();
   }
 
   const flush = keepalive => serial(() => push(keepalive));
@@ -139,7 +129,7 @@ export function createAccount({ users, host, before, changed }) {
     const row = el('div', {}, el('label', { textContent: 'ACCOUNT' }));
     if (uid) {
       row.append(el('span', { textContent: `Signed in as ${displayName()} ` }));
-      if (mine && !mine.chosen) row.append(button(`Play as ${mine.name}`, () => serial(() => pull(true)), 'aPlay'));
+      if (mine && !mine.chosen) row.append(button(`Play as ${mine.name}`, () => serial(() => pull(true)).then(() => draw()), 'aPlay'));
       row.append(button('Sign out', signOut, 'aOut'), button('Delete account', remove, 'aDelete'));
     } else if (providers.length) row.append(...providers.map(p => button(`Continue with ${p.displayName}`, () => signIn(p.name), 'a_' + p.name)));
     else row.append(el('span', { textContent: 'Sign-in is not available right now.' }));

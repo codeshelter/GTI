@@ -31,7 +31,12 @@ const earn = (p, n) => p.evaluate(n => { window.__game.state.cash = n; window.__
 const server = async () => (await s.api('/api/collections/saves/records', { token: s.admin })).body.items[0];
 const until = async (what, fn) => { for (let i = 0; i < 600; i++) { if (await fn()) return; await new Promise(r => setTimeout(r, 200)); } throw new Error('timed out: ' + what); };
 const account = async p => { if (await p.locator('[data-view=player]').isVisible()) await p.click('[data-view=player]'); };
-const signIn = async (p, who) => { s.mock.who = who; await account(p); await p.click('#a_oidc'); };
+const signIn = async (p, who) => {      // to the provider and back, until the game shows the result
+  s.mock.who = who; await account(p); await p.waitForSelector('#a_oidc'); let back = false; const n = () => { back = true; }; p.on('load', n); await p.click('#a_oidc');
+  await until('back from the provider', () => back && p.evaluate(denied => { const text = window.__game && !location.search && document.querySelector('#aMsg')?.textContent;
+    return denied ? /did not finish/.test(text) : !!text && !/^(Opening|Signing)/.test(text) && !!document.querySelector('#aOut') && JSON.parse(localStorage.getItem('nk_users')).list.some(q => q.acct) && !document.querySelector('#aPlay'); }, s.mock.denied).catch(() => false));      // the page may be changing right now
+  p.off('load', n); await account(p);
+};
 const msg = p => p.textContent('#aMsg');
 const ANI = { sub: 'a1', name: 'Ani', email: 'ani@test.local' };
 
@@ -42,28 +47,22 @@ try {
   await account(a); await a.waitForSelector('#a_oidc');
   assert.equal(await a.textContent('#a_oidc'), 'Continue with Test'); assert.match(await a.textContent('#accountPanel'), /makes your account/); step('providers are offered');
 
-  await a.evaluate(() => { window.open = () => null; }); await a.click('#a_oidc');
-  assert.match(await msg(a), /blocked the sign-in window/); step('blocked pop-up is explained');
-  assert.equal(await a.evaluate(() => window.__game.state.started), false); step('using the account panel does not start the game');
-  await a.reload(); await a.waitForFunction(() => window.__game); await account(a); await a.waitForSelector('#a_oidc');
-
   s.mock.denied = true; await signIn(a, ANI);
   await until('refusal message', async () => /did not finish/.test(await msg(a)));
+  assert.equal(await a.evaluate(() => window.__game.state.started), false);
   s.mock.denied = false; step('a cancelled sign-in is explained and can be retried');
 
-  // a phone goes to the provider and back in the same tab
-  const ph = await device(true); let windows = 0; ph.context().on('page', () => windows++);
-  const home = async () => { await ph.waitForURL(u => u.origin === new URL(s.url).origin && !u.pathname.startsWith('/api')); await ph.waitForFunction(() => window.__game && !location.search); await account(ph); };
-  s.mock.denied = true; await signIn(ph, { sub: 'p1', name: 'Putu', email: 'putu@test.local' }); await until('phone refusal', async () => { await home(); return /did not finish/.test(await msg(ph)); }); s.mock.denied = false;
-  await ph.goto(s.url + '/api/oauth2-redirect?code=' + Buffer.from(JSON.stringify({ sub: 'evil', name: 'Evil', email: 'evil@test.local' })).toString('base64url') + '&state=page.forged'); await home();
-  assert.match(await msg(ph), /did not finish/); assert.equal(await ph.locator('#aOut').count(), 0); step('on a phone a cancelled or forged sign-in changes nothing');
-  await ph.waitForSelector('#a_oidc'); await signIn(ph, { sub: 'p1', name: 'Putu', email: 'putu@test.local' }); await until('phone signed in', async () => (await server())?.data !== undefined); await home();
-  await ph.waitForSelector('#aOut'); assert.match(await ph.textContent('#accountPanel'), /Signed in as Putu/); assert.equal(windows, 0); step('a phone signs up without a second window');
-  ph.on('dialog', d => d.accept()); await ph.click('#aDelete'); await ph.click('#aDelete'); await until('phone account gone', async () => !(await server())); await ph.context().close();
+  // an answer nobody asked for, and the bare return address, do nothing
+  const forged = Buffer.from(JSON.stringify({ sub: 'evil', name: 'Evil', email: 'evil@test.local' })).toString('base64url');
+  for (const q of ['?code=' + forged + '&state=page.forged', '?code=' + forged + '&state=other', '']) { await a.goto(s.url + '/api/oauth2-redirect' + q); await a.waitForFunction(() => window.__game && !location.search); assert.equal(new URL(a.url()).pathname, '/'); await account(a); await a.waitForSelector('#a_oidc'); assert.equal(await a.locator('#aOut').count(), 0); }
+  step('a forged answer signs nobody in, and the bare return address opens the game');
+
+  const ph = await device(true); await signIn(ph, { sub: 'p1', name: 'Putu', email: 'putu@test.local' }); await ph.waitForSelector('#aOut'); assert.match(await ph.textContent('#accountPanel'), /Signed in as Putu/);
+  assert.equal(ph.context().pages().length, 1); step('a phone signs up without a second window');
+  await ph.click('#aDelete'); await ph.click('#aDelete'); await until('phone account gone', async () => !(await server())); await ph.context().close();
 
   await play(a); await earn(a, 500); await pause(a);
-  const loaded = a.waitForEvent('load');
-  await signIn(a, ANI); await loaded; await a.waitForFunction(() => window.__game);
+  await signIn(a, ANI);
   await until('first upload', async () => (await server())?.data.cash === 500);
   assert.ok(await a.evaluate(() => JSON.parse(localStorage.getItem('nk_users')).list.find(q => q.acct).tag), 'the upload tag exists before any tab needs it');
   await account(a); await a.waitForSelector('#aOut'); await play(a); assert.equal(await cash(a), 500); step('first sign-in takes the guest progress to the account');
@@ -103,7 +102,7 @@ try {
 
   const CARA = { sub: 'c1', name: 'Cara', email: 'cara@test.local' };
   const ready = async p => { await p.waitForFunction(() => window.__game); };
-  const enter = async (p, who) => { const l = p.waitForEvent('load'); await signIn(p, who); await l; await ready(p); };      // from a paused game: it reloads as that player
+  const enter = async (p, who) => { await signIn(p, who); await ready(p); };
   const cara = async () => (await s.api('/api/collections/saves/records', { token: s.admin })).body.items[0];
   const elsewhere = async n => { const r = await cara(); await s.api(`/api/collections/saves/records/${r.id}`, { method: 'PATCH', token: s.admin, body: { data: { v: 1, cash: n }, rev: r.rev + 1 } }); };
   const stored = p => p.evaluate(() => localStorage.getItem('nk_users'));

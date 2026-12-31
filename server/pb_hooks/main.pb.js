@@ -34,9 +34,10 @@ onRecordAuthWithOAuth2Request((e) => {
   e.next();
 }, 'users');
 
-// Phones sign in without a second window (see goSignIn in src/account.js): their answer goes back to the game's own page.
+// The answer of a sign-in provider goes back to the game's own page (see signIn in src/account.js). PocketBase would
+// show a page under /_/ instead, which is not reachable from the internet.
 routerUse((e) => {
   const url = e.request.url;
-  if (e.request.method === 'GET' && url.path === '/api/oauth2-redirect' && url.query().get('state').startsWith('page.')) return e.redirect(302, '/?' + url.rawQuery);
+  if (e.request.method === 'GET' && url.path === '/api/oauth2-redirect') return e.redirect(302, url.query().get('state').startsWith('page.') ? '/?' + url.rawQuery : '/');
   return e.next();
 });
