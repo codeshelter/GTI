@@ -27,6 +27,19 @@ PEOPLE = {
 }
 both = lambda n, w: {'Left' + n: w, 'Right' + n: w}
 mouth = lambda n, w: {'MouthLeft' + n: w, 'MouthRight' + n: w}
+def plain(n, c):
+    """Two pairs of shoes were drawn after real brands: their stripes, marks and labels are painted over."""
+    if n not in ('shoes05', 'shoes06'): return c
+    H = c.shape[0]; y, x = np.mgrid[0:H, 0:H] / H; l = lum(c); c = c.copy(); sat = c.max(-1) - c.min(-1)
+    def box(x0, y0, x1, y1): return (x > x0) & (x < x1) & (y > y0) & (y < y1)
+    def over(m, colour, grow=3):
+        m = nd.binary_dilation(m, iterations=grow); k = nd.gaussian_filter(m.astype(np.float32), 1.2)[..., None]; g = art.noise((H, H), 60, 3, 7)[..., None] * .05 + .97; c[:] = c * (1 - k) + np.float32(colour) * g * k
+    if n == 'shoes05':
+        over((box(.215, .53, .385, .72) | box(.585, .55, .775, .705)) & (l < .5), (.79, .77, .75), 5); over(box(.262, .155, .322, .222), (.13, .15, .16)); over(box(.44, .5, .53, .55) & (sat > .1), (.80, .78, .76), 4); over(box(.385, .56, .43, .72) & ((l < .5) | (sat > .1)), (.79, .77, .75), 4); over(box(.53, .56, .61, .72) & ((l < .5) | (sat > .1)), (.79, .77, .75), 4)
+    else:
+        over(box(.455, .785, .53, .83), (.10, .20, .40)); over(box(.45, .38, .58, .475), (.78, .74, .68)); over(((x < .3) | (x > .7)) & (y > .31) & (y < .95) & (l > .42) & (sat < .3) & ~box(.75, .84, 1, 1), (.16, .30, .55), 4); over(box(.47, .48, .55, .645) & (l > .5), (.16, .30, .55), 4)
+    return c
+
 def smiling(V, k=1.0):
     """corners of the mouth out and up, cheeks round"""
     out = np.zeros_like(V); on = np.zeros(B.NV, bool); on[np.unique(B.base['fvert'][B.BODY].astype(int))] = True
@@ -101,7 +114,7 @@ def person(name):
         P = p.fit(V); W = p.weights(); u = p.uv.copy(); u[:, 1] = 1 - u[:, 1]; d = f'{B.D}clothes/{n}/{n}_'; tex = img(d + 'diffuse.png'); H = tex.shape[0]; nr = img(d + 'normal.png', 'RGB') if os.path.exists(d + 'normal.png') else None; ao = img(d + 'ao.png', 'L') if os.path.exists(d + 'ao.png') else None
         if nr is not None and nr.shape[0] != H: nr = size(nr, H, H)
         if ao is not None and ao.shape[0] != H: ao = size(ao, H, H)
-        rgb = tex[..., :3]; mask = np.zeros((H, H), np.float32); rough = np.full((H, H), .82, np.float32); shoe = n.startswith('shoes')
+        rgb = plain(n, tex[..., :3]); mask = np.zeros((H, H), np.float32); rough = np.full((H, H), .82, np.float32); shoe = n.startswith('shoes')
         if not shoe:
             T, Tu = B.tris(p.faces), B.tris(p.uvs); lab2 = islands(Tu, len(u)); waist = J[0][1] + .25; ped = Image.new('L', (H, H)); from PIL import ImageDraw; dr = ImageDraw.Draw(ped)
             for g in np.unique(lab2):
@@ -126,6 +139,10 @@ def person(name):
             rough = np.where(lab3 < 100, .55, rough)
         else: rough = np.full((H, H), .5, np.float32)
         put(n, P, p.faces, p.uvs, u, W, tex=rgb, norm=nr, ao=ao, rough=rough, mask=mask, scale=(.34 if shoe else .50) if not alien else .42, **({'alien': 1} if alien and not shoe else {}))
+    # the part of a shoe or sock that would only sit inside the trouser leg is left out, so it cannot push through
+    cl = next((p for p in parts if p['name'].startswith(('male', 'female'))), None)
+    for p in parts:
+        if cl is not None and p['name'].startswith('shoes'): low = p['P'][p['T']].min(1)[:, 1] < cl['P'][np.unique(cl['T'])][:, 1].min() + .28; p['T'], p['Tu'] = p['T'][low], p['Tu'][low]
     # eyes, teeth, brows, lashes, hair
     e = B.Piece(B.D + 'eyes/high-poly/high-poly.mhclo'); u = e.uv.copy(); u[:, 1] = 1 - u[:, 1]; t = img('eyes/materials/brown_eye.png'); eye = art.spread(t[..., :3], t[..., 3], 8) * (1 if not alien else 1); P = e.fit(V); keep = e.uv[e.uvs].mean(1)[:, 0] - e.uv[e.uvs].mean(1)[:, 1] < .7; e.faces, e.uvs = e.faces[keep], e.uvs[keep]
     if not alien: eye = np.where((lum(eye) > .55)[..., None], eye * np.array([.86, .84, .82]), lum(eye)[..., None] * np.array([1.12, .80, .60]))      # a dark neutral brown, without red
