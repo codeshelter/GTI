@@ -85,6 +85,8 @@ The administrator can't sign in through the tunnel, only from your network.
   is put in `/opt/nusakirana/backups` first.
 
 ## What players get
+- **Sign in and sign up** are the same button, *Continue with Google* (or GitHub, Microsoft), under *Sign in / Player*. Computers use a small window;
+  phones go to the provider and come back in the same tab. The return address is the same for both.
 - **Guest:** plays at once; progress stays in that browser.
 - **Signed in:** progress follows them between devices. If two devices went different ways, the copy already on the
   server wins.

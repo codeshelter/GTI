@@ -6,7 +6,7 @@
 import PocketBase from 'pocketbase';
 import { sanitize } from './users.js';
 
-const NOTE = 'nk_note', OFFLINE = 'Cannot reach the server. Your progress is kept on this device and uploads later.';
+const NOTE = 'nk_note', TRIP = 'nk_signin', OFFLINE = 'Cannot reach the server. Your progress is kept on this device and uploads later.';
 
 export function createAccount({ users, host, before, changed }) {
   if (!document.querySelector('meta[name="nk-accounts"]')) return null;
@@ -68,13 +68,41 @@ export function createAccount({ users, host, before, changed }) {
     }
   }
 
+  const failed = e => (e?.response?.message?.includes('already has an account') ? e.response.message : 'Sign-in did not finish. Please try again.');
+  const redirect = location.origin + '/api/oauth2-redirect';
+
+  // Phones pause a page that is behind another one, and that breaks a sign-in window. There the page itself goes to the
+  // provider and back; main.pb.js sends an answer whose state starts with "page." here instead of to a waiting window.
+  async function goSignIn(provider) {
+    users.save(); draw('Opening the sign-in page...');
+    try {
+      const p = (await pb.collection('users').listAuthMethods()).oauth2.providers.find(p => p.name === provider), url = new URL(p.authURL + encodeURIComponent(redirect));
+      const state = 'page.' + [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('');
+      sessionStorage.setItem(TRIP, JSON.stringify({ provider, state, verifier: p.codeVerifier }));
+      url.searchParams.set('state', state); location.assign(url.href);
+    } catch (e) { draw(failed(e)); }
+  }
+  function returned() {      // are we just back from the provider?
+    const q = new URLSearchParams(location.search), state = q.get('state'); if (!state?.startsWith('page.')) return null;
+    history.replaceState(null, '', location.pathname); let trip = null;
+    try { trip = JSON.parse(sessionStorage.getItem(TRIP)); sessionStorage.removeItem(TRIP); } catch (e) { /* nothing was started here */ }
+    return trip && trip.state === state && q.get('code') ? { ...trip, code: q.get('code') } : {};      // an answer nobody here asked for is not used
+  }
+  async function finish({ provider, code, verifier }) {
+    if (!code) return draw(failed());
+    draw('Signing in...');
+    try { await pb.collection('users').authWithOAuth2Code(provider, code, verifier, redirect); } catch (e) { return draw(failed(e)); }
+    draw('Signed in.'); return pull(true);
+  }
+
   function signIn(provider) {
+    if (matchMedia('(pointer: coarse)').matches) return goSignIn(provider);
     const win = window.open('', 'nk_signin', 'width=520,height=680');      // opened inside the click so it is not blocked
     if (!win) return draw('Your browser blocked the sign-in window. Allow pop-ups for this site and press the button again.');
     draw('Finish signing in in the window that opened. If you closed it, press the button again.');
     pb.collection('users').authWithOAuth2({ provider, urlCallback: url => { win.location.href = url; } })
       .then(() => { win.close(); draw('Signed in.'); return serial(() => pull(true)); })
-      .catch(e => { win.close(); draw(e?.response?.message?.includes('already has an account') ? e.response.message : 'Sign-in did not finish. Please try again.'); });
+      .catch(e => { win.close(); draw(failed(e)); });
   }
 
   const flush = keepalive => serial(() => push(keepalive));
@@ -115,6 +143,7 @@ export function createAccount({ users, host, before, changed }) {
       row.append(button('Sign out', signOut, 'aOut'), button('Delete account', remove, 'aDelete'));
     } else if (providers.length) row.append(...providers.map(p => button(`Continue with ${p.displayName}`, () => signIn(p.name), 'a_' + p.name)));
     else row.append(el('span', { textContent: 'Sign-in is not available right now.' }));
+    if (!uid && providers.length) row.append(el('small', { textContent: ' New here? The same button makes your account.' }));
     row.append(' ', el('a', { href: 'privacy.html', target: '_blank', textContent: 'Privacy' }));
     panel.replaceChildren(row, el('small', { id: 'aMsg', textContent: message }));
   }
@@ -126,7 +155,8 @@ export function createAccount({ users, host, before, changed }) {
   const findProviders = () => { if (!providers.length) pb.collection('users').listAuthMethods().then(m => { providers = m.oauth2.providers; draw(); }, () => draw(OFFLINE)); };
   findProviders();
   addEventListener('online', findProviders);
-  serial(() => pull(false)).then(() => draw());
+  const back = returned();
+  if (back) serial(() => finish(back)); else serial(() => pull(false)).then(() => draw());
   setInterval(() => { findProviders(); flush(); }, 20000);
   addEventListener('pagehide', () => flush(true));
   document.addEventListener('visibilitychange', () => {

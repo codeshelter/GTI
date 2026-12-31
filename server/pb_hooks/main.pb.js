@@ -33,3 +33,10 @@ onRecordAuthWithOAuth2Request((e) => {
   if (e.providerName === 'microsoft') e.oAuth2User.email = '';
   e.next();
 }, 'users');
+
+// Phones sign in without a second window (see goSignIn in src/account.js): their answer goes back to the game's own page.
+routerUse((e) => {
+  const url = e.request.url;
+  if (e.request.method === 'GET' && url.path === '/api/oauth2-redirect' && url.query().get('state').startsWith('page.')) return e.redirect(302, '/?' + url.rawQuery);
+  return e.next();
+});

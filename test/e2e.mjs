@@ -16,8 +16,8 @@ const s = await startServer({ page });
 const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const errors = [];
 const step = m => console.log('  ok', m);
-async function device() {
-  const ctx = await browser.newContext({ viewport: { width: 480, height: 640 }, deviceScaleFactor: 0.25 });
+async function device(phone) {
+  const ctx = await browser.newContext({ viewport: { width: 480, height: 640 }, deviceScaleFactor: 0.25, ...(phone && { isMobile: true, hasTouch: true }) });
   ctx.setDefaultTimeout(90000);
   await ctx.addInitScript(() => { let g; Object.defineProperty(window, '__game', { configurable: true, get: () => g, set: v => { g = v; g.renderer.render = () => {}; } }); });      // the game runs but draws nothing: there is no graphics card here, and accounts do not depend on the picture
   const p = await ctx.newPage(); p.on('pageerror', e => errors.push(e.message));
@@ -40,7 +40,7 @@ try {
   if (part !== 'tabs') {
   const a = await device();
   await account(a); await a.waitForSelector('#a_oidc');
-  assert.equal(await a.textContent('#a_oidc'), 'Continue with Test'); step('providers are offered');
+  assert.equal(await a.textContent('#a_oidc'), 'Continue with Test'); assert.match(await a.textContent('#accountPanel'), /makes your account/); step('providers are offered');
 
   await a.evaluate(() => { window.open = () => null; }); await a.click('#a_oidc');
   assert.match(await msg(a), /blocked the sign-in window/); step('blocked pop-up is explained');
@@ -50,6 +50,16 @@ try {
   s.mock.denied = true; await signIn(a, ANI);
   await until('refusal message', async () => /did not finish/.test(await msg(a)));
   s.mock.denied = false; step('a cancelled sign-in is explained and can be retried');
+
+  // a phone goes to the provider and back in the same tab
+  const ph = await device(true); let windows = 0; ph.context().on('page', () => windows++);
+  const home = async () => { await ph.waitForURL(u => u.origin === new URL(s.url).origin && !u.pathname.startsWith('/api')); await ph.waitForFunction(() => window.__game && !location.search); await account(ph); };
+  s.mock.denied = true; await signIn(ph, { sub: 'p1', name: 'Putu', email: 'putu@test.local' }); await until('phone refusal', async () => { await home(); return /did not finish/.test(await msg(ph)); }); s.mock.denied = false;
+  await ph.goto(s.url + '/api/oauth2-redirect?code=' + Buffer.from(JSON.stringify({ sub: 'evil', name: 'Evil', email: 'evil@test.local' })).toString('base64url') + '&state=page.forged'); await home();
+  assert.match(await msg(ph), /did not finish/); assert.equal(await ph.locator('#aOut').count(), 0); step('on a phone a cancelled or forged sign-in changes nothing');
+  await ph.waitForSelector('#a_oidc'); await signIn(ph, { sub: 'p1', name: 'Putu', email: 'putu@test.local' }); await until('phone signed in', async () => (await server())?.data !== undefined); await home();
+  await ph.waitForSelector('#aOut'); assert.match(await ph.textContent('#accountPanel'), /Signed in as Putu/); assert.equal(windows, 0); step('a phone signs up without a second window');
+  ph.on('dialog', d => d.accept()); await ph.click('#aDelete'); await ph.click('#aDelete'); await until('phone account gone', async () => !(await server())); await ph.context().close();
 
   await play(a); await earn(a, 500); await pause(a);
   const loaded = a.waitForEvent('load');
