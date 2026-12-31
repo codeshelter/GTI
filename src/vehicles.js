@@ -1,8 +1,8 @@
-// The detailed vehicles: motorbike, family car, taxi, police car, ambulance, angkot, bemo, becak, timber truck, sports car, bentor, delman, ox cart and bicycle. Loads their files, builds each one from a few pieces and picks the level of detail.
+// The detailed vehicles: motorbike, family car, taxi, police car, ambulance, angkot, bemo, becak, timber truck, sports car, bentor, delman, ox cart, bicycle, fishing boat, helicopter and plane. Loads their files, builds each one from a few pieces and picks the level of detail.
 // Until the files are in (or when the game is opened by double-click) the simple built-in shapes stay.
 import * as THREE from 'three';
-const DIR = 'vehicles/', KEYS = { motor: 'motor', sedan: 'car', angkot: 'angkot', taksi: 'taxi', polisi: 'police', ambulans: 'ambulance', bemo: 'bemo', becak: 'becak', truk: 'truck', sport: 'sport', bentor: 'bentor', delman: 'delman', pedati: 'pedati', onthel: 'onthel' };
-const HINGE = { car: -0.80, bemo: -0.57, angkot: -0.74, taxi: -0.80, police: -0.80, ambulance: -0.83, truck: -0.90, sport: -0.86 };
+const DIR = 'vehicles/', KEYS = { motor: 'motor', sedan: 'car', angkot: 'angkot', taksi: 'taxi', polisi: 'police', ambulans: 'ambulance', bemo: 'bemo', becak: 'becak', truk: 'truck', sport: 'sport', bentor: 'bentor', delman: 'delman', pedati: 'pedati', onthel: 'onthel', perahu: 'perahu', heli: 'heli', pesawat: 'pesawat' };
+const HINGE = { car: -0.80, bemo: -0.57, angkot: -0.74, taxi: -0.80, police: -0.80, ambulance: -0.83, truck: -0.90, sport: -0.86, heli: -0.70, pesawat: 0.735 };
 // where the becak turns and is pedalled (forward, up), before centring; the bicycle's numbers come with its file
 const PIVOT = -0.13, BECAK = { at: [-0.52, 0.315], hip: [-0.705, 1.105], x: 0.085, r: 0.330, ratio: 2.32 }, ARM = 0.165, THIGH = 0.43, SHIN = 0.44;
 const { sin, cos, hypot, acos, atan2, min, max, abs, PI } = Math, ease = (a, b, x) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
@@ -77,8 +77,8 @@ export function createVehicles({ scene, camera, renderer, cars, specs, shirt, si
       try {
         const lib = await load(key), sp = specs[key];
         if (!ok) { const g = new THREE.Group(), L = lib.lod[1]; g.add(new THREE.Mesh(L.body, paint(0xffffff)), new THREE.Mesh(L['body~'] || L.body, glass)); if (renderer.extensions.has('KHR_parallel_shader_compile')) await renderer.compileAsync(g, camera, scene).catch(() => {}); }
-        self.lib[key] = lib; sp.l = lib.J.l; ok++;
-        if (!sp.bike) { sp.w = Math.min(sp.w, lib.J.wide - (key === 'becak' ? 0 : 0.16)); sp.cr = sp.w / 2 + 0.1; sp.offs = [sp.l / 2 - sp.w / 2 - 0.05, -(sp.l / 2 - sp.w / 2 - 0.05)]; }
+        self.lib[key] = lib; ok++; if (!sp.air) sp.l = lib.J.l;      // an aircraft bumps into things with its cabin, not with its wings
+        if (!sp.bike && !sp.air) { sp.w = Math.min(sp.w, lib.J.wide - (key === 'becak' ? 0 : 0.16)); sp.cr = sp.w / 2 + 0.1; sp.offs = [sp.l / 2 - sp.w / 2 - 0.05, -(sp.l / 2 - sp.w / 2 - 0.05)]; }
         let t = performance.now(); for (const c of cars) if (c.spec.key === key && !c.lib) { apply(c); if (performance.now() - t > 6) { await pause(); t = performance.now(); } }
       } catch (e) { self.error = String(e?.message || e); console.info('This vehicle keeps its simple shape:', self.error); }
     }
@@ -94,16 +94,33 @@ export function createVehicles({ scene, camera, renderer, cars, specs, shirt, si
     const k = c.coach = { lib, all, at: -1, stiff: J.beast || n === 'becak' ? 0.15 : 1, gait: Math.random(), was: c.spin || 0 }; c.wheels = []; c.legs = null; c.door = null; c.paint = [];
     c.body = set('body', ch)[0]; c.body.name = 'body'; c.paint.push(c.body); let holder = c.g;
     if (L.front) { const z = PIVOT - J.shift, f = k.front = new THREE.Group(), i = new THREE.Group(); f.position.z = z; i.position.z = -z; f.add(i); ch.add(f); c.paint.push(set('front', i)[0]); holder = i; }
-    if (L.door) { const d = c.door = new THREE.Group(), i = new THREE.Group(); d.name = 'door_r'; d.position.set(HINGE[n], 0, J.hinge[1]); i.position.set(-HINGE[n], 0, -J.hinge[1]); d.add(i); ch.add(d); c.paint.push(set('door', i)[0]); }
-    for (const [i, x, z, r, st] of J.wheels) { const [w] = set('wheel' + i, L.front ? (z > 0 ? holder : ch) : c.g, paint(0xffffff)); w.rotation.order = 'YXZ'; w.position.set(x, r, z); if (x < 0) w.scale.x = -1; w.userData.r = r; w.userData.steer = st; w.name = `wheel_${z > 0 ? 'f' : 'r'}${x > 0 ? 'l' : x < 0 ? 'r' : ''}`; c.wheels.push(w); }
+    if (L.door) { const d = c.door = new THREE.Group(), i = new THREE.Group(), h = abs(HINGE[n]), left = HINGE[n] > 0, o = new THREE.Group(); d.name = left ? 'door_l' : 'door_r'; d.position.set(-h, 0, J.hinge[1]); i.position.set(left ? -h : h, 0, -J.hinge[1]); if (left) { const f = new THREE.Group(); f.scale.x = o.scale.x = -1; f.add(i); d.add(f); } else d.add(i); o.add(d); ch.add(o); c.paint.push(set('door', i)[0]); }
+    for (const [i, x, z, r, st] of J.wheels) { const [w] = set('wheel' + i, L.front ? (z > 0 ? holder : ch) : J.moves ? ch : c.g, paint(0xffffff)); w.rotation.order = 'YXZ'; w.position.set(x, r, z); if (x < 0) w.scale.x = -1; w.userData.r = r; w.userData.steer = st; w.name = `wheel_${z > 0 ? 'f' : 'r'}${x > 0 ? 'l' : x < 0 ? 'r' : ''}`; c.wheels.push(w); }
     const rd = c.rider = new THREE.Group(), cloth = paint(c.shirt || (c.shirt = shirt())); rd.name = 'rider'; ch.add(rd); set('rider', rd, cloth);
     if (L.sirr) { mesh('sirr', ch, sirens[0]); mesh('sirb', ch, sirens[1]); }      // the flashing lights belong to the game: they blink during a chase
     if (L.crank) { k.crank = set('crank', ch, paint(0xffffff))[0]; const p = J.pedal || BECAK; k.crank.position.set(0, p.at[1], p.at[0] - J.shift); k.pedals = [1, -1].map(s => { const [p] = set('pedal', ch, paint(0xffffff)); p.scale.x = s; return p; }); k.legs = [1, -1].map(s => [set('thigh', rd, cloth)[0], set('shin', rd, cloth)[0], s]); pedal(c, 0); }
+    if (J.moves) fit(c, ch, set);
     if (L.beast) k.beasts = J.beast.at.map(([x, z]) => { const g = new THREE.Group(), hide = paint(0xffffff); g.position.set(x, 0, z); g.name = 'beast'; c.g.add(g); const [body] = set('beast', g, hide), [tail] = set('tail', g, hide); tail.position.set(J.beast.tail[0], J.beast.tail[2], J.beast.tail[1]);
       const legs = J.beast.legs.flatMap(q => [1, -1].map(s => { const [up] = set(q[0] + 'a', g, hide), [lo] = set(q[0] + 'b', g, hide); up.scale.x = lo.scale.x = s; up.position.set(s * q[1], q[3], q[2]); return { q, s, up, lo }; })); return { g, body, tail, legs }; });
     if (k.beasts) walk(c, 0);
     for (const m of all) if (wreck) m.material = wreckMat; rd.visible = driven; detail(c, 2);
   };
+  /* boat and aircraft: every moving piece hangs on its own joint. Fast blades leave a faint disc in the air */
+  const haze = {}; function disc(R, r) { const m = new THREE.Group(), add = (a, b, col, o) => { const q = haze[col] ||= new THREE.MeshBasicMaterial({ color: col, transparent: true, depthWrite: false, side: THREE.DoubleSide }), g = new THREE.Mesh(new THREE.RingGeometry(a, b, 48), q.clone()); g.material.userData.full = o; g.userData.mat = g.material; g.renderOrder = 3; m.add(g); }; add(r, R * 0.93, 0x15171a, 0.16); add(R * 0.93, R, 0xe8b820, 0.22); m.visible = false; return m; }
+  function fit(c, ch, set) {
+    const k = c.coach, J = k.lib.J; k.joint = {};
+    for (const [name, [x, y, z, lean]] of Object.entries(J.moves)) { const hub = new THREE.Group(), g = new THREE.Group(); hub.name = name; hub.position.set(x, y, z); hub.rotation.x = lean; hub.add(g); (name === 'prop' && k.joint.motor || ch).add(hub); const [m] = set(name, g, paint(c.color)); c.paint.push(m); k.joint[name] = g; }
+    const j = k.joint; if (j.rotor) { c.rotor = j.rotor; k.haze = disc(5, 0.5); k.haze.rotation.x = PI / 2; k.haze.position.y = 0.29; } else if (j.aill) { c.rotor = j.prop; k.haze = disc(1.22, 0.2); } if (k.haze) j.rotor ? j.rotor.add(k.haze) : j.prop.add(k.haze);
+  }
+  const PIVOT_UP = 1.5, tilt = new THREE.Vector3();
+  function trim(c, dt) {      // rudder, flaps, small rotor, boat engine
+    const k = c.coach, j = k.joint, st = k.st = (k.st || 0) + (c.steer - (k.st || 0)) * min(1, dt * 8), sp = c.spool || 0;
+    if (j.motor) { j.motor.rotation.y = -st * 0.42; const v = c.mode === 'player' ? 4 + abs(c.vF || 0) * 3 : 0; j.prop.rotation.z += v * dt * 3; return; }
+    const ch = c.chassis; ch.position.set(0, 0, 0); tilt.set(0, PIVOT_UP, 0).applyEuler(ch.rotation); ch.position.set(-tilt.x, PIVOT_UP - tilt.y, -tilt.z);      // banks round its own middle, not round its wheels
+    if (j.trotor) j.trotor.rotation.x += dt * 47 * sp;
+    if (j.aill) { const up = max(-1, min(1, (c.vy || 0) / 9)); j.aill.rotation.x = -st * 0.3; j.ailr.rotation.x = st * 0.3; j.elev.rotation.x = up * 0.32; j.rud.rotation.y = -st * 0.4; for (const w of c.wheels) if (w.userData.steer) w.rotation.y = st * 0.5 * (c.speed < 23 ? 1 : 0); }
+    const h = k.haze, a = ease(0.35, 0.95, sp); h.visible = a > 0 && k.at < 2 && c.mode !== 'wreck'; if (h.visible) for (const m of h.children) m.material.opacity = m.material.userData.full * a;
+  }
   function detail(c, l) { const k = c.coach; if (k.at === l) return; k.at = l; const L = k.lib.lod[l]; for (const m of k.all) { const g = L[m.userData.part]; if (g) m.geometry = g; m.visible = !!g; } }
 
   /* crank, pedals and the driver's legs */
@@ -127,11 +144,11 @@ export function createVehicles({ scene, camera, renderer, cars, specs, shirt, si
       });
     });
   }
-  self.animate = (c, dt = 0) => { const k = c.coach; if (k.front) k.front.rotation.y = c.steer * 0.42; if (k.crank && k.at < 2) pedal(c, c.spin || 0); if (k.beasts && k.at < 2) walk(c, dt); };
+  self.animate = (c, dt = 0) => { const k = c.coach; if (k.joint) return trim(c, dt); if (k.front) k.front.rotation.y = c.steer * 0.42; if (k.crank && k.at < 2) pedal(c, c.spin || 0); if (k.beasts && k.at < 2) walk(c, dt); };
 
   self.update = (dt, hq, night, road) => {
     U.night.value = night; U.road.value.copy(road); if ((pickT -= dt) > 0) return; pickT = 0.1; const p = camera.position, near = [0, 9, 15][hq], mid = [24, 36, 48][hq];
-    for (const c of cars) if (c.coach && c.g.visible && c.g.parent) { const d = Math.hypot(c.g.position.x - p.x, c.g.position.y - p.y, c.g.position.z - p.z), at = c.coach.at, n = near * (at === 0 ? 1.1 : 0.95), m = mid * (at < 2 ? 1.1 : 0.95); detail(c, d < n ? 0 : d < m ? 1 : 2); }
+    for (const c of cars) if (c.coach && c.g.visible && c.g.parent) { const d = Math.hypot(c.g.position.x - p.x, c.g.position.y - p.y, c.g.position.z - p.z), at = c.coach.at, far = specs[c.spec.key].air ? 1.7 : c.spec.boat ? 1.2 : 1, n = far * near * (at === 0 ? 1.1 : 0.95), m = far * mid * (at < 2 ? 1.1 : 0.95); detail(c, d < n ? 0 : d < m ? 1 : 2); }
   };
   self.detail = detail; return self;
 }

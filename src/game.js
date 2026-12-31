@@ -1450,7 +1450,8 @@ function animateCar(c, dt, d) {
     c.chassis.rotation.x = lerp(c.chassis.rotation.x, up * (s.air === 'heli' ? c.vF * 0.007 : -c.vy * 0.045), Math.min(1, dt * 4));
     c.chassis.rotation.z = lerp(c.chassis.rotation.z, up * -c.steer * (s.air === 'heli' ? 0.16 : 0.5), Math.min(1, dt * 4));
     for (const w of c.wheels) w.rotation.x += c.vF * dt / w.userData.r * (up ? 0 : 1);
-    return;
+    if (c.door) { c.doorT = Math.max(0, (c.doorT || 0) - dt); c.door.rotation.y = Math.sin(Math.PI * clamp(1 - c.doorT / 0.75, 0, 1)) * 1.15; }
+    if (c.coach) vehicles.animate(c, dt); return;
   }
   c.g.rotation.z = s.bike ? -clamp(c.steer * c.vF * 0.02, -0.55, 0.55) : 0;
   if (d > 150 || dt <= 0) return;
@@ -1721,7 +1722,8 @@ function carFx(c, dt) {
   const fx = Math.sin(c.h), fz = Math.cos(c.h), near = Math.abs(c.x - player.x) < 90 && Math.abs(c.z - player.z) < 90;
   if (!near) return;
   if ((c.slip || 0) > 5 && c.speed > 5 && Math.random() < dt * 40) puff(c.x - fx * 1.6 + mr(-0.7, 0.7), 0.25, c.z - fz * 1.6 + mr(-0.7, 0.7), mr(-0.5, 0.5), 0.7, mr(-0.5, 0.5), 1.1, 0.7, 3, 0.85, 0.85, 0.88, 0.3);
-  if (c.speed > 9 && (Math.abs(c.x) > H + 9 || Math.abs(c.z) > H + 9) && Math.random() < dt * 30) puff(c.x - fx * 1.5, 0.3, c.z - fz * 1.5, mr(-1, 1), 1, mr(-1, 1), 1, 0.8, 3.4, 0.85, 0.76, 0.56, 0.35);
+  if (c.spec.boat) { if (c.speed > 2.5 && c.mode !== 'wreck' && Math.random() < dt * (12 + c.speed * 2)) { const k = Math.random() < 0.6 ? -c.spec.l * 0.55 - 1 : c.spec.l * 0.3, s = k > 0 ? mpick([-1, 1]) : mr(-0.3, 0.3), o = k > 0 ? 0.5 : 1; puff(c.x + fx * k + fz * s * o, SEA + 0.12, c.z + fz * k - fx * s * o, fz * s * 1.6, mr(0.4, 1.1), -fx * s * 1.6, 0.9, 0.35, 1.9, 0.95, 0.98, 1, 0.34); } }      // spray from the bow and the screw
+  else if (c.speed > 9 && !(c.spec.air && c.ay > groundY(c.x, c.z) + 4) && (Math.abs(c.x) > H + 9 || Math.abs(c.z) > H + 9) && Math.random() < dt * 30) puff(c.x - fx * 1.5, 0.3, c.z - fz * 1.5, mr(-1, 1), 1, mr(-1, 1), 1, 0.8, 3.4, 0.85, 0.76, 0.56, 0.35);
   const hx = c.x + fx * (c.spec.bike ? 0 : c.spec.l * 0.3), hz = c.z + fz * (c.spec.bike ? 0 : c.spec.l * 0.3);
   if (c.burnT > 0) {
     if (Math.random() < dt * 50) puff(hx + mr(-0.4, 0.4), 1.1, hz + mr(-0.4, 0.4), mr(-0.4, 0.4), mr(2, 3.5), mr(-0.4, 0.4), 0.5, 0.9, 0.2, 5, 1.6 + Math.random(), 0.25, 0.8, true);
@@ -2430,8 +2432,8 @@ function nearestCar() {
   }
   return best;
 }
-function doorAnchor(c) {        // driver's side is the right, as in Indonesia
-  const fx = Math.sin(c.h), fz = Math.cos(c.h), side = c.spec.w / 2 + 0.75, az = c.spec.bike || c.spec.trad ? 0 : c.spec.l * 0.08;
+function doorAnchor(c) {        // driver's side is the right, as in Indonesia; the plane's captain sits on the left
+  const fx = Math.sin(c.h), fz = Math.cos(c.h), side = (c.spec.w / 2 + 0.75) * (c.coach && c.spec.air === 'plane' ? -1 : 1), az = c.spec.bike || c.spec.trad ? 0 : c.spec.l * 0.08;
   return [c.x - fz * side + fx * az, c.z + fx * side + fz * az];
 }
 function tryEnter(c) {
@@ -2991,12 +2993,14 @@ const SADDLE = {
   delman: { side: -0.24, seat: [1.125, -0.492], hands: [[0.095, 1.22, -0.117], [-0.095, 1.22, -0.117]], feet: [[0.11, 0.77, -0.052], [-0.11, 0.77, -0.072]], lean: 0.05 },
   pedati: { side: 0, seat: [1.115, 0.04], hands: [[0.1, 1.25, 0.39], [-0.13, 1.22, 0.38]], feet: [[0.13, 0.7, 0.44], [-0.13, 0.7, 0.42]], lean: 0.1 },
   onthel: { side: 0, seat: [1.0, -0.325], hands: [[0.262, 1.075, 0.095], [-0.262, 1.075, 0.095]], feet: [[0.147, 0, 0.01], [-0.147, 0, 0.01]], lean: 0.1, pedals: 1 },
+  perahu: { side: 0, seat: [0.465, -1.764], hands: [[0.17, 0.62, -1.444], [-0.2, 0.8, -1.984]], feet: [[0.15, 0.06, -1.264], [-0.15, 0.06, -1.244]], lean: 0.08, tiller: 1, twist: [0, -1.8] },
   becak: { side: 0, seat: [1.085, -0.599], hands: [[0.402, 1.118, -0.309], [-0.402, 1.118, -0.309]], feet: [[0.14, 0, 0.106], [-0.14, 0, 0.106]], lean: 0.14, pedals: 1, pivot: -0.024 } };
 function updatePeople(dt) {
   const pm = player.mesh, c = player.car, on = pm.body && c && SADDLE[c.spec.key] && c.coach && c.rider && !state.dead ? c : null;
   if (riding && riding !== on) { pm.g.rotation.set(0, player.h, 0); pm.mode = undefined; if (player.car) pm.g.visible = false; if (player.car === riding && riding.rider) riding.rider.visible = true; }
-  if (on) { on.rider.visible = false; pm.g.visible = true; on.g.updateMatrixWorld(); rideM.copy(on.chassis.matrixWorld); const q = SADDLE[on.spec.key]; pm.g.position.set(q.side, 0, 0).applyMatrix4(rideM); pm.g.quaternion.setFromRotationMatrix(rideM); pm.mode = 'ride'; pm.seat = q.seat; pm.hands = q.hands; pm.feet = q.feet; pm.leanF = q.lean + Math.min(0.2, on.speed * 0.006);
+  if (on) { on.rider.visible = false; pm.g.visible = true; on.g.updateMatrixWorld(); rideM.copy(on.chassis.matrixWorld); const q = SADDLE[on.spec.key]; pm.g.position.set(q.side, 0, 0).applyMatrix4(rideM); pm.g.quaternion.setFromRotationMatrix(rideM); pm.mode = 'ride'; pm.seat = q.seat; pm.hands = q.hands; pm.twist = q.twist; pm.feet = q.feet; pm.leanF = q.lean + Math.min(0.2, on.speed * 0.006);
     if (q.pedals) q.feet.forEach((f, i) => { const p = on.coach.pedals[i].position; f[1] = p.y + 0.014; f[2] = p.z - 0.07; });      // feet go round with the pedals
+    if (q.tiller) { const j = on.coach.joint.motor, h = j.parent.position, a = j.rotation.y, x = -0.175, z = 0.90; q.hands[1] = [x * Math.cos(a) + z * Math.sin(a), 0.81, h.z + z * Math.cos(a) - x * Math.sin(a)]; }      // the right hand stays on the engine's handle
     if (q.pivot !== undefined) { const a = on.coach.front.rotation.y; q.grip ||= q.hands.map(h => [...h]); q.grip.forEach(([x, y, z], i) => { q.hands[i] = [x * Math.cos(a) + (z - q.pivot) * Math.sin(a), y, q.pivot + (z - q.pivot) * Math.cos(a) - x * Math.sin(a)]; }); } } riding = on;
   eyeOf.set(player.x, player.y + 1.6, player.z); let talker = null, td = 5; for (const p of peds) { const m = p.m, d = dist2(p.x, p.z, player.x, player.z), near = d < 7 && !c && p.st !== 'down'; m.talk = p.talk > 0; m.fear = p.flee > 0 && p.st !== 'down'; m.eyes = near && !m.fear ? eyeOf : null; m.face = m.fear ? { wow: 1 } : p.st === 'down' ? { sad: 1 } : m.talk ? { smile: 0.5 } : near ? { smile: 0.7 } : null; if (near && d < td) { td = d; talker = p; } }
   for (const o of officers) { o.m.eyes = eyeOf; o.m.mode = o.climb ? 'climb' : undefined; } for (const m of [muaraObj.clerk, muaraObj.regent]) if (m) m.eyes = dist2(m.g.position.x, m.g.position.z, player.x, player.z) < 7 ? eyeOf : null;

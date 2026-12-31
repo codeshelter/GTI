@@ -21,10 +21,16 @@ CFG = {      # wheels: (names, side, forward, radius, steers); door outline (for
  'bentor': dict(wheels=[('tyf rif huf', .612, (.60,), .285), ('tr rr rrcap hr dr', 0, (-1.215,), .285)], steer=.60, inner='floor tubi seatb', door=None, cut='', whole=''),
  'sport': dict(wheels=[('tyf alf brf brfh nutf ringf calf brfc', .8375, (1.33,), .333), ('tyr alr brr brrh nutr ringr calr brrc', .8255, (-1.30,), .348)], steer=1.33, inner='trimin floor under dash dashlow screen shelf swheel shub cush backr hrest bol',
    door=[(.735, .23), (.715, .50), (.735, .70), (.800, .84), (.92, .872), (.55, 1.024), (.20, 1.097), (-.18, 1.116), (-.475, 1.092), (-.505, .92), (-.480, .80), (-.545, .42), (-.52, .23)], cut='sidegasket sideglass body gaps trimin sill livg handle', whole='mirror mirrorglass mstalk'),
+ # moves: names that start like this turn on their own: (piece, joint, lean of the joint, hangs on)
+ 'heli': dict(wheels=[], steer=9, inner='trimin floor bulk ped dash dashh scr scr2 knob cyc cycg coll ped2 cush backr hrest', whole='', side=-1, mid=0, cut='wae wag body livg livgg gaps trimin handle', moves={'mr_': ('rotor', (0, 0, 2.5), 0), 'tr_': ('trotor', (.23, -5.99, 1.95), 0)},
+   door=[(.955, 1.035), (.885, .800), (.800, .690), (-.265, .650), (-.325, .720), (-.325, 1.840), (.420, 1.850), (.560, 1.785), (.840, 1.370)]),
+ 'pesawat': dict(wheels=[('tm rm rmb rmc rmn', 1.52, (-.38,), .40), ('tn rn rnb rnc rnn', 0, (2.72,), .335)], steer=2.72, inner='trimin floor bulk ped dash dashh scr scr2 lever yok yokh cargo cush backr hrest', whole='', side=1, mid=0, cut='q2e q2g body livb livg livg2 gaps trimin handle',
+   moves={'pr_': ('prop', (0, 4.115, 1.735), 0), 'ail_l': ('aill', (0, -.253, 3.0), 0), 'ail_r': ('ailr', (0, -.253, 3.0), 0), 'el_': ('elev', (0, -5.365, 2.33), 0), 'ru_': ('rud', (0, -5.276, 2.42), math.atan2(-.482, 1.56))}, door=[(1.180, 1.18), (1.180, 2.46), (.930, 2.620), (.310, 2.620), (.310, 1.18)]),
+ 'perahu': dict(wheels=[], steer=9, inner='floor thw', whole='', door=None, cut='', moves={'mo_': ('motor', (0, -2.62, .56), 0), 'pr_': ('prop', (0, -4.72, -.42), math.atan2(-1.12, 2.38), 'motor')}),
  'becak': dict(wheels=[('wft wfww wfww2 wfr wfh wfs', .515, (.48,), .330), ('wrt wrww wrww2 wrr wrh wrs cog', 0, (-1.02,), .330)], steer=9, inner='', door=None, cut='', whole='')}[n]
 REAR = set('down topt seatt cs ss post saddle sspring srail bbs chain guard gr grl gst flap refl brod'.split()); CRANK = set('ring sp crank'.split()); PEDAL = set('ped pax'.split()); BB = A([0, -.52, .315]) if n == 'becak' else A([0, -.105, .288]); PX = .085 if n == 'becak' else .092
 BEAST = {'delman': 'horse ear eye mane tack', 'pedati': 'ox obell'}.get(n, '').split(); BAT = (0, 2.16) if n == 'delman' else (.435, 2.02)      # the animal is a piece of its own; both oxen are the same one
-TXT = set('pt pd rt no nob nor'.split()) | ({'st'} if n in ('car', 'taxi') else set()) | ({'logend'} if n in ('truck', 'sport') else set()) | ({'nm', 'nm2'} if n == 'bentor' else set()); GAP = set('gaps liner ugw lgw fgw barsw lgmw lampwall tailw rbw wheelwell xarch slotw gmw gw hw oprw dow doorw fww mw swbw bpw hrw bumpfw tlw rgw wsw indfw sidepw lampw lidw fiw fin1w fcw siw sibw vtw rmw dfw'.split()) if n != 'becak' else set(); W = {k: (i, w) for i, w in enumerate(CFG['wheels']) for k in w[0].split()}; inner = set(CFG['inner'].split()); cutn, whole = set(CFG['cut'].split()), set(CFG['whole'].split()); out = {}; mats = []; mid = {}
+TXT = set('pt pd rt no nob nor'.split()) | ({'st'} if n in ('car', 'taxi') else set()) | ({'logend'} if n in ('truck', 'sport') else set()) | ({'nm', 'nm2'} if n in ('bentor', 'heli', 'pesawat', 'perahu') else set()); GAP = set('mouthw lvw incapw locapw gaps liner ugw lgw fgw barsw lgmw lampwall tailw rbw wheelwell xarch slotw gmw gw hw oprw dow doorw fww mw swbw bpw hrw bumpfw tlw rgw wsw indfw sidepw lampw lidw fiw fin1w fcw siw sibw vtw rmw dfw'.split()) if n != 'becak' else set(); W = {k: (i, w) for i, w in enumerate(CFG['wheels']) for k in w[0].split()}; inner = set(CFG['inner'].split()); cutn, whole = set(CFG['cut'].split()), set(CFG['whole'].split()); out = {}; mats = []; mid = {}
 def palette(c, k=12):
     q = c ** .5; g = np.random.default_rng(1); p = q[g.integers(0, len(q), 6000)]; C = p[np.linspace(0, len(p) - 1, k).astype(int)][:, :]; o = np.argsort(p.sum(1)); C = p[o[np.linspace(0, len(o) - 1, k).astype(int)]]
     for _ in range(12): a = ((p[:, None] - C[None]) ** 2).sum(2).argmin(1); C = np.array([p[a == i].mean(0) if (a == i).any() else C[i] for i in range(k)])
@@ -39,7 +45,7 @@ for o in bpy.data.objects:
     P = co.reshape(-1, 3)[vi[li]] @ M[:3, :3].T + M[:3, 3]; N = no.reshape(-1, 3)[li] @ np.linalg.inv(M[:3, :3]); N /= np.maximum(1e-9, np.linalg.norm(N, axis=1))[:, None]; uv = np.zeros((len(li), 2))
     if me.uv_layers and o.type == 'MESH': u = np.empty(len(me.loops) * 2, np.float32); me.uv_layers[0].data.foreach_get('uv', u); uv = u.reshape(-1, 2)[li]
     e.to_mesh_clear()
-    if np.abs(P[:, 1]).max() > 5: continue
+    if np.abs(P[:, 1]).max() > 14: continue
     V = np.hstack([P * [1, -1, 1], N * [1, -1, 1], uv]); F = np.arange(len(V)).reshape(-1, 3)[:, ::-1]      # own frame again: left, forward, up
     nm = o.name.split('.')[0]; mt = o.data.materials[0].name
     if mt not in mid: mid[mt] = len(mats); b = o.data.materials[0]; I = lambda s: b.node_tree.nodes['Principled BSDF'].inputs[s].default_value; mats.append(dict(name=mt, col=[round(v, 4) for v in list(I('Base Color'))[:3]], rough=round(I('Roughness'), 3), metal=round(I('Metallic'), 3), coat=round(I('Coat Weight'), 3), glass=any(x.type == 'BSDF_TRANSPARENT' for x in b.node_tree.nodes)))
@@ -55,6 +61,8 @@ for o in bpy.data.objects:
         if n == 'pedati' and V[:, 0].mean() < 0: continue
         add('beast', V - ([BAT[0], BAT[1], 0] + [0] * 5), F, m); continue
     if nm in ('sirr', 'sirb'): add(nm, V, F, m); continue
+    mv = next((v for k, v in CFG.get('moves', {}).items() if nm.startswith(k)), None)
+    if mv: c, s = math.cos(mv[2]), math.sin(mv[2]); V = V - (list(mv[1]) + [0] * 5); V[:, [2, 5]], V[:, [1, 4]] = V[:, [2, 5]] * c + V[:, [1, 4]] * s, V[:, [1, 4]] * c - V[:, [2, 5]] * s; add(mv[0], V, F, m); continue
     if nm in W:
         i, (_, wx, ws, wz) = W[nm]; k = keep((np.abs(cen[:, 1] - ws[0]) < wz + .05) & ((cen[:, 0] > 0) if wx else True)); k.V = k.V - ([wx, ws[0], wz] + [0] * 5); add(f'wheel{i}', k.V, k.F, m); continue
     if n in ('becak', 'onthel'):
@@ -63,11 +71,11 @@ for o in bpy.data.objects:
         add('body' if nm in REAR or n == 'onthel' else 'front', V, F, m); continue
     if nm in whole: s = cen[:, 0] < 0; a, b = keep(s), keep(~s); add('door', a.V, a.F, m); add('body', b.V, b.F, m); continue
     if nm in cutn and CFG['door']:
-        s = cen[:, 0] < -.35; a, b = keep(s), keep(~s); add('body' + inn, b.V, b.F, m)
+        s = cen[:, 0] * CFG.get('side', -1) > .35; a, b = keep(s), keep(~s); add('body' + inn, b.V, b.F, m)
         if len(a.F): d = poly(a.V[:, 1], a.V[:, 2], CFG['door']); q, r = a._cut(d); add('body' + inn, q.V, q.F, m); add('door' + inn, r.V, r.F, m)
         continue
     add('body' + inn, V, F, m)
-al = np.vstack([v[:, :3] for k in out if k.split('.')[0] in ('body', 'front') for v, _, _ in out[k]]); al = np.vstack([al] + [v[:, :3] + [0, BAT[1], 0] for v, _, _ in out.get('beast', [])]); lo, hi = al.min(0), al.max(0); mid_s = (lo[1] + hi[1]) / 2; blob_, idx, at = [], {}, 0
+al = np.vstack([v[:, :3] for k in out if k.split('.')[0] in ('body', 'front') for v, _, _ in out[k]]); al = np.vstack([al] + [v[:, :3] + [0, BAT[1], 0] for v, _, _ in out.get('beast', [])]); lo, hi = al.min(0), al.max(0); mid_s = CFG.get('mid', (lo[1] + hi[1]) / 2); blob_, idx, at = [], {}, 0
 for k, L in out.items():
     V, F, c = [], [], 0
     for v, f, m in L: V.append(np.c_[v, np.full(len(v), m)]); F.append(f + c); c += len(v)
@@ -75,9 +83,11 @@ for k, L in out.items():
     if k.split('.')[0] in ('body', 'front', 'door', 'rider', 'sirr', 'sirb'): V[:, 1] -= mid_s
     V[:, :3] = np.round(V[:, :3] * 16384) / 16384; V = V[:, [0, 2, 1, 3, 5, 4, 6, 7, 8]]; F = F[:, ::-1]      # game frame: left, up, forward (a mirrored order, so faces turn round)
     b = V.astype(np.float32).tobytes() + F.astype(np.uint32).tobytes(); idx[k] = dict(nv=len(V), nt=len(F), at=at); at += len(b); blob_.append(b)
-sh = lambda s: round(float(s - mid_s), 4); info = dict(name=n, l=round(float(hi[1] - lo[1]), 3), h=round(float(hi[2]), 3), wide=round(float(hi[0] - lo[0]), 3), mats=mats, parts=idx, wheels=[[i, sx * w[1], sh(s), w[3], int(s == CFG['steer'])] for i, w in enumerate(CFG['wheels']) for s in w[2] for sx in ((1, -1) if w[1] else (1,))], hinge=[-.70 if CFG['wheels'][0][1] > .71 else -.60, sh(max(p[0] for p in CFG['door']) - .06)] if CFG['door'] else None, shift=round(float(mid_s), 4))
+sh = lambda s: round(float(s - mid_s), 4); info = dict(name=n, l=round(float(hi[1] - lo[1]), 3), h=round(float(hi[2]), 3), wide=round(float(hi[0] - lo[0]), 3), mats=mats, parts=idx, wheels=[[i, sx * w[1], sh(s), w[3], int(s == CFG['steer'])] for i, w in enumerate(CFG['wheels']) for s in w[2] for sx in ((1, -1) if w[1] else (1,))], hinge=[-.70 if CFG['wheels'] and CFG['wheels'][0][1] > .71 else -.60, sh(max(p[0] for p in CFG['door']) - .06)] if CFG['door'] else None, shift=round(float(mid_s), 4))
 if BEAST:
     from beast import HORSE, OX
     K = HORSE if n == 'delman' else OX; info['beast'] = dict(at=[[x, sh(BAT[1])] for x in ((0,) if n == 'delman' else (BAT[0], -BAT[0]))], legs=[list(q) for q in K['legs']], tail=K['tail'], nod=K['nod'], stride=K['stride'], lift=K['lift'])
+if 'moves' in CFG: info['moves'] = {v[0]: [v[1][0], v[1][2], sh(v[1][1]) if len(v) < 4 else round(v[1][1] - CFG['moves']['mo_'][1][1], 4), round(v[2], 5)] for v in CFG['moves'].values()}
+if n == 'perahu': info['moves']['prop'][1] = round(-.42 - .56, 4)
 if n == 'onthel': info['pedal'] = dict(at=[-.105, .288], hip=[-.360, 1.035], x=.092, r=.355, ratio=2.4)
 json.dump(info, open(f'{HERE}/out/{n}.parts.json', 'w')); open(f'{HERE}/out/{n}.parts.bin', 'wb').write(b''.join(blob_)); print(n, 'l', info['l'], 'w', info['wide'], 'h', info['h'], {k: v['nt'] for k, v in idx.items()})

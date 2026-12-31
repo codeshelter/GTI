@@ -94,8 +94,10 @@ which swings open before you get in.
 Any vehicle can be replaced by your own glTF model: drop a file named after the vehicle type (for example `sedan.glb`)
 onto the game window. See [models/README.md](models/README.md) for the part names.
 
-The family car (Lestari Keluarga), taxi, police car, ambulance, angkot, bemo, becak, motorbike and timber truck are detailed models of our own, with a driver,
-turning wheels, opening doors (the becak and the motorbike have none) and lamps that light up at night. Their files live in `vehicles/` and are fetched after the game starts, so they
+The family car (Lestari Keluarga), taxi, police car, ambulance, angkot, bemo, becak, motorbike, timber truck, sports car, bentor, delman, ox cart, bicycle,
+fishing boat, helicopter and bush plane are detailed models of our own at real size, with a driver, turning wheels, opening doors (open vehicles have none) and lamps that light up at night.
+The helicopter has a 10 m rotor and a turning tail rotor. The plane has 13.7 m wings, and its ailerons, elevator and rudder follow the controls. The 6.5 m boat floats on two bamboo
+outriggers and is steered by swinging its long-shaft engine, with your own character at the handle. Aircraft still bump into things with their cabin only, not with wings or rotor. Their files live in `vehicles/` and are fetched after the game starts, so they
 need a web address; opened by double-click, or if a file is missing, the simple shapes stay. Each has three levels of
 detail chosen by distance. `src/vehicles.js` shows them, `tools/vehicles/` builds them, and `node test/vehicles.mjs` checks them.
 
