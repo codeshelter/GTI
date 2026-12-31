@@ -98,6 +98,16 @@ turning wheels, opening doors (the becak and the motorbike have none) and lamps 
 need a web address; opened by double-click, or if a file is missing, the simple shapes stay. Each has three levels of
 detail chosen by distance. `src/vehicles.js` shows them, `tools/vehicles/` builds them, and `node test/vehicles.mjs` checks them.
 
+## People and characters
+
+Thirteen detailed people fill the city: ten Indonesians from 23 to 70 years old and three visitors of our own invention, Lintang (from the stars), Segara (from the Banda Sea) and Rimbun (from the forest), who wear glowing batik.
+**Character** on the main page is a small photo studio: choose who you are and the colours, try movements and faces, change the three lights and the blur, and look inside at the wire frame, skeleton,
+skin weights, UV checker, normals and roughness. Your choice is kept with your progress, and your own character also rides the motorbike.
+
+Every body has 27 bones and up to four of them share each point of the skin. The feet are placed with two-bone IK on kerbs and steps, the walk follows the distance really covered, and faces blink, smile and talk.
+Like the vehicles, the files in `people/` are fetched after the game starts; opened by double-click, or if a file is missing, the simple figures stay. `src/people.js` moves them, `src/studio.js` is the
+character page, [tools/people/](tools/people/README.md) builds them, and `node test/people.mjs` checks them.
+
 ## On a phone
 
 Phones and tablets get on-screen buttons: a joystick under the left thumb (walk or steer), dragging elsewhere to look around, and
@@ -157,7 +167,7 @@ Limits: building heights are real only where the map records floors (about 100 b
 - `src/jalan/` holds the code: `kit.js` has the materials, shopfronts, stalls and objects, `square.js` and `world.js` build the two places with it, `gi.js` reads the bounced light, `index.js` loads and swaps them. `tools/jalan/` rebuilds the files: `pack.mjs` shrinks models and pictures, `dump.mjs` opens the built game and saves a place's shapes, `bake.mjs` works out its bounced light (two to four minutes); both take `square` or `veteran` as the last word. They need `@gltf-transform/core`, `@gltf-transform/extensions`, `meshoptimizer`, `sharp`, `three` and `three-mesh-bvh`. Run `dump.mjs` and `bake.mjs` again after changing the shape of a place.
 - `node test/jalan.mjs` checks it.
 
-**Credits.** Models and materials: [Poly Haven](https://polyhaven.com), all CC0; the authors are named in [samples/console-look/README.md](samples/console-look/README.md). Contact shadows: [n8ao](https://github.com/N8python/n8ao) (CC0). Light baking: [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) (MIT).
+**Credits.** People: bodies, skin and basic clothes made from [MakeHuman](http://www.makehumancommunity.org) data, CC0. Models and materials: [Poly Haven](https://polyhaven.com), all CC0; the authors are named in [samples/console-look/README.md](samples/console-look/README.md). Contact shadows: [n8ao](https://github.com/N8python/n8ao) (CC0). Light baking: [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) (MIT).
 
 ## Skills
 

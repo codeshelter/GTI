@@ -154,6 +154,16 @@
     #touch[data-kind=car] .tb[data-key=KeyE], #touch[data-kind=air] .tb[data-key=KeyE] { right: 94px; bottom: 164px; }
   }
   @media (max-height: 300px) { #touch[data-kind=air] .tb[data-key=KeyE] { right: 186px; bottom: 5px; } }
+  /* the character page: the person stands beside the panel, or above it on an upright phone */
+  body.studio #overlay { background: none; touch-action: none; } body.studio #panel { margin: 0 0 0 auto; width: min(380px, 48vw); box-sizing: border-box; padding: 14px 16px; min-height: 100%; background: rgba(8,13,20,.82); text-align: left; touch-action: pan-y; } body.studio #panel > h1, body.studio #panel > h2, body.studio #panel > small { display: none !important; }
+  #vWho h3 { margin: 14px 0 6px; font-size: 13px; color: #ffd23f; letter-spacing: 1px; } #vWho p { margin: 8px 0; font-size: 13px; line-height: 1.45; color: #cfe3ee; } #vWho .sNote:empty { display: none; }
+  .sHead { margin: 12px 0 10px; } .sHead b { display: block; font-size: 26px; } .sHead span { font-size: 14px; color: #cfe3ee; }
+  .sTabs { margin-bottom: 12px; } .sTabs, .sRow { display: flex; flex-wrap: wrap; gap: 6px; } .sGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .sBtn { font: 800 13px/1.25 "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: #fff; background: rgba(255,255,255,.10); border: 1px solid transparent; border-radius: 8px; min-height: 40px; padding: 6px 9px; cursor: pointer; } .sGrid .sBtn { text-align: left; } .sBtn small { display: block; font: 400 11px/1.3 system-ui, sans-serif; opacity: .85; } .sBtn:hover { background: rgba(255,255,255,.2); } .sBtn[aria-pressed=true] { border-color: #ffd23f; color: #ffd23f; }
+  .sDot { width: 36px; height: 36px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); cursor: pointer; } .sDot[aria-pressed=true] { border-color: #ffd23f; box-shadow: 0 0 0 2px #ffd23f; }
+  .sSlide { display: grid; grid-template-columns: 100px 1fr; align-items: center; gap: 10px; font-size: 14px; min-height: 38px; } .sSlide input { width: 100%; accent-color: #ffd23f; }
+  .sGo { display: block; width: 100%; margin: 14px 0 4px; font: 900 18px "Trebuchet MS", "Segoe UI", system-ui, sans-serif; padding: 13px; border: 0; border-radius: 24px; background: #ffd23f; color: #1a1a1a; cursor: pointer; } .sGo:disabled { opacity: .5; } .sBtn:focus-visible, .sDot:focus-visible, .sGo:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  @media (orientation: portrait) and (max-width: 760px) { body.studio #overlay { overflow: hidden; } body.studio #panel { margin: auto 0 0; width: 100%; max-width: none; min-height: 0; max-height: 52vh; overflow-y: auto; border-radius: 16px 16px 0 0; } .sHead { display: flex; gap: 10px; align-items: baseline; margin: 8px 0; } .sHead b { font-size: 20px; } }
   @media (max-height: 480px) {
     #panel { padding: 8px 16px; } #panel h1 { font-size: 34px; } #panel h2 { margin: 2px 0 10px; font-size: 14px; } #go { font-size: 24px; padding: 10px 60px; }
     #hWho { margin-top: 10px; } #panel nav { margin-top: 10px; }
@@ -202,6 +212,7 @@
       <p id="hWho"></p>
       <p id="hNote"></p>
       <nav>
+        <button type="button" data-view="who">Character</button>
         <button type="button" data-view="player">Player</button>
         <button type="button" data-view="radio">Radio</button>
         <button type="button" data-view="set">Settings</button>
@@ -212,6 +223,7 @@
     </div>
     <button id="back" type="button" hidden>&larr; Back</button>
     <div id="vPlayer" hidden></div>
+    <div id="vWho" hidden></div>
     <div id="vRadio" hidden>
       <div id="radioPanel">
         <label>RADIO <select id="radioSel"></select></label>

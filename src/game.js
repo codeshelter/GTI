@@ -14,6 +14,8 @@ import JK from './jakarta.js';
 import NUS from './nusantara.js';
 import KT from './kota.js';
 import { createVehicles } from './vehicles.js';
+import { createPeople, passer, KINDS } from './people.js';
+import { createStudio } from './studio.js';
 import { createTouch } from './touch.js';
 import { createJalan } from './jalan/index.js';
 import { routePoints, road as roadLine } from './jalan/line.js';
@@ -1109,7 +1111,8 @@ function limb(parent, mat, w, h, d, x, y, endMat, foot) {
 const SKIN = [0xc68642, 0xd9a066, 0xa5673f, 0xe0ac69];
 const SHIRT = [0xd7263d, 0x1b998b, 0xf4b942, 0xffffff, 0x2e4057, 0xf46036, 0x7b4fbf, 0x5aa02c, 0xe79ab5, 0x8a5a2b];
 const PANTS = [0x2b2d42, 0x3a3a3a, 0x4a5a78, 0x6b4a2f, 0x1d1d1d];
-function makePerson(shirt, pants, skin, head) {    // head: 0 hair, 1 hijab, 2 peci, 3 cap
+const people = createPeople({ scene, camera, renderer, small: PHONE });
+function makePerson(shirt, pants, skin, head, kind, look) {    // head: 0 hair, 1 hijab, 2 peci, 3 cap; kind: the detailed character that takes over once its files are in
   const g = new THREE.Group();
   part(g, L(shirt), 0.46, 0.68, 0.3, 0, 1.1, 0, CAP);
   part(g, L(pants), 0.4, 0.3, 0.28, 0, 0.82, 0, CAP);
@@ -1121,7 +1124,7 @@ function makePerson(shirt, pants, skin, head) {    // head: 0 hair, 1 hijab, 2 p
   const shoe = L(0x1b1b1f);
   const o = { g, legL: limb(g, L(pants), 0.19, 0.8, 0.2, -0.12, 0.8, shoe, true), legR: limb(g, L(pants), 0.19, 0.8, 0.2, 0.12, 0.8, shoe, true),
     armL: limb(g, L(shirt), 0.13, 0.6, 0.14, -0.3, 1.4, L(skin)), armR: limb(g, L(shirt), 0.13, 0.6, 0.14, 0.3, 1.4, L(skin)) };
-  scene.add(g); return o;
+  o.simple = [...g.children]; scene.add(g); return people.dress(o, kind || ['raka', 'siti', 'budi', 'joko'][head], look || { shirt: head === 2 ? undefined : shirt, pants });
 }
 function animPerson(m, phase, amp) {
   const s = Math.sin(phase) * amp;
@@ -1601,7 +1604,7 @@ function carPairCollide(a, b) {
 }
 
 /* ------------------------------------------------------------------- state */
-const player = { x: roadC(4) - RW / 2 - 1.5, y: 0.15, z: roadC(4) + P / 2, h: Math.PI / 2, vy: 0, kx: 0, kz: 0, hp: 100, car: null, phase: 0, mesh: makePerson(0x18b3a4, 0x23263a, 0xc68642, 3) };
+const player = { x: roadC(4) - RW / 2 - 1.5, y: 0.15, z: roadC(4) + P / 2, h: Math.PI / 2, vy: 0, kx: 0, kz: 0, hp: 100, car: null, phase: 0, mesh: makePerson(0x18b3a4, 0x23263a, 0xc68642, 3, 'raka', {}) }; people.hero = player.mesh;
 const state = { started: false, paused: true, time: 15.2, cash: 50000, hunt: 0, ambushT: 0, amb: 0, anger: 35, tax: 0.05, taxT: 150, taxPaid: 0, newsT: 60, unrest: 0, wanted: 0, evadeT: 0, bustT: 0, crimeCD: 0, copSpawnCD: 0,
   dead: null, tokens: 0, jobs: 0, rep: 0, autoRun: false, hq: true, lit: 0, bannerT: 0, tick: 0, t: 0, sprayCD: 0, nightF: 0 };
 const keys = {}, stick = { x: 0, y: 0 };      // the keyboard, and the joystick on a phone screen
@@ -1656,7 +1659,7 @@ for (let a = 0; a < cars.length; a++) for (let b = a + 1; b < cars.length; b++) 
 
 const peds = [];
 for (let k = 0; k < 48; k++) {
-  const m = makePerson(mpick(SHIRT), mpick(PANTS), mpick(SKIN), mpick([0, 0, 0, 1, 1, 2, 3]));
+  const who = passer(k), m = makePerson(mpick(SHIRT), mpick(PANTS), mpick(SKIN), { siti: 1, budi: 2, agus: 2, joko: 3 }[who.kind] || 0, who.kind, who.o);
   peds.push({ m, x: 0, z: 0, y: 0, h: 0, b: null, k: 0, dir: 1, off: mr(0.7, 2.3), sp: mr(1.1, 1.7), phase: mr(0, 6), st: 'walk', t: 0, vx: 0, vy: 0, vz: 0, flee: 0 });
 }
 function pedCorner(p, k) {
@@ -1837,7 +1840,7 @@ function zoneSpot(zone, fx, fz, minD, maxD) {      // a clear point on a real st
   return best || { x: fx, z: fz };
 }
 const spotIn = (zone, fx, fz, minD, maxD) => zone ? zoneSpot(zone, fx, fz, minD, maxD) : roadSpot(fx, fz, minD, maxD);
-const patient = makePerson(0xf2f2f2, 0x33415c, 0xc68642, 0); patient.g.visible = false; patient.g.rotation.x = -Math.PI / 2; scene.add(patient.g);
+const patient = makePerson(0xf2f2f2, 0x33415c, 0xc68642, 0, 'agus', {}); patient.g.visible = false; patient.g.rotation.x = -Math.PI / 2; scene.add(patient.g);
 function startAmbulance() {
   const amb = player.car; if (!amb || amb.spec.key !== 'ambulans' || job.m || state.dead) return;
   let h = null, hd = 700; for (const u of USE) if (u.kind === 'rs') { const d = dist2(u.x, u.z, player.x, player.z); if (d < hd) { hd = d; h = u; } }
@@ -2024,7 +2027,7 @@ function updateRimba(dt) {
   O.stacks.forEach((s, i) => { const g = grp(s.sx, s.sz); part(g, L(i % 2 ? 0x35c46a : 0xe0312e), 0.9, 0.9, 0.9, 0, 2.3, 0, SPH); part(g, L(0xf5f5f5), 0.5, 0.34, 0.05, (s.x - s.sx) * 0.35, 0.9, (s.z - s.sz) * 0.35); g.visible = false; s.g = g; s.legal = !!(i % 2); });
   O.blade = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.05, 24), new THREE.MeshStandardMaterial({ color: 0xc4c8cf, metalness: 1, roughness: 0.3 })); O.blade.rotation.z = Math.PI / 2; O.blade.position.set(680, 1.5, 190); scene.add(O.blade);
   for (const x of [676, 704]) { const g = board(x, -177, 0, ['DISITA NEGARA', 'Aset hasil tindak pidana', 'Dilarang masuk'], '#b01818', '#ffffff', 4.6, 2.3); g.visible = false; O.seals.push({ x, z: -174, g }); }
-  O.clerk = makePerson(0x2e4057, 0x2b2d42, 0xd9a066, 1); O.regent = makePerson(0xff7a00, 0x2b2d42, 0xc68642, 2);
+  O.clerk = makePerson(0x2e4057, 0x2b2d42, 0xd9a066, 1); O.regent = makePerson(0xff7a00, 0x2b2d42, 0xc68642, 2, 'budi', { shirt: 0xff7a00, pants: 0x2b2d42 });
 }
 const putPerson = (m, x, z, h = 0) => { m.g.position.set(x, groundY(x, z), z); m.g.rotation.set(0, h, 0); m.g.visible = true; };
 putPerson(muaraObj.clerk, DIN.x, DIN.z + 1.5, Math.PI); putPerson(muaraObj.regent, BUP.x, BUP.z - 1.5, 0); muaraObj.regent.g.visible = false;
@@ -2172,8 +2175,8 @@ const rakyat = { tyres: [], crowd: [], posko: null };
   for (const [i, j] of [[3, 3], [5, 3], [3, 5], [5, 5]]) { const g = new THREE.Group(); g.position.set(roadC(i) + 2, 0, roadC(j) - 2); for (let k = 0; k < 4; k++) part(g, L(0x18181a), 1.0, 0.32, 1.0, (k % 2) * 0.9 - 0.45, 0.16 + Math.floor(k / 2) * 0.3, (k % 3) * 0.3 - 0.3, CYL);
     const f = new THREE.Mesh(new THREE.IcosahedronGeometry(0.9, 1), fireMat); f.position.y = 1.1; g.add(f); g.visible = false; scene.add(g); rakyat.tyres.push({ x: g.position.x, z: g.position.z, g, f }); }
   const SH = [0xd7263d, 0xffffff, 0x1f4f8f, 0x2f6b3a, 0xf4b942, 0x333333];
-  for (let k = 0; k < 18; k++) { const m = makePerson(SH[k % 6], 0x23263a, 0xc68642, k % 4), x = posko.x + 4 + (k % 6) * 1.5, z = posko.z + 3 + Math.floor(k / 6) * 1.6; m.g.position.set(x, groundY(x, z), z); m.g.rotation.y = Math.PI; scene.add(m.g);
-    if (k % 2 === 0) { part(m.g, L(0x8a6a45), 0.05, 1.3, 0.05, 0.32, 1.9, 0.1); part(m.g, L(k % 4 ? 0xffffff : 0xffd23f), 0.9, 0.55, 0.04, 0.32, 2.5, 0.1); } m.g.visible = false; rakyat.crowd.push(m); }
+  for (let k = 0; k < 18; k++) { const who = ['yosua', 'siti', 'ayu', 'joko', 'raka', 'putri', 'budi'][(k * 3 + Math.floor(k / 6)) % 7], m = makePerson(SH[k % 6], 0x23263a, 0xc68642, k % 4, who, { shirt: who === 'putri' ? 0xffffff : who === 'budi' ? undefined : SH[(k * 5 + Math.floor(k / 6) * 2) % 6], size: 0.95 + (k * 7 % 10) / 100 }), x = posko.x + 4 + (k % 6) * 1.5, z = posko.z + 3 + Math.floor(k / 6) * 1.6; m.g.position.set(x, groundY(x, z), z); m.g.rotation.y = Math.PI; scene.add(m.g);
+    if (k % 2 === 0) { part(m.g, L(0x8a6a45), 0.05, 1.3, 0.05, 0.32, 1.9, 0.1); part(m.g, L(k % 4 ? 0xffffff : 0xffd23f), 0.9, 0.55, 0.04, 0.32, 2.5, 0.1); } m.g.visible = false; m.fist = k % 2 === 1; m.face = { angry: 0.7 }; m.talk = true; rakyat.crowd.push(m); }
 }
 const NEWS = ['The regency raises land and building tax again. Nothing is said about what it will pay for.', 'Council members award themselves a new housing allowance.', 'Rice and fuel are up again. Wages are not.', 'The road budget is spent. The potholes are still there.',
   'A new levy on street traders. The mall owner gets a tax holiday.', 'School and clinic budgets are cut "for efficiency". The official car fleet is renewed.', 'An official shows off a luxury watch online while factories lay workers off.', 'The audit finds projects that exist only on paper. Nobody is charged.'];
@@ -2302,7 +2305,7 @@ function setHunt(n) {      // the corrupt network's hired men: black cars that w
 /* ---------------------------------------------------------- officers on foot */
 // When a patrol car cannot reach you, its officer gets out: runs through lanes, climbs after you, and searches the building you hid in.
 const officers = [];
-for (let k = 0; k < 6; k++) { const m = makePerson(0x5a5142, 0x2b2620, 0xc68642, 3); m.g.visible = false; scene.add(m.g); officers.push({ m, on: false, x: 0, z: 0, y: 0, h: 0, phase: 0, stuck: 0, side: 1, sideT: 0, lx: 0, lz: 0, car: null }); }
+for (let k = 0; k < 6; k++) { const m = makePerson(0x5a5142, 0x2b2620, 0xc68642, 3, 'rahman', { size: 0.97 + k * 0.01, skin: 0.9 + k * 0.03 }); m.face = { angry: 0.45 }; m.g.visible = false; scene.add(m.g); officers.push({ m, on: false, x: 0, z: 0, y: 0, h: 0, phase: 0, stuck: 0, side: 1, sideT: 0, lx: 0, lz: 0, car: null }); }
 function updateOfficers(dt) {
   if (!state.wanted || state.dead) { for (const o of officers) if (o.on) { o.on = false; o.m.g.visible = false; } state.grabT = 0; return; }
   const pc = player.car, onFoot = !pc || pc.speed < 2.5, hid = state.hidden && !state.hidden.seen; let active = 0; for (const o of officers) if (o.on) active++;
@@ -2776,7 +2779,8 @@ function updatePlayer(dt) {
       if (k.speed > (k.mode === 'chase' ? 13 : 5) && k.hitCD <= 0 && (k.vx * qx + k.vz * qz) > 0) { hurt(k.speed * (k.spec.bike ? 1.2 : 2.4)); player.kx = k.vx * 0.8; player.kz = k.vz * 0.8; player.vy = 4; k.hitCD = 1; sfx.crash(k.speed); }
     }
   }
-  const g = player.mesh.g; g.position.set(player.x, player.y, player.z); g.rotation.y = player.h;
+  const g = player.mesh.g, pm = player.mesh; g.position.set(player.x, player.y, player.z); g.rotation.y = player.h; g.rotation.z = 0;
+  pm.mode = state.dead ? undefined : player.climbing ? 'climb' : wet && player.y < SEA ? 'swim' : player.air ? 'air' : undefined; pm.idle = ml === 0; pm.fall = player.vy < -9; pm.rate = player.climbing ? (run ? 1.7 : 1.1) : ml > 0 ? (run ? 1.1 : 0.75) : 0.4;
   g.rotation.x = state.dead ? Math.min(Math.PI / 2, state.dead.t * 5) : wet && player.y < SEA ? 1.3 : 0;
   animPerson(player.mesh, player.phase, player.climbing ? 0.8 : ml > 0 ? (sp > 5 || wet ? 0.95 : 0.55) : wet ? 0.25 : 0);
 }
@@ -2978,6 +2982,17 @@ jalan = createJalan({ small: PHONE, scene, camera, renderer, sun, sky, JK, ox: J
 window.addEventListener('resize', () => jalan.size());
 vehicles = createVehicles({ sirens: [redMat, blueMat], scene, camera, renderer, cars, specs: SPECS, shirt: () => mpick(SHIRT) }); const roadGlow = new THREE.Color();
 function updateVehicles(dt) { roadGlow.copy(sun.color).multiplyScalar(sun.intensity * Math.max(0, trueSun.y) * 0.03).add(tmpC.copy(hemi.color).multiplyScalar(hemi.intensity * 0.03)); vehicles.update(dt, state.hq ? 2 : state.mid ? 1 : 0, state.nightF || 0, roadGlow); }      // light thrown back by the road
+/* the detailed people: what they do, whom they look at, and the player on the motorbike */
+const eyeOf = new THREE.Vector3(), SADDLE = { seat: [0.845, -0.25], hands: [[0.30, 1.035, 0.285], [-0.30, 1.035, 0.285]], feet: [[0.165, 0.315, 0.05], [-0.165, 0.315, 0.05]] }, rideM = new THREE.Matrix4(); let riding = null;
+function updatePeople(dt) {
+  const pm = player.mesh, c = player.car, on = pm.body && c && c.spec.key === 'motor' && c.coach && c.rider && !state.dead ? c : null;
+  if (riding && riding !== on) { pm.g.rotation.set(0, player.h, 0); pm.mode = undefined; if (player.car) pm.g.visible = false; if (player.car === riding && riding.rider) riding.rider.visible = true; }
+  if (on) { on.rider.visible = false; pm.g.visible = true; on.g.updateMatrixWorld(); rideM.copy(on.chassis.matrixWorld); pm.g.position.setFromMatrixPosition(rideM); pm.g.quaternion.setFromRotationMatrix(rideM); pm.mode = 'ride'; Object.assign(pm, SADDLE); pm.leanF = 0.12 + Math.min(0.2, on.speed * 0.006); } riding = on;
+  eyeOf.set(player.x, player.y + 1.6, player.z); let talker = null, td = 5; for (const p of peds) { const m = p.m, d = dist2(p.x, p.z, player.x, player.z), near = d < 7 && !c && p.st !== 'down'; m.talk = p.talk > 0; m.fear = p.flee > 0 && p.st !== 'down'; m.eyes = near && !m.fear ? eyeOf : null; m.face = m.fear ? { wow: 1 } : p.st === 'down' ? { sad: 1 } : m.talk ? { smile: 0.5 } : near ? { smile: 0.7 } : null; if (near && d < td) { td = d; talker = p; } }
+  for (const o of officers) { o.m.eyes = eyeOf; o.m.mode = o.climb ? 'climb' : undefined; } for (const m of [muaraObj.clerk, muaraObj.regent]) if (m) m.eyes = dist2(m.g.position.x, m.g.position.z, player.x, player.z) < 7 ? eyeOf : null;
+  pm.eyes = talker ? (pm.see ||= new THREE.Vector3()).set(talker.x, talker.y + 1.55, talker.z) : null; pm.face = state.dead ? null : state.wanted > 1 ? { wow: 0.35 } : talker && talker.talk > 0 ? { smile: 0.8 } : player.hp < 30 ? { sad: 0.7 } : { smile: 0.12 };
+  people.update(dt, state.hq ? 2 : state.mid ? 1 : 0, state.nightF || 0, (x, z, y, hero) => hero ? surfaceAt(x, z, y) : groundY(x, z));
+}
 let sharp = 1;      // balanced graphics: how much of the full sharpness this phone keeps up with
 function setQuality(q) {      // true = high, 'mid' = balanced (detailed models and street, without the film effects), false = fast
   const hq = q === true, mid = q === 'mid', name = hq ? 'high' : mid ? 'balanced' : 'fast'; state.hq = hq; state.mid = mid; $('gNow').textContent = 'Now: ' + name; const pr = hq ? Math.min(window.devicePixelRatio || 1, 1.5) : mid ? Math.max(1, Math.min(window.devicePixelRatio || 1, 1.75) * sharp) : 1;
@@ -3002,7 +3017,7 @@ let otherHq;      // a phone starts fast and leaves the choice saved by a comput
 const gfx = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* storage is optional */ } } };
 const easy = { t: 0, n: 0, bad: 0 };
 function keepUp(ms) {      // looks at three seconds at a time; two slow looks in a row count
-  if (gfxChoice !== 'auto' || !state.mid || ms > 250 || jalan.state === 'loading' || vehicles.state === 'loading') return; easy.t += ms; easy.n++; if (easy.t < 3000) return;
+  if (gfxChoice !== 'auto' || !state.mid || ms > 250 || jalan.state === 'loading' || vehicles.state === 'loading' || people.state === 'loading') return; easy.t += ms; easy.n++; if (easy.t < 3000) return;
   const a = easy.t / easy.n; easy.t = easy.n = 0; easy.bad = a > 36 ? easy.bad + 1 : 0; if (easy.bad < 2) return; easy.bad = 0;
   if (sharp > 0.6) { sharp *= 0.8; const pr = Math.max(1, Math.min(window.devicePixelRatio || 1, 1.75) * sharp); renderer.setPixelRatio(pr); renderer.setSize(window.innerWidth, window.innerHeight); } else setQuality(false);
 }
@@ -3027,7 +3042,7 @@ function noteSpot() {
 function collect() {
   if (!state.started || state.dead) return null;
   noteSpot();
-  return { cash: state.cash, jobs: state.jobs, rep: state.rep, amb: state.amb, anger: state.anger, tax: state.tax, taxPaid: state.taxPaid, unrest: state.unrest, time: state.time, autoRun: state.autoRun, hq: touch.phone ? otherHq : state.hq || !!state.mid,
+  return { cash: state.cash, who: who.kind, top: who.o.shirt, low: who.o.pants, jobs: state.jobs, rep: state.rep, amb: state.amb, anger: state.anger, tax: state.tax, taxPaid: state.taxPaid, unrest: state.unrest, time: state.time, autoRun: state.autoRun, hq: touch.phone ? otherHq : state.hq || !!state.mid,
     hp: Math.max(1, player.hp), wanted: state.hunt ? 0 : state.wanted, played, tokens: tokens.flatMap((t, i) => t.got ? [i] : []), skill: { ...skill }, rimba: rimba.stage, camps: Object.fromEntries(CAMPS.map(k => [k.key, k.stage])), ...spot };
 }
 // scenery left behind by finished patrols and cases
@@ -3040,7 +3055,7 @@ function restoreScenery() {
 function applySave(v) {
   const has = k => v[k] !== undefined;
   for (const k of ['cash', 'jobs', 'rep', 'amb', 'anger', 'tax', 'taxPaid', 'unrest', 'time', 'autoRun', 'wanted']) if (has(k)) state[k] = v[k];
-  played = v.played || 0;
+  played = v.played || 0; if (has('who') && !picked) setWho(v.who, { shirt: v.top, pants: v.low });
   for (const [k] of SKILLS) if (v.skill && v.skill[k] > 0) skill[k] = Math.min(5, v.skill[k]);
   player.hp = has('hp') ? Math.min(v.hp, maxHp()) : maxHp();
   if (v.tokens) for (const i of v.tokens) if (tokens[i]) { tokens[i].got = true; tokens[i].m.visible = false; }
@@ -3062,9 +3077,17 @@ function applySave(v) {
   }
 }
 const describe = v => v.cash === undefined ? 'New game.' : `${rupiah(v.cash)} · ${v.jobs || 0} jobs · ♥ ${v.rep || 0} · ${(v.tokens || []).length}/${tokens.length} tokens · ${Math.floor((v.played || 0) / 60)} min played`;
+/* who the player is: chosen on the character page, kept with the player's progress and on this device */
+const hexOf = v => Number.isInteger(v) && v >= 0 && v <= 0xffffff ? v : undefined;
+let who = { kind: 'raka', o: {} }, picked = false;      // picked: chosen just now, before PLAY, so it wins over the one in the save
+function setWho(kind, o = {}, keep = true) { if (!Object.prototype.hasOwnProperty.call(KINDS, kind)) return; who = { kind, o: { shirt: hexOf(o.shirt), pants: hexOf(o.pants) } }; people.dress(player.mesh, kind, { ...who.o }); if (keep) gfx.set('nk_who', JSON.stringify(who)); }
+try { const w = JSON.parse(gfx.get('nk_who')); if (w) setWho(w.kind, w.o, false); } catch (e) { /* the first character then */ }
+const studio = createStudio({ renderer, people, small: PHONE, host: $('vWho'), changed: c => { setWho(c.kind, c.o); if (state.started) users.save(); else picked = true; showView('home'); } }); studio.grab(el.overlay);
+const studioBox = () => { const r = $('panel').getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight; return r.left > W * 0.35 ? [0, 0, r.left / W, 1] : [0, 0, 1, Math.max(0.3, r.top / H)]; };      // the part of the screen beside or above the page
+if (location.protocol === 'file:') document.querySelector('[data-view=who]').hidden = true;
 /* the menu: a main page with one big Play button, and a page each for the player, the radio and the controls */
 function showView(name) {
-  for (const [k, id] of [['home', 'vHome'], ['player', 'vPlayer'], ['radio', 'vRadio'], ['set', 'vSet'], ['help', 'vHelp']]) $(id).hidden = k !== name;
+  for (const [k, id] of [['home', 'vHome'], ['player', 'vPlayer'], ['radio', 'vRadio'], ['set', 'vSet'], ['help', 'vHelp'], ['who', 'vWho']]) $(id).hidden = k !== name; document.body.classList.toggle('studio', name === 'who'); if (name === 'who') studio.open(who.kind, who.o); else if (studio.on) studio.close();
   $('back').hidden = name === 'home'; el.overlay.scrollTop = 0;
 }
 const users = createUsers({ collect, apply: applySave, describe, changed: p => { $('hWho').textContent = p ? `${p.name} · ${p.info}` : 'New game'; } });
@@ -3081,7 +3104,7 @@ function begin() {
   if (!state.started) { name = users.enter(); if (name === null) { showView('player'); $('uPin').focus(); return; } }      // a PIN is still needed
   document.activeElement?.blur?.();
   audio.init(); audio.resume(); audio.loadLive();
-  if (!state.started) { state.started = true; newJobSpot(); banner('NUSA KIRANA', `Selamat datang, ${name || 'Pemain'}. Your progress saves by itself.`, '#ffe9a8', 5); users.save(); }
+  if (!state.started) { state.started = true; picked = false; newJobSpot(); banner('NUSA KIRANA', `Selamat datang, ${name || 'Pemain'}. Your progress saves by itself.`, '#ffe9a8', 5); users.save(); }
   setPaused(false);
   if (!touch.on && !touch.phone) try { const r = renderer.domElement.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* mouse look is optional */ }
 }
@@ -3115,10 +3138,11 @@ let last = performance.now(), hudT = 0, street = 'idle';
 function frame(now) {
   requestAnimationFrame(frame);
   const last0 = last, dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (!state.paused && !perf.done && jalan.state !== 'loading' && vehicles.state !== 'loading') { perf.t += Math.min(250, now - last0); perf.n++; if (perf.t > 6000) { perf.done = true; if (perf.t / perf.n > 42) setQuality(perf.t / perf.n > 90 ? false : 'mid'); } }
+  if (!state.paused && !perf.done && jalan.state !== 'loading' && vehicles.state !== 'loading' && people.state !== 'loading') { perf.t += Math.min(250, now - last0); perf.n++; if (perf.t > 6000) { perf.done = true; if (perf.t / perf.n > 42) setQuality(perf.t / perf.n > 90 ? false : 'mid'); } }
+  if (studio.on) { studio.render(dt, studioBox); return; }
   if (bm.on) drawBigMap(); else if (!state.paused) { update(dt); updateSky(dt); jalan.update(dt, state.hq || state.mid, player.x, player.z, now - last0); played += dt; noteSpot(); users.tick(dt); } else if (!state.started) { camYaw += dt * 0.08; updateSky(0); jalan.update(dt, state.hq || state.mid, player.x, player.z, now - last0); }      // the streets around the start load behind the title already
   updateCamera(dt);
-  updateVehicles(dt);
+  updateVehicles(dt); updatePeople(dt);
   hudT += dt; if (hudT > 0.1) { hudT = 0; updateHUD(); }
   audio.update(dt, audioInfo());
   drawMap();
@@ -3127,6 +3151,6 @@ function frame(now) {
 }
 updateHUD();
 requestAnimationFrame(frame);
-vehicles.start();
-window.__game = { touch, stick, vehicles, updateVehicles, setPaint, explode, placeCar, registerModel, composer, jalan, camera, cells, cellIndex, groundY, setQuality, look: (y, p) => { camYaw = y; camPitch = p; }, setPaused, account, users, collect, applySave, SITES, WORKSHOPS, muara, startAmbulance, newJobSpot, civicPark, die, officers, lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
+vehicles.start().then(() => people.start());
+window.__game = { touch, people, studio, updatePeople, setWho, stick, vehicles, updateVehicles, setPaint, explode, placeCar, registerModel, composer, jalan, camera, cells, cellIndex, groundY, setQuality, look: (y, p) => { camYaw = y; camPitch = p; }, setPaused, account, users, collect, applySave, SITES, WORKSHOPS, muara, startAmbulance, newJobSpot, civicPark, die, officers, lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
   isLand, surfaceAt, toggleHide, isLand2: isLand, rimba, rimbaObj, startRimba, CAMPS, muaraObj, blackCar, superCar, logTruck, POST, YARD, CAMP, zoneName, downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };
