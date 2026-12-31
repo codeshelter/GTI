@@ -158,7 +158,7 @@ Kunang lights the night garden, and Besi is a harbour machine that woke up. The 
 skin weights, UV checker, normals and roughness. Your choice is kept with your progress, and your own character also rides the motorbike.
 
 Every body has 27 bones and up to four of them share each point of the skin. The feet are placed with two-bone IK on kerbs and steps, the walk follows the distance really covered, and faces blink, smile and talk.
-Like the vehicles, the files in `people/` are fetched after the game starts; opened by double-click, or if a file is missing, the simple figures stay. `src/people.js` moves them, `src/studio.js` is the
+Like the vehicles, the files in `people/` are fetched after the game starts; nobody is shown before their body is ready, and somebody whose file is missing borrows another body. Only when the game is opened by double-click do the simple figures stay. `src/people.js` moves them, `src/studio.js` is the
 character page, [tools/people/](tools/people/README.md) builds them, and `node test/people.mjs` checks them.
 
 ## On a phone

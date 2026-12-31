@@ -119,11 +119,13 @@ export function createSatwa(env) {
   /** a home: { k, x, z, n, r, y?, dir? } */
   self.home = (k, x, z, n = 1, r = 6, o = {}) => { const h = { k, x, z, n, r, on: null, ...o }; self.homes.push(h); return h; };
   const awake = (h, t) => { const H = h.hours || SPECIES[h.k].hours; return (!H || (H[0] < H[1] ? t >= H[0] && t < H[1] : t >= H[0] || t < H[1])) && !h.gone; };
-  self.out = h => awake(h, env.time());
+  self.out = h => awake(h, env.time()); let order = [];
   const born = (h, i, s) => { const K = s.K, a = random() * TAU, d = Math.sqrt(random()) * h.r; let x = h.x + sin(a) * d, z = h.z + cos(a) * d; if (!K.sky && !K.sea && !K.flutter && !env.clear(x, z, 0.25)) { x = h.x; z = h.z; } const size = 0.86 + hashN(h.x * 3.1 + i * 7.7) * 0.28; return { h, i, K, x, z, y: 0, a: random() * TAU, st: 'idle', t: mr(0.5, 5), v: 0, ph: random() * 20, stride: 0, head: 0, wing: -9, size: K.big ? size * (i === h.n - 1 && h.n > 2 ? 0.62 : 1) : size, tone: K.tint[floor(hashN(h.x + i * 3.3 + h.z) * K.tint.length)], pitch: 0, sit: 0, u: random() * TAU, tx: x, tz: z, love: 0 }; };
-  function near() {
-    const p = env.player, t = env.time(); for (const h of self.homes) { const K = SPECIES[h.k], d = hypot(h.x - p.x, h.z - p.z), R = (h.see || K.see) * (env.small ? 0.75 : 1) + h.r, ok = awake(h, t);
-      if (h.on && (d > R * 1.15 || !ok)) { const s = kind(h.k); s.all = s.all.filter(a => a.h !== h); h.on = null; } else if (!h.on && ok && d < R) { const s = kind(h.k), room = s.n - s.all.length; if (room > 0) { h.on = Array.from({ length: min(h.n, room) }, (_, i) => born(h, i, s)); s.all.push(...h.on); } } }
+  function near() {      // the closest homes come first: a far one gives up its place when a kind is full
+    const p = env.player, t = env.time(); if (order.length !== self.homes.length) order = self.homes.slice(); for (const h of self.homes) h.d = hypot(h.x - p.x, h.z - p.z); order.sort((a, b) => a.d - b.d);
+    const drop = (h, s) => { s.all = s.all.filter(a => a.h !== h); h.on = null; };
+    for (const h of order) { const K = SPECIES[h.k], R = (h.see || K.see) * (env.small ? 0.75 : 1) + h.r, ok = awake(h, t);
+      if (h.on && (h.d > R * 1.15 || !ok)) drop(h, kind(h.k)); else if (!h.on && ok && h.d < R) { const s = kind(h.k); let room = s.n - s.all.length; for (let k = order.length - 1; k >= 0 && room < min(h.n, s.n); k--) { const o = order[k]; if (o.d < max(55, h.d * 1.5)) break; if (o.k === h.k && o.on) { drop(o, s); room = s.n - s.all.length; } } if (room > 0) { h.on = Array.from({ length: min(h.n, room) }, (_, i) => born(h, i, s)); s.all.push(...h.on); } } }
   }
   const aim = (a, r) => { for (let k = 0; k < 6; k++) { const t = random() * TAU, d = Math.sqrt(random()) * r, x = a.h.x + sin(t) * d, z = a.h.z + cos(t) * d; if (env.clear(x, z, 0.3) && env.clear((x + a.x) / 2, (z + a.z) / 2, 0.25)) { a.tx = x; a.tz = z; return true; } } return false; };
   const flee = (a, x, z, k = 1) => { const K = a.K; if (K.fly && a.st !== 'air') { a.st = 'air'; a.t = mr(9, 16); a.vy = mr(2.2, 3.4); a.a = atan2(a.x - x, a.z - z) + mr(-0.8, 0.8); a.v = K.run * 0.7; return; } const b = atan2(a.x - x, a.z - z); for (const o of [0, 0.7, -0.7, 1.4, -1.4, 2.2]) { const t = b + o + mr(-0.2, 0.2); if (env.clear(a.x + sin(t) * 2.2, a.z + cos(t) * 2.2, 0.3)) { a.tx = a.x + sin(t) * 9; a.tz = a.z + cos(t) * 9; a.st = 'flee'; a.t = mr(1.2, 2.6) * k; return; } } };
