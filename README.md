@@ -101,6 +101,21 @@ outriggers and is steered by swinging its long-shaft engine, with your own chara
 need a web address; opened by double-click, or if a file is missing, the simple shapes stay. Each has three levels of
 detail chosen by distance. `src/vehicles.js` shows them, `tools/vehicles/` builds them, and `node test/vehicles.mjs` checks them.
 
+## Running, falling and flying off ramps
+
+Everything pulls on its weight, still without a physics engine:
+
+- **On foot**: running builds up over a few steps, leans into turns and needs a few steps to stop. A jump has its own poses and the knees give on landing.
+  A small drop is walked off. Keep running through a longer one and you roll over your shoulder and run on; from higher up you tumble, lie still for a moment and get up. It costs some health.
+- **Knocked down**: people hit by a vehicle are swept off their feet and tumble, slide along walls and over bonnets, stay down for a while, then push themselves up or sit up first, depending on how they landed.
+  Bodies are thirteen points held together by the length of the bones, so no two falls are the same. There is no blood. A hard crash throws you off a motorbike, and running out of health is a fall, not a pose.
+- **Vehicles** leave the ground over the plank ramps on the sand around the city, tip their nose, land on their springs and throw up dust. A hard hit from the side turns a car over: press any direction to rock it back onto its wheels.
+  A motorbike lies on its side where it fell, and stands up when you take it again.
+- **Loose things**: cones, barriers, drums, crates, chairs, stools, water gallons, bins, tyres, baskets and plant pots fall, roll and get knocked about by vehicles, people and explosions. They are back in place when you return later.
+  Fast vehicles also break off street lamps. In the two places in full detail, what belongs to the street itself stays fixed.
+
+`src/fall.js` makes bodies fall, `src/loose.js` moves the loose things, and `node test/motion.mjs` checks them (`people`, `vehicles`, `street` or `file` runs one part).
+
 ## People and characters
 
 Thirteen detailed people fill the city: ten Indonesians from 23 to 70 years old and three visitors of our own invention, Lintang (from the stars), Segara (from the Banda Sea) and Rimbun (from the forest), who wear glowing batik.
