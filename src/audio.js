@@ -74,6 +74,7 @@ export function createAudio() {
     clear: () => [1319, 1047, 784, 1047].forEach((f, k) => S(f, f, 0.28, 0.1, 'sine', k * 0.12)),
     yell: () => { const f = 420 + Math.random() * 260; S(f, f * 0.62, 0.38, 0.16, 'sawtooth', 0, { lp: 1700, q: 5, vib: 0.03 }); },
     honk: (dist, bike) => { const v = 0.22 * Math.max(0, 1 - dist / 45); if (v <= 0) return; const b = bike ? 620 : 410; for (const f of [b, b * 1.26]) { S(f, f, 0.2, v, 'square', 0, { lp: 2600, hold: 0.9 }); S(f, f, 0.34, v, 'square', 0.27, { lp: 2600, hold: 0.9 }); } },
+    hum: (f, v = 1) => { S(f, f * 1.004, 0.5, 0.11 * v, 'sine'); S(f * 2.01, f * 2, 0.32, 0.045 * v, 'triangle'); }, shutter: () => { N(0.03, 0.3, 'highpass', 3000, 0.8); N(0.05, 0.22, 'bandpass', 1500, 1, 0.07); },
     satwa: (k, v) => { const o = 0.05 * v;      // animal voices, all made here
       if (k === 'jago') { S(420, 640, 0.16, o * 1.5, 'sawtooth'); S(640, 820, 0.14, o * 1.5, 'sawtooth', 0.2); S(700, 940, 0.24, o * 1.7, 'sawtooth', 0.38); S(900, 430, 0.75, o * 1.8, 'sawtooth', 0.66); }
       else if (k === 'ayam') for (let i = 0; i < 4; i++) S(430 + Math.random() * 90, 330, 0.07, o, 'square', i * 0.17); else if (k === 'kucing') { S(620, 880, 0.18, o * 1.2, 'triangle'); S(880, 520, 0.42, o * 1.2, 'triangle', 0.17); }

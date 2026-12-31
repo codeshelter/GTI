@@ -25,6 +25,9 @@ import { createTouch } from './touch.js';
 import { Fall, riseFrom, G } from './fall.js';
 import { createLoose } from './loose.js';
 import * as B from './benda.js';
+import { createMisi } from './misi.js';
+import { createCerita } from './cerita.js';
+import { BOOK, TALK as SAYS } from './naskah.js';
 import { createSatwa, createUdara, peopleTheWild } from './satwa.js';
 import { createTulisan, fillStreets, signal, LENS } from './jalanan.js';
 import { createJalan } from './jalan/index.js';
@@ -47,6 +50,7 @@ const PLESETAN = {
 /* ------------------------------------------------------------------ helpers */
 const N = 9, P = 76, RW = 16, H = N * P / 2, LANE = 3.6, BOUND = H + 8 + 30, JETTY = H + 68;
 const roadC = i => -H + i * P;
+const softMarkers = [];      // the lights over missions
 const MUARA = { x0: BOUND, x1: BOUND + 420, z0: -260, z1: 260 };       // timber town and government quarter joined to the east shore
 const RIMBA = { x0: -BOUND - 500, x1: -BOUND, z0: -310, z1: 310 };      // protected forest joined to the west shore
 const JKT = { x: 527, z: -1270, hx: JK.hx, hz: JK.hz, x0: 527 - JK.hx, x1: 527 + JK.hx, z0: -1270 - JK.hz, z1: -1270 + JK.hz };      // Jakarta Pusat, built from real map data, across the strait to the north
@@ -171,7 +175,7 @@ scene.add(stars);
 /* ------------------------------------------------------------ world builder */
 const tulisan = createTulisan({ small: PHONE });      // painted words on carts, gates and signs
 const batches = {};
-const plainMat = real(new THREE.MeshStandardMaterial({ vertexColors: true }));
+const plainMat = real(new THREE.MeshStandardMaterial({ vertexColors: true })), movingMat = real(new THREE.MeshStandardMaterial({ vertexColors: true }), { moving: true });
 let atStart = false; const startPlain = { runs: [], lots: [], trees: [], instances: [], plants: [], set: null };      // the plain shapes that step aside for the detailed streets around the start
 function pushGeo(name, g) { if (name !== 'sign') g.deleteAttribute('uv'); if (atStart) g.userData.atStart = true; (batches[name] || (batches[name] = [])).push(g); }
 function colorize(g, col, topCol) {
@@ -1691,7 +1695,7 @@ function umbrellaFor(m, k) { const o = new THREE.Mesh(umbrellaGeo, new THREE.Mes
 for (let k = 0; k < 48; k++) {
   const who = passer(k), m = makePerson(mpick(SHIRT), mpick(PANTS), mpick(SKIN), { siti: 1, budi: 2, agus: 2, joko: 3 }[who.kind] || 0, who.kind, who.o);
   const umbrella = k % 3 === 1 ? umbrellaFor(m, k) : null;
-  peds.push({ m, umbrella, night: k % 5 < 3, x: 0, z: 0, y: 0, h: 0, b: null, k: 0, dir: 1, off: mr(0.7, 2.3), sp: mr(1.1, 1.7), phase: mr(0, 6), st: 'walk', t: 0, vx: 0, vy: 0, vz: 0, flee: 0 });
+  peds.push({ m, umbrella, night: k % 5 < 3, x: 0, z: 0, y: 0, h: 0, b: null, k: 0, dir: 1, off: mr(1.15, 2.2), sp: mr(1.1, 1.7), phase: mr(0, 6), st: 'walk', t: 0, vx: 0, vy: 0, vz: 0, flee: 0 });
 }
 function upright(m) { m.fall = m.up = null; m.g.rotation.set(0, 0, 0); m.rolling = undefined; }
 function pedCorner(p, k) {
@@ -1714,7 +1718,7 @@ cars.forEach(c => { if (c.role === 'traffic') spawnOnRoad(c, 'traffic', 25); });
 function makeMarker(color, r) {
   const g = new THREE.Group();
   const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
-  const ring = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1.4, 28, 1, true), mat); ring.position.y = 0.7;
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1.4, 28, 1, true), mat); ring.position.y = 0.7; g.userData.soft = () => { const d = dist2(g.position.x, g.position.z, player.x, player.z), k = clamp((d - 4) / 22, 0, 1); beam.material.opacity = 0.3 * k * k; mat.opacity = 0.16 + 0.4 * k; ring.scale.y = 0.18 + 0.82 * k; ring.position.y = 0.7 * ring.scale.y; }; softMarkers.push(g);      // bright from far away, quiet once you stand in it
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 90, 8, 1, true), mat.clone()); beam.material.opacity = 0.3; beam.position.y = 45;
   g.add(ring, beam); g.visible = false; scene.add(g); return g;
 }
@@ -1805,8 +1809,9 @@ function drawMap() {
   for (const w of WORKSHOPS) dot(tm(w.x, w.z, false), '#5dff8a', 4);
   for (const u of USE) if ((u.kind === 'rs' || u.kind === 'polisi') && dist2(u.x, u.z, player.x, player.z) < 400) { const q = tm(u.x, u.z, false); if (q) { c.fillStyle = u.kind === 'rs' ? '#ffffff' : '#2f6fe0'; c.fillRect(q[0] - 6, q[1] - 6, 12, 12); c.fillStyle = u.kind === 'rs' ? '#d7263d' : '#ffffff'; if (u.kind === 'rs') { c.fillRect(q[0] - 1.5, q[1] - 4.5, 3, 9); c.fillRect(q[0] - 4.5, q[1] - 1.5, 9, 3); } else { c.beginPath(); c.arc(q[0], q[1], 3, 0, 6.3); c.fill(); } } }
   for (const k of cars) if (k.mode === 'chase') dot(tm(k.x, k.z, false), (state.t * 4 | 0) % 2 ? '#ff3344' : '#3366ff', 4);
+  if (misi.rute.path) { const p = misi.rute.path; c.strokeStyle = job.m ? '#ffd23f' : misi.pin ? misi.pin.css : '#35e0ff'; c.lineWidth = 4; c.lineJoin = 'round'; c.beginPath(); for (let i = 0; i < p.length; i++) { let x = (p[i][0] - player.x) * zoom, y = (p[i][1] - player.z) * zoom; [x, y] = [R + x * ca - y * sa, R + x * sa + y * ca]; i ? c.lineTo(x, y) : c.moveTo(x, y); if (Math.hypot(x - R, y - R) > R * 1.6) break; } c.stroke(); }
   if (job.spot && !job.m) dot(tm(job.spot.x, job.spot.z, true), '#35e0ff', 6);
-  if (!job.m) { dot(tm(POST.x, POST.z, true), '#9dff5a', 5); for (const k of CAMPS) if (!(k.lock && k.lock())) dot(tm(k.pos.x, k.pos.z, !k.nus || player.z > 1500), k.css, 5); }
+  if (!job.m) { for (const k of [{ pos: POST, css: '#9dff5a' }, ...CAMPS]) if (!(k.lock && k.lock())) { const d = dist2(k.pos.x, k.pos.z, player.x, player.z); if (d < 420) dot(tm(k.pos.x, k.pos.z, true), k.css, d < 200 ? 5 : 3.5); } if (misi.pin) dot(tm(misi.pin.x, misi.pin.z, true), misi.pin.css, 7); }
   if (job.m) { const t = jobTarget(); if (t) dot(tm(t.x, t.z, true), '#ffd23f', 6); }
   const n = tm(player.x, player.z - 1000, true); c.fillStyle = '#fff'; c.font = 'bold 13px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('U', n[0], n[1]);
   const h = player.car ? player.car.h : player.h, fx = Math.sin(h), fz = Math.cos(h), dx = fx * ca - fz * sa, dy = fx * sa + fz * ca;
@@ -1821,7 +1826,7 @@ function fresh(node, key, secs) {      // on a phone some texts show only for a 
 function touchMode() {      // which on-screen buttons make sense right now
   const c = player.car, w = player.wall, high = player.y > 3 && !player.air, gate = c && USE.some(u => u.kind === 'gate' && dist2(u.x, u.z, player.x, player.z) < 9);
   touch.update({ kind: c ? c.spec.air ? 'air' : 'car' : 'foot', run: !!state.autoRun, menu: state.paused || !state.started, map: bm.on,
-    show: { KeyF: c || state.hidden ? true : !state.dead && !!nearestCar(), KeyE: c ? gate || (c.spec.key === 'ambulans' && !job.m) : !state.hidden && !!useTarget(), KeyC: c ? true : !!(state.hidden || w || high || player.climbing), Space: !state.hidden },
+    show: { KeyF: c || state.hidden ? true : !state.dead && !!nearestCar(), KeyE: c ? gate || (c.spec.key === 'ambulans' && !job.m) || !!cerita.photo : !state.hidden && (!!useTarget() || !!cerita.photo || !!cerita.dial), KeyC: c ? true : !!(state.hidden || w || high || player.climbing), Space: !state.hidden },
     names: c ? c.spec.bell ? { KeyH: 'BELL' } : null : { KeyF: state.hidden ? 'COME OUT' : 'GET IN', KeyC: state.hidden ? 'COME OUT' : high || player.climbing ? 'DOWN' : 'HIDE', Space: w && w.h < 90 ? 'CLIMB' : 'JUMP' } });
 }
 function updateHUD() {
@@ -1841,7 +1846,7 @@ function updateHUD() {
   el.tokens.textContent = `◆ ${state.tokens}/${tokens.length}  ·  jobs ${state.jobs}  ·  rimba ${rimba.stage}  ·  kayu ${CAMPS[0].stage}  ·  korupsi ${CAMPS[1].stage}  ·  ♥ ${state.rep}  ·  amarah ${Math.round(state.anger)}%  ·  pajak ${(state.tax * 100).toFixed(1)}%`;
   el.radio.textContent = '♪ ' + audio.stationName() + (small ? '' : '  [R next · T game/live]'); fresh(el.radio, audio.stationName(), 5);
   touchMode(); const read = fresh(el.job, job.m ? job.m.title + job.m.step : alam.site ? alam.site.key : '', 9) || el.job.classList.contains('open');
-  el.job.innerHTML = small && !read ? `<span style="color:#ffd23f">${job.m ? job.m.title : alam.site ? alam.site.name : 'Find a job'}</span> ▸` : touch.words(job.m ? `<span style="color:#ffd23f">${job.m.title}</span><br>${job.m.steps[job.m.step].text}${stepNote()}` : alam.note() || (small ? '' : 'Follow the <span style="color:#35e0ff">blue light</span> to find a job. <span style="opacity:.75;font-weight:400">Press 1 for the map and to travel to other cities and islands.</span>') || 'Follow the <span style="color:#35e0ff">blue beam</span> to pick up a job. <span style="color:#5dff8a">Green</span> is the respray garage. <span style="color:#9dff5a">Lime</span>: forest ranger post, out west. <span style="color:#ffa23a">Orange</span> and <span style="color:#ff5a7a">red</span>: timber and corruption cases, out east. Seven island missions wait in <b>Nusantara</b>, far south by air or sea. <b>U</b>: upgrades. <b>P</b>: world map and travel to Medan, Semarang, Samarinda, Makassar, Jayapura, Kuta or Ambon (real streets). Expose the corrupt and they will come for you.');
+  el.job.innerHTML = small && !read ? `<span style="color:#ffd23f">${job.m ? job.m.title : alam.site ? alam.site.name : 'Find a job'}</span> ▸` : touch.words(job.m ? `<span style="color:#ffd23f">${job.m.title}</span><br>${job.m.steps[job.m.step].text}${stepNote()}${misi.note()}${misi.far && !(player.car && player.car.spec.air) ? '<br><span style="opacity:.8;font-size:.8em;font-weight:400">Far away: press <b>1</b> for the map to travel, or fly.</span>' : ''}` : alam.note() || (small ? '' : `${misi.pin ? `The arrows lead to <span style="color:${misi.pin.css}">${misi.pin.name}</span>.` : 'Follow the <span style="color:#35e0ff">blue light</span> to find a job.'} <span style="opacity:.75;font-weight:400"><b>6</b> opens the mission book, <b>1</b> the map.</span>`) || 'Follow the <span style="color:#35e0ff">blue beam</span> to pick up a job. <span style="color:#5dff8a">Green</span> is the respray garage. <span style="color:#9dff5a">Lime</span>: forest ranger post, out west. <span style="color:#ffa23a">Orange</span> and <span style="color:#ff5a7a">red</span>: timber and corruption cases, out east. Seven island missions wait in <b>Nusantara</b>, far south by air or sea. <b>U</b>: upgrades. <b>P</b>: world map and travel to Medan, Semarang, Samarinda, Makassar, Jayapura, Kuta or Ambon (real streets). Expose the corrupt and they will come for you.');
   el.alam.textContent = alam.line();
   el.timer.textContent = job.m && job.m.t != null ? Math.max(0, Math.ceil(job.m.t)) + ' s' : '';
   let pr = ''; const signs = [];
@@ -1851,11 +1856,12 @@ function updateHUD() {
     else { const n = nearestCar(), w = player.wall, u = useTarget(); if (u || n) { if (u) signs.push(signOf(u)); if (n) signs.push({ code: 'KeyF', key: u ? 'F' : 'E', name: n.spec.name, act: n.mode === 'traffic' ? 'Take it' : n.spec.bike ? 'Ride' : n.spec.boat ? 'Board' : 'Get in', x: n.x, y: n.y + Math.min(2.6, n.spec.cab ? n.spec.cab + 1.5 : 1.9), z: n.z }); } else if (player.y > 3 && !player.air && !player.climbing) pr = 'Way down: step off the edge and hold <b>C</b> to climb down';
       else if (w && w.h < 90 && !player.climbing) pr = 'Hold <b>Space</b> to climb' + (!w.prop && w.h >= 3 && player.y < 0.5 ? ' · <b>C</b> to hide inside' : ''); }
   }
-  pr = alam.prompt() || pr; pr = touch.words(pr); el.prompt.innerHTML = pr; el.prompt.style.display = pr ? 'block' : 'none'; play.offer(state.paused || bm.on || player.entering ? [] : signs); play.lit({ KeyX: state.autoRun, KeyV: play.lock, KeyU: skillEl.style.display !== 'none' });
+  pr = alam.prompt() || pr; pr = touch.words(pr); el.prompt.innerHTML = pr; el.prompt.style.display = pr ? 'block' : 'none'; if (cerita.photo && !cerita.dial) { signs.length = 0; signs.push({ code: 'KeyE', key: 'E', name: '', act: 'Take the picture', x: player.x, y: player.y + 0.4, z: player.z }); } play.offer(state.paused || bm.on || misi.isOpen() || misi.shown === 'ask' || player.entering ? [] : signs); play.lit({ KeyX: state.autoRun, KeyV: play.lock, KeyU: skillEl.style.display !== 'none', KeyJ: misi.isOpen() });
 }
 const SIGN = { gate: 'Travel gate', warung: 'Food stall', rs: 'Hospital', polisi: 'Police station' };
 function signOf(u) {      // what floats over the thing E would use
   const up = s => s[0].toUpperCase() + s.slice(1); if (u.ped) return { code: 'KeyE', key: 'E', name: u.ped.name || 'Resident', act: up(u.label), x: u.ped.x, y: u.ped.y + 2.15, z: u.ped.z };
+  if (u.sign) return { code: 'KeyE', key: 'E', ...u.sign, x: u.x, y: groundY(u.x, u.z) + 1.9, z: u.z };
   const name = SIGN[u.kind] || '', text = u.kind === 'gate' ? up(u.label.replace(/^travel (back )?to /, 'To ')) : up(u.label.replace(/ at (the )?(hospital|police station|warung)/, '').replace(/^eat( and drink)?/, 'Eat')); return { code: 'KeyE', key: 'E', name, act: text, x: u.x, y: groundY(u.x, u.z) + 1.7, z: u.z };
 }
 
@@ -1889,11 +1895,17 @@ function startAmbulance() {
   job.m = { title: 'AMBULANS', side: true, amb: A, reward: Math.round((300000 + d2 * 600 + lvl * 100000) / 1000) * 1000, steps: [
     { pos: A, r: 7, hold: 3, needCar: amb, time: d1 / Math.max(7, 9 - lvl) + 30, text: 'A call: someone is hurt. Get there in the ambulance and lift them aboard.' },
     { pos: { x: h.x, z: h.z }, r: 8, needCar: amb, time: d2 / Math.max(7, 9 - lvl) + 30, text: `Take the patient to ${name}.` }] };
-  job.m.step = 0; job.m.t = null; enterStep(); banner('AMBULANS', 'Someone needs you. Drive carefully and fast.', '#ff6b81', 4);
+  openJob(job.m, null); banner('AMBULANS', 'Someone needs you. Drive carefully and fast.', '#ff6b81', 4);
 }
 function newJobSpot() { const zone = lifeZone(); job.zone = zone; job.spot = spotIn(zone, player.x, player.z, 70, 260); jobMarker.position.set(job.spot.x, 0, job.spot.z); jobMarker.visible = true; }
-function startJob() {
-  const zone = lifeZone(), type = (zone ? ['kurir', 'ojek', 'balap'] : ['kurir', 'titipan', 'balap'])[state.jobs % 3], lvl = Math.floor(state.jobs / 3);
+const jobTypes = zone => zone ? ['kurir', 'ojek', 'balap'] : ['kurir', 'titipan', 'balap'], jobType = () => replay && replay.key === 'kerja' ? replay.type : jobTypes(lifeZone())[state.jobs % 3];
+let replay = null;      // a mission picked again in the book: { key, i } or { key: 'kerja', type }
+const JOBS = { kurir: 0, titipan: 1, balap: 2, ojek: 3 };
+/** somebody at a light asks: what they want is known before anything is set up */
+function askFor(key, i, lvl, giver, css, pos, go) { const [title, pay] = BOOK[key][i]; misi.ask({ key, title, giver, css, pos, reward: pay + lvl * (key === 'kerja' ? [100000, 200000, 150000, 100000][i] : 100000), go }); }
+function again(pos, go) { return () => { if (state.dead) return; if (player.car) exitCar(true); state.wanted = 0; setHunt(0); state.evadeT = 0; for (const c of cars) if (c.mode === 'chase') toTraffic(c); player.x = pos.x; player.z = pos.z; player.y = groundY(pos.x, pos.z); player.vy = 0; player.hp = Math.max(player.hp, maxHp() * 0.7); job.wait = 0; go(); }; }
+function startJob(type = jobType()) {
+  const zone = lifeZone(), lvl = Math.floor(state.jobs / 3), from = { x: job.spot.x, z: job.spot.z }, fresh = type === jobTypes(zone)[state.jobs % 3]; replay = null;
   jobMarker.visible = false; sfx.pick();
   if (type === 'ojek') {
     const A = spotIn(zone, player.x, player.z, 80, 260), B = spotIn(zone, A.x, A.z, 200, 480);
@@ -1918,27 +1930,28 @@ function startJob() {
     steps[0].time = total / (11 + lvl) + 35;
     job.m = { title: 'BALAP LIAR', reward: 600000 + lvl * 150000, steps };
   }
-  job.m.step = 0; job.m.t = null; enterStep();
+  job.m.giver = type; job.m.replay = !fresh; openJob(job.m, again(from, () => startJob(type)));
 }
-function enterStep() { const s = job.m.steps[job.m.step]; state.ambushT = 0; setHunt(s.hunt); if (s.time) job.m.t = s.time; s.prog = 0; s.near = s.far = 0; }
-function jobTarget() { const s = job.m.steps[job.m.step]; return s.car || s.chase || s.tail || s.pos; }
+function enterStep() { const s = job.m.steps[job.m.step]; state.ambushT = 0; setHunt(s.hunt); if (s.time) job.m.t = s.time; s.prog = 0; s.near = s.far = 0; if (s.enter) s.enter(); }
+function jobTarget() { const s = job.m.steps[job.m.step]; return s.target ? s.target() : s.car || s.chase || s.tail || s.pos; }
+function openJob(m, again) { m.step = 0; m.t = null; job.m = m; misi.begin(m, again); enterStep(); }      // the start of every mission
 function stepNote() {
-  const s = job.m.steps[job.m.step];
+  const s = job.m.steps[job.m.step]; if (s.note) return s.note();
   if (s.tail) { const d = dist2(player.x, player.z, s.tail.x, s.tail.z); return d < s.min ? ' <b style="color:#ff4d6d">Too close!</b>' : d > s.max ? ' <b style="color:#ff4d6d">You are losing it!</b>' : ` <b style="color:#9dff5a">${Math.round(d)} m</b>`; }
   if (s.hold && s.prog > 0) return ` <b style="color:#9dff5a">${Math.round(Math.min(1, s.prog / s.hold) * 100)}%</b>`;
   if (s.foot && player.car && dist2(player.x, player.z, s.pos.x, s.pos.z) < 14) return ' <b style="color:#ffd23f">Get out first (F).</b>';
   return '';
 }
 function endJob(ok, why) {
-  const m = job.m; job.m = null; objMarker.visible = false; job.wait = 4; setHunt(0);
-  if (ok && m.camp && !m.camp.nus && !m.camp.war && !m.camp.kota && m.camp.key !== 'suara' && Math.random() < 0.5) state.ambushT = 58;
+  const m = job.m; job.m = null; objMarker.visible = false; job.wait = 4; setHunt(0); if (ok) m.reward = Math.round(m.reward * misi.finish(true, '', m, m.reward) / 1000) * 1000; else misi.finish(false, why, m, 0);
+  if (ok && m.camp && !m.camp.nus && !m.camp.war && !m.camp.kota && m.camp.key !== 'suara' && !m.camp.story && !m.replay && Math.random() < 0.5) state.ambushT = 58;
   if (ok) {
     state.cash += m.reward; sfx.pass(); calm(m.camp && m.camp.key === 'suara' ? 22 : m.camp && !m.camp.nus ? 12 : 5); if (m.camp && m.camp.key === 'suara') state.tax = Math.max(0.01, state.tax - 0.007);
-    if (m.rimba) { rimba.stage++; banner(rimba.stage % 7 ? 'MISI BERES!' : 'RIMBA TERJAGA!', (rimba.stage % 7 ? 'Report back to the ranger post for the next patrol.  +' : 'The forest is safe, for now. The patrols never end.  +') + rupiah(m.reward), '#9dff5a', 5); }
-    else if (m.camp) { const k = m.camp; k.stage++; banner(k.stage % k.n ? 'KASUS BERES!' : k.finale, (k.stage % k.n ? 'Report back for the next case.  +' : 'The whole network is exposed, for now.  +') + rupiah(m.reward), k.css, 5); }
-    else if (m.side) { state.amb++; state.rep++; banner('PASIEN SELAMAT', 'They made it.  +' + rupiah(m.reward) + '  ♥ ' + state.rep, '#7dffb0', 4); }
-    else { state.jobs++; banner('JOB BERES!', '+' + rupiah(m.reward), '#7dffb0'); }
-  } else { banner(m.rimba || m.camp ? 'MISI GAGAL' : 'JOB GAGAL', why, '#ff4d6d'); sfx.fail(); if (m.fail) m.fail(); }
+    if (m.rimba) { if (!m.replay) { rimba.stage++; if (rimba.stage % 7 === 0) banner('RIMBA TERJAGA!', 'The forest is safe, for now. The patrols never end.', '#9dff5a', 5); } }
+    else if (m.camp) { const k = m.camp; if (!m.replay) { k.stage++; if (k.stage % k.n === 0 && !k.story) banner(k.finale, k.nus || k.kota ? '' : 'The whole network is exposed, for now.', k.css, 5); } }
+    else if (m.side) { state.amb++; state.rep++; } else if (!m.replay) state.jobs++;
+    if (m.done) m.done();
+  } else { sfx.fail(); if (m.fail) m.fail(); }
   if (m.rimba) rimba.cd = 5; if (m.camp) m.camp.cd = 5;
   if (missionCar.mode !== 'idle' && player.car !== missionCar && (ok || missionCar.mode === 'wreck')) hideCar(missionCar);
 }
@@ -1947,18 +1960,18 @@ function updateJob(dt) {
   if (!job.m) {
     if (job.spot && job.wait <= 0 && lifeZone() !== job.zone) newJobSpot();
     rimba.cd -= dt;
-    if (rimba.cd <= 0 && !state.dead && dist2(player.x, player.z, POST.x, POST.z) < 4.5) return startRimba();
-    for (const k of CAMPS) { k.cd -= dt; if (k.cd <= 0 && !state.dead && !(k.lock && k.lock()) && dist2(player.x, player.z, k.pos.x, k.pos.z) < 4.5) return startCamp(k); }
+    if (rimba.cd <= 0 && !state.dead && dist2(player.x, player.z, POST.x, POST.z) < 4.5) { const i = replay && replay.key === 'rimba' ? replay.i : rimba.stage % 7; return askFor('rimba', i, Math.floor(rimba.stage / 7), 'rimba', '#9dff5a', POST, () => startRimba(i)); }
+    for (const k of CAMPS) { k.cd -= dt; if (k.cd <= 0 && !state.dead && !(k.lock && k.lock()) && dist2(player.x, player.z, k.pos.x, k.pos.z) < 4.5) { const i = replay && replay.key === k.key ? replay.i : k.stage % k.n; return askFor(k.key, i, k.story ? 0 : Math.floor(k.stage / k.n), k.key, k.css, k.pos, () => startCamp(k, i)); } }
     if (job.wait > 0) { job.wait -= dt; if (job.wait <= 0) newJobSpot(); return; }
-    if (job.spot && !state.dead && dist2(player.x, player.z, job.spot.x, job.spot.z) < 4.5) startJob();
+    if (job.spot && !state.dead && dist2(player.x, player.z, job.spot.x, job.spot.z) < 4.5) { const t = jobType(); askFor('kerja', JOBS[t], Math.floor(state.jobs / 3), t, '#35e0ff', job.spot, () => startJob(t)); }
     return;
   }
   const m = job.m, s = m.steps[m.step], t = jobTarget();
-  objMarker.visible = true; objMarker.position.set(t.x, s.car || s.chase || s.tail ? 2.6 : 0, t.z);
-  if (m.t != null) { m.t -= dt; if (m.t <= 0) return endJob(false, 'Out of time'); }
+  objMarker.visible = !!t && !s.quiet; if (t) objMarker.position.set(t.x, s.car || s.chase || s.tail ? 2.6 : 0, t.z); let done = false;
+  if (m.t != null) { m.t -= dt; if (m.t <= 0) { if (s.late && s.late()) done = true; else return endJob(false, 'Out of time'); } }
   if ((s.car || s.needCar) && (s.car || s.needCar).mode === 'wreck') return endJob(false, 'The vehicle was destroyed');
-  let done = false;
-  if (s.tail) {
+  if (done) { /* time is up, and it was enough */ } else if (s.play) { const r = s.play(dt); if (typeof r === 'string') return endJob(false, r); if (!job.m) return; done = !!r; }
+  else if (s.tail) {
     const d = dist2(player.x, player.z, t.x, t.z);
     s.near = d < s.min ? s.near + dt : Math.max(0, s.near - dt); s.far = d > s.max ? s.far + dt : 0;
     if (s.near > 2.5) return endJob(false, 'The driver spotted you'); if (s.far > 7) return endJob(false, 'You lost the truck');
@@ -1972,7 +1985,7 @@ function updateJob(dt) {
   if (s.act) s.act();
   m.step++;
   if (m.step >= m.steps.length) {
-    if (s.needCar) { exitCar(true); hideCar(s.needCar); }
+    if (s.needCar && player.car === s.needCar) { exitCar(true); hideCar(s.needCar); }
     endJob(true);
   } else { sfx.pick(); enterStep(); }
 }
@@ -2003,8 +2016,8 @@ const FACTS = [
   'Bornean, Sumatran and Tapanuli orangutans are all critically endangered. Clearing leaves them stranded in plantations.',
   'Customary forest (hutan adat) is not state forest, the Constitutional Court ruled in 2012. Communities guard and replant it.'];
 function placeOu(x, z) { rimbaObj.ou.position.set(x, 0, z); rimbaObj.ou.rotation.set(0, 0, 0); rimbaObj.ou.visible = true; }
-function startRimba() {
-  const k = rimba.stage % 7, lvl = Math.floor(rimba.stage / 7), O = rimbaObj, onFoot = ' (on foot)';
+function startRimba(k = rimba.stage % 7) {
+  const fresh = k === rimba.stage % 7; replay = null; const lvl = Math.floor(rimba.stage / 7), O = rimbaObj, onFoot = ' (on foot)';
   jobMarker.visible = false; sfx.pick();
   if (logTruck.mode !== 'idle' && player.car !== logTruck) hideCar(logTruck);
   if (k === 0 && rimba.stage > 0) { O.dams.forEach(d => d.g.visible = false); O.saws.forEach(s => s.g.visible = true); O.seals.forEach(s => s.g.visible = false); O.plots.forEach(p => p.g.visible = false); O.tape.visible = false; placeOu(OU.x, OU.z); }
@@ -2042,8 +2055,8 @@ function startRimba() {
     m = { title: 'TANAM KEMBALI', reward: 650000, steps: [{ pos: NURS, text: 'Collect peat-swamp seedlings (jelutung, ramin, meranti rawa) at the Kampung Adat nursery.' },
       ...O.plots.map((p, i) => ({ pos: p, r: 4.5, hold: 2.5, foot: true, text: `Plant plot ${i + 1}/4 on the burnt peat${onFoot}.`, act: () => { p.g.visible = true; sfx.land(); } }))] };
   }
-  m.rimba = true; m.reward += lvl * 100000; m.step = 0; m.t = null; job.m = m; enterStep();
-  banner(m.title, FACTS[k], '#9dff5a', 9);
+  m.rimba = true; m.giver = 'rimba'; m.css = '#9dff5a'; m.replay = !fresh; m.reward += lvl * 100000; openJob(m, again(POST, () => startRimba(k)));
+  banner('', FACTS[k], '#9dff5a', 9);
 }
 function updateRimba(dt) {
   const O = rimbaObj, px = player.x, pz = player.z;
@@ -2242,7 +2255,7 @@ function calm(n) { state.anger = clamp(state.anger - n, 0, 100); }
     semarang: ['ROB KOTA LAMA', 'TANAH TURUN', 'Parts of Semarang\'s north coast sink by up to about 10 cm a year. Tidal floods ("rob") regularly reach the old town and the railway station.', 'Pumping groundwater is a main cause of the sinking. Piped water still does not reach many households in northern Semarang.',
       ['The tide is coming over the wall. Load sandbags and a pump near {2}', 'Get them to {0} before the platforms flood', 'One more load for the houses near {3}'],
       ['Read the subsidence marker near {0}', 'Read the next marker near {1}', 'Last marker, near {3}', 'Deliver the readings to the residents\' meeting near {2}. The numbers speak for themselves']],
-    samarinda: ['LUBANG TAMBANG', 'BANJIR MAHAKAM', 'Samarinda is ringed by coal concessions. Abandoned, unfenced mine pits have drowned dozens of children in East Kalimantan since 2011.', 'Cleared hills upstream and silted drains mean ordinary rain now floods Samarinda; coal barges pass on the Mahakam day and night.',
+    samarinda: ['LUBANG TAMBANG SAMARINDA', 'BANJIR MAHAKAM', 'Samarinda is ringed by coal concessions. Abandoned, unfenced mine pits have drowned dozens of children in East Kalimantan since 2011.', 'Cleared hills upstream and silted drains mean ordinary rain now floods Samarinda; coal barges pass on the Mahakam day and night.',
       ['Families of the children lost in the mine pits will testify. Meet them near {0}', 'Collect the second testimony near {2}', 'Bring both to the legal-aid volunteers near {1}'],
       ['The Mahakam is rising. Load a rubber boat near {3}', 'Pull people out of the low streets near {0}', 'Take the last family to dry ground near {1}']],
     makassar: ['NELAYAN LOSARI', 'PASIR LAUT', 'Reclamation off Makassar\'s waterfront took traditional fishing grounds. Fishing families have protested for years.', 'Sand for reclamation was dredged from the sea off the Spermonde islands; islanders say their catch collapsed.',
@@ -2265,12 +2278,12 @@ function calm(n) { state.anger = clamp(state.anger - n, 0, 100); }
       build: (i, lvl) => i === 0 ? { title: t1, reward: 600000, steps: steps(s1, lvl, false) } : { title: t2, reward: 700000, steps: steps(s2, lvl, true) } }); }
 }
 for (const k of CAMPS) { k.marker = makeMarker(k.color, 3); k.marker.position.set(k.pos.x, 0, k.pos.z); k.marker.visible = true; }
-function startCamp(k) {
-  const i = k.stage % k.n, lvl = Math.floor(k.stage / k.n);
+function startCamp(k, i = k.stage % k.n) {
+  const lvl = Math.floor(k.stage / k.n), fresh = i === k.stage % k.n; replay = null;
   jobMarker.visible = false; sfx.pick();
   for (const c of [logTruck, blackCar, superCar]) if (c.mode !== 'idle' && player.car !== c) hideCar(c);
-  const m = k.nus ? k.build(lvl) : k.build(i, lvl); m.camp = k; m.reward += lvl * 100000; m.step = 0; m.t = null; job.m = m; enterStep();
-  banner(m.title, k.facts[i], k.css, 9);
+  const m = k.nus ? k.build(lvl) : k.build(i, lvl); m.camp = k; m.giver = k.giver || k.key; m.css = k.css; m.replay = !fresh; if (!k.story) m.reward += lvl * 100000; openJob(m, again(k.pos, () => startCamp(k, i)));
+  banner('', k.facts[i], k.css, 9);
 }
 function updateCamps(dt) {
   const O = muaraObj;
@@ -2298,7 +2311,7 @@ function interact() {
     else if (p.talk > 0) { if (pay(10000)) { state.rep++; calm(1); p.talk = 3; banner('', '"Terima kasih banyak!"  ♥ ' + state.rep, '#7dffb0', 2.5); sfx.pick(); } }
     else if (p.flee > 0) banner('', 'They are too scared to talk.', '#fff', 2);
     else { p.talk = 5; banner('', (alam.talk(p) || '"' + TALK[Math.floor(Math.random() * TALK.length)] + '"') + '  ·  E again: give Rp 10.000', '#fff', 6); sfx.pick(); }
-  } else if (t.kind === 'alam') { t.act();
+  } else if (t.kind === 'alam' || t.kind === 'proyek') { t.act();
   } else if (t.kind === 'satwa') { const l = t.act(); state.pets = (state.pets || 0) + 1; player.hp = Math.min(maxHp(), player.hp + 3); banner('', l + '  ♥', '#ffd9a0', 3);
   } else if (t.kind === 'gate') { travel(t.to(), t.toName);
   } else if (t.kind === 'warung') { const drank = alam.stall(); if (player.hp >= maxHp()) banner('', drank ? 'Cold water and a fresh mask. Free, of course.' : 'You are not hungry.', '#fff', 2.5); else if (pay(t.cost || 15000)) { player.hp = Math.min(maxHp(), player.hp + 50); banner('', (t.food ? t.food[0].toUpperCase() + t.food.slice(1) : 'Nasi goreng, es teh') + '. Enak!  +50', '#7dffb0', 2.5); sfx.pick(); } }
@@ -2439,7 +2452,7 @@ function die(text, color) {
   el.fade.style.opacity = 0.85; sfx.fail(); state.ambushT = 0; setHunt(0);
   dropJob();
 }
-function dropJob() { if (!job.m) return; const m = job.m; job.m = null; objMarker.visible = false; job.wait = 5; if (missionCar.mode !== 'idle' && player.car !== missionCar) hideCar(missionCar); if (m.fail) m.fail(); if (m.rimba) rimba.cd = 5; if (m.camp) m.camp.cd = 5; }
+function dropJob() { misi.offer = null; misi.close(); if (!job.m) return; const m = job.m; job.m = null; if (state.dead) misi.finish(false, 'You did not make it this time.', m, 0); misi.run = null; objMarker.visible = false; job.wait = 5; if (missionCar.mode !== 'idle' && player.car !== missionCar) hideCar(missionCar); if (m.fail) m.fail(); if (m.rimba) rimba.cd = 5; if (m.camp) m.camp.cd = 5; }
 function resetCharacter() {      // stuck somewhere: back on your feet in the nearest town, free of charge. The police do not forget
   if (state.dead || !state.started) return; if (state.hidden) { state.hidden = null; player.mesh.g.visible = true; } if (player.car) exitCar(true); dropJob(); state.dead = { t: 0, type: 'RESET', x: player.x, z: player.z }; respawn(); sfx.pick();
 }
@@ -2913,7 +2926,7 @@ function updatePlayer(dt) {
     const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
     mx = fx * f - fz * s; mz = fz * f + fx * s;
   }
-  const wet = !isLand(player.x, player.z), ml = Math.hypot(mx, mz), run = !!(keys.ShiftLeft || keys.ShiftRight) !== state.autoRun, sp = wet ? (run ? 4.6 : 2.8) * (1 + 0.15 * skill.renang) : (run ? 8.6 : 4.2) * (1 + 0.07 * skill.lari) * alam.foot();
+  const wet = !isLand(player.x, player.z), ml = Math.hypot(mx, mz), run = !!(keys.ShiftLeft || keys.ShiftRight) !== state.autoRun, sp = wet ? (run ? 4.6 : 2.8) * (1 + 0.15 * skill.renang) * (cerita.gift.sea ? 1.5 : 1) : (run ? 8.6 : 4.2) * (1 + 0.07 * skill.lari) * alam.foot();
   // speed builds up and runs out over a few steps; in the air you keep the speed you jumped with
   if (player.slow > 0) player.slow -= dt; if (player.rolling > 0) { player.rolling += dt / 0.62; if (player.rolling >= 1) { player.rolling = 0; player.mesh.land = 3; } }
   if (ml > 0) { mx /= ml; mz /= ml; } const top = player.rolling ? player.rollV : ml > 0 ? sp * Math.min(1, ml) * (player.slow > 0 ? 0.55 : 1) : 0; if (player.rolling) { mx = Math.sin(player.h); mz = Math.cos(player.h); }
@@ -2930,9 +2943,9 @@ function updatePlayer(dt) {
   } else {
     player.climbing = false;
     if (!player.air && player.vy <= 0 && player.y - gy < 0.42) {      // on the ground: small steps up and down are walked
-      player.y = gy; player.vy = 0; if (keys.Space && !state.dead && !wet && !player.rolling) { player.vy = 7.4; player.air = true; player.y += player.vy * dt; sfx.step(true); }
+      player.y = gy; player.vy = 0; if (keys.Space && !state.dead && !wet && !player.rolling) { player.vy = cerita.gift.moon ? 10.2 : 7.4; player.air = true; player.y += player.vy * dt; sfx.step(true); }
     } else {
-      player.vy -= G * dt; player.air = true; if (keys.KeyC && wall && !wet) player.vy = Math.max(player.vy, -4.5);      // hold C beside a wall to climb down
+      player.vy -= G * dt * (cerita.gift.moon ? 0.72 : 1); player.air = true; if (keys.KeyC && wall && !wet) player.vy = Math.max(player.vy, -4.5);      // hold C beside a wall to climb down
       player.y += player.vy * dt; if (player.y <= gy) { player.y = gy; const v = -player.vy; player.vy = 0; if (v >= 0) touchdown(v, wet); else player.air = false; }
     }
     if (!player.air && Math.abs(player.y - y0) < 0.6) player.yo = clamp((player.yo || 0) + y0 - player.y, -0.5, 0.5);
@@ -3070,7 +3083,7 @@ function updateMisc(dt) {
   }
   if (state.bannerT > 0) { state.bannerT -= dt; if (state.bannerT <= 0) el.banner.style.opacity = 0; }
   if (player.hp <= 0 && !state.dead) die('TEWAS', '#ff4d6d');
-  if (!state.dead && player.hp < maxHp()) player.hp = Math.min(maxHp(), player.hp + dt * 1.2 * (1 + 0.3 * skill.sehat));
+  if (!state.dead && player.hp < maxHp()) player.hp = Math.min(maxHp(), player.hp + dt * 1.2 * (1 + 0.3 * skill.sehat) * (cerita.gift.fire ? 2.5 : 1));      // Bara's warm stone heals faster
   if (state.dead) { state.dead.t += dt; if (state.dead.t > 2.4) respawn(); }
 }
 /* ------------------------------------------------- loose things on the street (src/loose.js) and the jump ramps */
@@ -3112,14 +3125,42 @@ const udara = createUdara({ scene, small: PHONE, player, ground: groundY, height
   const R = mulberry32(4711), ISLE = {}; for (const [k, l] of Object.entries({ sumatra: 'AC SU SB RI JA SS BE LA BB KR', jawa: 'BT JB JK JT YO JI', kalimantan: 'KB KT KS KI KU', sulawesi: 'SA ST SN SR SG GO', bali: 'BA NB NT', maluku: 'MA MU', papua: 'PA PB PD PE PS PT' })) for (const c of l.split(' ')) ISLE[c] = k;
   const shores = [], straits = [], away = (l, x, z, d) => l.every(p => dist2(p[0], p[1], x, z) > d); for (let t = 0; t < 6000 && (shores.length < 9 || straits.length < 7); t++) { const x = NU.x0 + R() * (NU.x1 - NU.x0), z = NU.z0 + R() * (NU.z1 - NU.z0); if (isLand(x, z)) { if (shores.length < 9 && away(shores, x, z, 220) && !isLand(x + 11, z) !== !isLand(x - 11, z) && isLand(x, z + 4) && isLand(x, z - 4) && clearOf(x, z, 4) && nuWorld.offRoad(x, z, 5)) shores.push([x, z]); } else if (straits.length < 7 && away(straits, x, z, 320) && [0, 1, 2, 3, 4, 5, 6, 7].every(k => !isLand(x + Math.sin(k * 0.785) * 38, z + Math.cos(k * 0.785) * 38))) straits.push([x, z]); }
   const wild = (x, z, r) => clearOf(x, z, r) && (x > -BOUND - 6 || Math.abs(z - RZ) > 9);
-  peopleTheWild(satwa, { rnd: R, kampung: kampungSpots, carts: sellers.filter(s => !s.off), alun: [blockAt(4, 4).cx, blockAt(4, 4).cz], edge: H, forest: RIMBA, east: MUARA, nusa: NU, shores, straits, land: isLand, clear: wild, offRoad: nuWorld.offRoad, isle: (x, z) => { const p = nuProv(x, z); return p ? ISLE[NUS[p - 1][0].slice(3)] : null; }, towns: [...KOTA.map(k => ({ key: k.key, x: k.x, z: k.z, h: KH, clear: k.clear })), { key: 'jakarta', x: JKT.x, z: JKT.z, h: Math.min(JKT.hx, JKT.hz), clear: (x, z, r) => jSpots.free(x, z, r) }] });
+  peopleTheWild(satwa, { rnd: R, kampung: kampungSpots, carts: sellers.filter(s => !s.off), alun: [blockAt(4, 4).cx, blockAt(4, 4).cz], edge: BOUND, forest: RIMBA, east: MUARA, nusa: NU, shores, straits, land: isLand, clear: wild, offRoad: nuWorld.offRoad, isle: (x, z) => { const p = nuProv(x, z); return p ? ISLE[NUS[p - 1][0].slice(3)] : null; }, towns: [...KOTA.map(k => ({ key: k.key, x: k.x, z: k.z, h: KH, clear: k.clear })), { key: 'jakarta', x: JKT.x, z: JKT.z, h: Math.min(JKT.hx, JKT.hz), clear: (x, z, r) => jSpots.free(x, z, r) }] });
   for (const h of satwa.homes) if (h.k === 'kupu' || h.k === 'orangutan' || h.k === 'rusa') udara.flies.push({ x: h.x, z: h.z });
   for (const [x, z] of [[40, -H - 20], [-160, -H - 20], [220, -H - 20], [blockAt(4, 4).cx - 10, blockAt(4, 4).cz + 16], ...kampungSpots.filter((_, i) => i % 3 === 0), ...KOTA.map(k => [k.x + 12, k.z + 12]), ...shores]) udara.kites.push({ x, z, l: 30 + R() * 16 });
   for (const s of sellers) if (/sate|gorengan|martabak|nasgor|bakso|mieayam|tenda/.test(s.what)) udara.stoves.push({ x: s.x + Math.sin(s.h) * 0.8 + Math.cos(s.h) * (s.what === 'tenda' ? 1.5 : 0.2), y: 1.3, z: s.z + Math.cos(s.h) * 0.8 - Math.sin(s.h) * (s.what === 'tenda' ? 1.5 : 0.2), dark: s.what === 'sate', get off() { return !!(s.off && startPlain.off); } });
 }
+/* missions: how they are given and shown (src/misi.js), and the ones with their own way of playing (src/cerita.js) */
+const taken = [], offRoad = (x, z, r) => { if (Math.abs(x) > H + 8 || Math.abs(z) > H + 8) return true; for (let i = 0; i <= N; i++) if (Math.abs(x - roadC(i)) < RW / 2 + r || Math.abs(z - roadC(i)) < RW / 2 + r) return false; return true; };
+const openAt = (x, z, r) => isLand(x, z, -r * 0.5) && clearOf(x, z, r) && surfaceAt(x, z, 60) < 0.6 && taken.every(t => dist2(t[0], t[1], x, z) > t[2] + r);
+const roam = (r, list, off = 40) => { for (const [x0, z0] of list) for (let q = 0; q < off; q += 2) for (let a = 0; a < 6.28; a += 0.4) { const x = x0 + Math.sin(a) * q, z = z0 + Math.cos(a) * q; if (openAt(x, z, r) && offRoad(x, z, r)) return { x, z }; } return { x: list[0][0], z: list[0][1] }; };
+const cerita = (() => {
+  const mid = (i, j) => [blockAt(i, j).cx, blockAt(i, j).cz], al = mid(4, 4), R = mulberry32(909), roofs = []; for (let t = 0; t < 4000 && roofs.length < 3; t++) { const x = (R() - 0.5) * 2 * H, z = (R() - 0.5) * 2 * H, y = surfaceAt(x, z, 60); if (y > 5 && y < 13 && [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]].every(([a, b]) => Math.abs(surfaceAt(x + a, z + b, 60) - y) < 0.3) && roofs.every(q => dist2(q.x, q.z, x, z) > 150)) roofs.push({ x, z }); }
+  const garden = roam(8, [[al[0] - 14, al[1] - 14], [al[0] + 14, al[1] - 14], al, mid(1, 5), mid(7, 7), [-150, -H - 20]], 26); taken.push([garden.x, garden.z, 9]); const m = alam.sites.find(q => q.key === 'merapi'), vs = roam(3, [[m.x + 24, m.z], [m.x, m.z + 24], [m.x - 24, m.z]], 40), give = roam(3, [[vs.x + 9, vs.z + 5]], 20), ring = [46, 62, 78].map((d, k) => { for (let a = 0; a < 12.6; a += 0.3) { const x = vs.x + Math.sin(a + k * 2.1) * d, z = vs.z + Math.cos(a + k * 2.1) * d; if (openAt(x, z, 1.6)) return { x, z }; } return { x: vs.x + 6 + k * 4, z: vs.z }; });
+  const bay = [[-70, JETTY + 55], [95, JETTY + 95], [-150, JETTY + 150], [40, JETTY + 190]].map(([x, z]) => ({ x, z })), t0 = blockAt(1, 5), term = { x: t0.cx + 18, z: t0.cz, car: [roadC(2) - RW / 2 + 1.7, t0.cz + 6, Math.PI] };
+  return createCerita({ scene, player, state, camera, small: PHONE, sfx, puff, banner, ground: groundY, land: (x, z) => isLand(x, z), clear: openAt, free: (x, z, r) => offRoad(x, z, r - 1) && openAt(x, z, r), take: (x, z, r) => taken.push([x, z, r]), top: (x, z) => isLand(x, z) ? surfaceAt(x, z, 60) : SEA, mesh: (g, moving) => { const q = new THREE.Mesh(g, moving ? movingMat : plainMat); q.castShadow = q.receiveShadow = true; return q; }, makePerson: (...a) => makePerson(...a), anim: animPerson, rupiah, satwa, say: (g, t) => misi.say(g, t), placeCar, hideCar, angkot: makeCar('angkot', 0x2f7fd6, 'mission'), roadC, P, RW, edge: BOUND, USE, sea: SEA, wet: () => alam.W.rain, solid: (x, z, w, d, h) => addCollider(x, z, w, d, h), lamp: (x, z) => lampSpots.push([x, z]),
+    spots: { terminal: term, wood: { x: -470, z: RZ - 34 }, beach: { x: 150, z: -H - 14 }, alun: { x: al[0], z: al[1] }, alunSide: { x: al[0] + 21, z: al[1] + 20 }, beach2: { x: -214, z: -H - 22 }, roofs, garden, harbour: { x: blockAt(5, 8).cx, z: blockAt(5, 8).z0 + 3 }, crates: [2, 3, 6, 7].map(i => roam(1.6, [[blockAt(i, 8).cx + (i % 2 ? 20 : -20), blockAt(i, 8).cz + 22]], 30)), pier: { x: 26, z: BOUND - 12 }, bay, volcano: { ...vs, give, hearths: ring, time: ring.map(q => dist2(q.x, q.z, vs.x, vs.z) / 8.6 * 1.45 + 2.5) }, villages: kampungSpots } });
+})();
+for (const k of cerita.camps) { CAMPS.push(k); k.marker = makeMarker(k.color, 3); k.marker.position.set(k.pos.x, groundY(k.pos.x, k.pos.z), k.pos.z); k.marker.visible = true; }
+const campWhere = { kayu: 'Muara Kayu, east', korup: 'Muara Kayu, east', perang: 'Alun-Alun Kirana', suara: 'city centre' }, CHAPTER = { kayu: 'Jaringan Kayu', korup: 'Komisi Antikorupsi', perang: 'Darurat Kirana', suara: 'Suara Rakyat', sumatra: 'Nusantara: Sumatra', jawa: 'Nusantara: Java', kalimantan: 'Nusantara: Kalimantan', sulawesi: 'Nusantara: Sulawesi', papua: 'Nusantara: Papua', bali: 'Nusantara: Bali & Nusa Tenggara', maluku: 'Nusantara: Maluku' };
+function chapters() {      // everything the mission book lists
+  const zone = lifeZone(), types = jobTypes(zone), now = types[state.jobs % 3], list = [];
+  if (job.spot) list.push({ key: 'kerja', name: 'Everyday jobs', giver: now, where: 'the blue light', css: '#35e0ff', pos: job.spot, items: [...types.map(t => ({ title: BOOK.kerja[JOBS[t]][0], now: t === now })), { title: 'AMBULANS' }], again: j => { if (types[j]) replay = { key: 'kerja', type: types[j] }; } });
+  const row = (key, name, pos, css, stage, n, where, locked) => ({ key, name, giver: key, where, css, pos, locked, items: BOOK[key].map(([title], i) => ({ title, now: !locked && i === stage % n, done: i < stage })), again: i => { replay = { key, i }; } });
+  for (const k of CAMPS) if (k.story) list.push(row(k.key, k.name, k.pos, k.css, k.stage, k.n, k.where));
+  list.push(row('rimba', 'Jaga Rimba', POST, '#9dff5a', rimba.stage, 7, 'forest post, west'));
+  for (const k of CAMPS) if (!k.story) list.push(row(k.key, CHAPTER[k.key] || k.name, k.pos, k.css, k.stage, k.n, campWhere[k.key] || (k.kota ? 'city centre' : 'relief post'), k.lock && k.lock() ? 'after a corruption case' : '')); return list;
+}
+const inKota = k => (x, z) => Math.abs(x - k.x) < KH && Math.abs(z - k.z) < KH, inJkt = (x, z) => Math.abs(x - JKT.x) < JKT.hx + 6 && Math.abs(z - JKT.z) < JKT.hz + 6;
+const misi = createMisi({ scene, player, state, small: PHONE, touch, sfx, rupiah, ground: (x, z) => surfaceAt(x, z, 2.5), clear: (x, z, r) => openAt(x, z, r) && offRoad(x, z, -1), makePerson: (...a) => makePerson(...a), anim: animPerson, me: () => who.kind, chapters, bright: () => 1, go: (pos, name) => { if (state.wanted || state.hunt) { banner('', 'Not while they are after you.', '#ff6b81', 2); return false; } if (job.m) { banner('', 'Finish this mission first.', '#ff6b81', 2); return false; } if (player.car) exitCar(true); return travel(pos, name); },
+  target: () => job.m ? jobTarget() : !state.jobs && !rimba.stage && job.spot && !job.wait ? job.spot : null,
+  spots: () => { const out = [], add = (key, giver, pos, float) => { if (pos) out.push({ key, giver, pos, float }); }; if (job.m) { const m = job.m; if (m.camp) add(m.camp.key, m.giver, m.camp.pos, m.giver === 'kunang'); else if (m.rimba) add('rimba', 'rimba', POST); return out; } if (job.spot && job.wait <= 0) add('kerja', jobType(), job.spot); add('rimba', 'rimba', POST); for (const k of CAMPS) if (!(k.lock && k.lock())) add(k.key, k.giver || k.key, k.pos, k.key === 'lentera'); return out; },
+  nets: [{ key: 'home', inside: (x, z) => (x > RIMBA.x0 - 10 && x < MUARA.x1 + 10 && Math.abs(z) < H + 90) || inJkt(x, z) || (Math.abs(x - BRX) < 24 && z < 0 && z > JKT.z0), links: [[BRX, JKT.z1 + 4, BRX, JKT.z1 - 14]], lines: () => { const L = [], c = Array.from({ length: N + 1 }, (_, i) => roadC(i)); for (const a of c) { L.push(c.map(b => [a, b]), c.map(b => [b, a])); }
+      L.push([[H, EZ], [410, EZ], [560, EZ], [792, EZ]], [[560, -226], [560, -150], [560, EZ], [560, 150], [560, 232]], [[560, 150], [792, 150]], [[410, -150], [560, -150], [762, -150]], [[-H, RZ], [ADAT.x, RZ], [-700, RZ], [CAMP.x, RZ], [RIMBA.x0 + 12, RZ]], [[CAMP.x, RZ], [CAMP.x, CAMP.z + 22]], [[ADAT.x, RZ], [ADAT.x, ADAT.z + 26]], [[-700, RZ], [-700, SAWIT.z0 + 4]], [[BRX, -H], [BRX, JKT.z1 + 2]]); return [...L, ...jZone.routes.filter(r => r.drive).map(r => r.p)]; } },
+    ...KOTA.map(k => ({ key: k.key, inside: inKota(k), lines: () => k.routes.filter(r => r.drive).map(r => r.p) })), { key: 'nusa', inside: (x, z) => z > 1500, lines: () => nuWorld.roads.map(r => r.p) }] });
 function update(dt) {
   state.t += dt;
-  updateCars(dt); updatePlayer(dt); updatePeds(dt); updateLoose(dt); updateLamps(dt); updateWanted(dt); updateOfficers(dt); updateJob(dt); updateRimba(dt); updateCamps(dt); updateRakyat(dt); alam.step(dt); updateSignals(); updateKeepers(dt); satwa.update(dt); udara.update(dt, { night: state.nightF || 0, rain: alam.W.rain, hour: state.time, wind: { k: alam.W.wind, dir: alam.W.dir } }); updateMisc(dt);
+  updateCars(dt); updatePlayer(dt); updatePeds(dt); updateLoose(dt); updateLamps(dt); updateWanted(dt); updateOfficers(dt); updateJob(dt); updateRimba(dt); updateCamps(dt); updateRakyat(dt); alam.step(dt); updateSignals(); updateKeepers(dt); satwa.update(dt); cerita.goal = job.m && job.m.giver === 'laut' ? jobTarget() : null; cerita.update(dt, state.nightF || 0); misi.update(dt); for (const g of softMarkers) if (g.visible) g.userData.soft(); udara.update(dt, { night: state.nightF || 0, rain: alam.W.rain, hour: state.time, wind: { k: alam.W.wind, dir: alam.W.dir } }); updateMisc(dt);
   state.tick += dt; if (state.tick > 1) { state.tick = 0; housekeeping(); }
 }
 
@@ -3153,19 +3194,19 @@ function drawBigMap() {
     c.fillStyle = wr ? '#2f7fd6' : rs ? '#ffffff' : '#2f6fe0'; c.fillRect(x - r, y - r, 2 * r, 2 * r); if (rs) { c.fillStyle = '#d7263d'; c.fillRect(x - 1.5, y - 5, 3, 10); c.fillRect(x - 5, y - 1.5, 10, 3); }
     if (z > 1.3 && !wr) text(u.name || (rs ? 'Rumah Sakit' : 'Kantor Polisi'), x, y - 15, 11, rs ? '#ffd1d6' : '#bcd6ff'); else if (z > 2 && wr) text('Warung', x, y - 12, 11); }
   for (const w of WORKSHOPS) dot(w.x, w.z, '#5dff8a', 5, z > 0.9 ? 'Bengkel' : ''); dot(POST.x, POST.z, '#9dff5a', 7, 'Jaga Rimba');
-  for (const k of CAMPS) if (!(k.lock && k.lock())) dot(k.pos.x, k.pos.z, k.css, 7, k.kota ? (z > 0.5 ? 'Misi ' + k.name : '') : CAMP_NAMES[k.key] || k.key);
+  for (const k of CAMPS) if (!(k.lock && k.lock())) dot(k.pos.x, k.pos.z, k.css, 7, k.kota ? (z > 0.5 ? 'Misi ' + k.name : '') : k.story ? k.name : CAMP_NAMES[k.key] || k.key);
   for (const u of USE) if (u.kind === 'gate') dot(u.x, u.z, '#ffffff', 4, z > 1.5 ? 'Gerbang' : '');
   if (!touch.on) { c.fillStyle = 'rgba(8,14,24,.85)'; c.fillRect(10, 10, 262, 52 + TRAVEL.length * 19); text('PERJALANAN · Q / E choose · Enter go', 20, 26, 12, '#ffd23f', 'left'); text(player.car ? 'your ' + player.car.spec.name + ' comes with you' : 'on foot · or bring any vehicle', 20, 44, 11, '#9fd3e6', 'left');
     TRAVEL.forEach(([n], i) => { if (i === bm.sel) { c.fillStyle = 'rgba(255,210,63,.25)'; c.fillRect(14, 55 + i * 19, 254, 19); } text((i < 9 ? (i + 1) + '  ' : '    ') + n, 22, 65 + i * 19, 12.5, i === bm.sel ? '#ffd23f' : '#fff', 'left'); }); }
   for (const k of cars) if (k.mode === 'chase') dot(k.x, k.z, state.hunt ? '#111' : '#ff3344', 4);
   if (job.spot && !job.m) dot(job.spot.x, job.spot.z, '#35e0ff', 7, 'Job');
-  if (job.m) { const t = jobTarget(); if (t) { c.strokeStyle = '#ffd23f'; c.lineWidth = 2; c.setLineDash([6, 6]); c.beginPath(); c.moveTo(sx(player.x), sy(player.z)); c.lineTo(sx(t.x), sy(t.z)); c.stroke(); c.setLineDash([]); dot(t.x, t.z, '#ffd23f', 8 + Math.sin(performance.now() / 200) * 2, 'TUJUAN'); } }
+  if (job.m) { const t = jobTarget(); if (t) { c.strokeStyle = '#ffd23f'; c.lineWidth = 2; if (misi.rute.path) { c.lineWidth = 4; c.beginPath(); misi.rute.path.forEach((q, i) => i ? c.lineTo(sx(q[0]), sy(q[1])) : c.moveTo(sx(q[0]), sy(q[1]))); c.stroke(); } else { c.setLineDash([6, 6]); c.beginPath(); c.moveTo(sx(player.x), sy(player.z)); c.lineTo(sx(t.x), sy(t.z)); c.stroke(); c.setLineDash([]); } dot(t.x, t.z, '#ffd23f', 8 + Math.sin(performance.now() / 200) * 2, 'TUJUAN'); } }
   { const h = player.car ? player.car.h : player.h, px = sx(player.x), py = sy(player.z), dx = Math.sin(h), dy = Math.cos(h); c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 2; c.beginPath(); c.moveTo(px + dx * 13, py + dy * 13); c.lineTo(px - dx * 8 - dy * 8, py - dy * 8 + dx * 8); c.lineTo(px - dx * 8 + dy * 8, py - dy * 8 - dx * 8); c.closePath(); c.fill(); c.stroke(); text('KAMU', px, py + 22, 12); }
   c.fillStyle = 'rgba(8,14,24,.8)'; c.fillRect(0, Hh - 40, W, 40); text(touch.on ? (W > 500 ? 'PETA  ·  drag to move  ·  two fingers to zoom  ·  ' : '') + 'amarah rakyat ' + Math.round(state.anger) + '%' : 'PETA  ·  wheel or + / − zoom  ·  WASD, arrows or mouse to move  ·  Q / E + Enter travel  ·  0 centre on you  ·  P or Esc close        north ↑        ' + Math.round(1000 * z) + ' px = 1 km   ·   amarah rakyat ' + Math.round(state.anger) + '%', W / 2, Hh - 20, 13);
   const pan = 520 / z / 60; if (keys.KeyW || keys.ArrowUp) bm.z -= pan; if (keys.KeyS || keys.ArrowDown) bm.z += pan; if (keys.KeyA || keys.ArrowLeft) bm.x -= pan; if (keys.KeyD || keys.ArrowRight) bm.x += pan; if (keys.Equal || keys.NumpadAdd) zoomMap(1.03); if (keys.Minus || keys.NumpadSubtract) zoomMap(1 / 1.03);
 }
 function goTravel(i) { if (!TRAVEL[i]) return; const [nm, f] = TRAVEL[i], to = f(); if (travel(to, nm)) { if (to.look !== undefined) { camYaw = to.look; camPitch = 0.1; } toggleMap(false); } }
-window.addEventListener('wheel', e => { if (bm.on) zoomMap(e.deltaY < 0 ? 1.18 : 1 / 1.18); else if (state.started && !state.paused && e.deltaY && !skillEl.contains(e.target)) play.wheel(e.deltaY); }, { passive: true });
+window.addEventListener('wheel', e => { if (bm.on) zoomMap(e.deltaY < 0 ? 1.18 : 1 / 1.18); else if (state.started && !state.paused && e.deltaY && !skillEl.contains(e.target) && !misi.isOpen()) play.wheel(e.deltaY); }, { passive: true });
 window.addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && !(e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName))) e.preventDefault();
   if (e.target && /INPUT|SELECT|BUTTON|TEXTAREA/.test(e.target.tagName)) return;
@@ -3174,6 +3215,7 @@ window.addEventListener('keydown', e => {
   if (!state.started || state.paused) return;
   if (e.code === 'KeyP' || e.code === 'Tab' || (bm.on && e.code === 'Escape')) { e.preventDefault(); return toggleMap(); }
   if (bm.on) { if (e.code === 'Digit0') { bm.x = player.x; bm.z = player.z; } const n = TRAVEL.length; if (e.code === 'KeyQ') bm.sel = (bm.sel + n - 1) % n; if (e.code === 'KeyE') bm.sel = (bm.sel + 1) % n; const tv = /^Digit([1-9])$/.exec(e.code), go = tv ? tv[1] - 1 : e.code === 'Enter' || e.code === 'NumpadEnter' ? bm.sel : -1; goTravel(go); return; }
+  if (misi.key(e.code)) return; if (e.code === 'KeyE' && (cerita.press() || cerita.snap())) return; if (e.code === 'KeyJ') return misi.toggle();
   if (e.code === 'Escape') { if (skillEl.style.display !== 'none') return toggleSkills(false); return setPaused(true); }
   if (e.code === 'KeyV') { play.setLock(!play.lock); banner('', play.lock ? 'Camera locked behind you' : 'Camera free: drag to look around', '#fff', 2); }
   if (e.code === 'KeyC' && !player.car) toggleHide();
@@ -3182,7 +3224,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyH' && player.car && player.car.spec.bell) sfx.bell();
   if (e.code === 'KeyE') { const g = player.car && USE.find(u => u.kind === 'gate' && dist2(u.x, u.z, player.x, player.z) < 9); if (g) travel(g.to(), g.toName); else if (player.car && player.car.spec.key === 'ambulans' && !job.m) startAmbulance(); else if (useTarget()) { state.used = true; interact(); } else if (!player.car && !state.dead && !state.hidden && !player.entering) { const n = nearestCar(); if (n) tryEnter(n); } }
   if (e.code === 'KeyU') toggleSkills();
-  if (skillEl.style.display !== 'none' && /^Digit[1-7]$/.test(e.code)) buySkill(SKILLS[+e.code[5] - 1][0]); else if (/^Digit[1-5]$/.test(e.code)) play.slot(e.code[5]);
+  if (skillEl.style.display !== 'none' && /^Digit[1-7]$/.test(e.code)) buySkill(SKILLS[+e.code[5] - 1][0]); else if (/^Digit[1-6]$/.test(e.code)) play.slot(e.code[5]);
   if (e.code === 'KeyM') audio.toggleMute();
   if (e.code === 'KeyR') audio.nextStation();
   if (e.code === 'KeyT') audio.toggleBank();
@@ -3285,7 +3327,7 @@ function collect() {
   if (!state.started || state.dead) return null;
   noteSpot();
   return { cash: state.cash, who: who.kind, top: who.o.shirt, low: who.o.pants, jobs: state.jobs, rep: state.rep, amb: state.amb, anger: state.anger, tax: state.tax, taxPaid: state.taxPaid, unrest: state.unrest, time: state.time, autoRun: state.autoRun, hq: touch.phone ? otherHq : state.hq || !!state.mid,
-    hp: Math.max(1, player.hp), wanted: state.hunt ? 0 : state.wanted, played, tokens: tokens.flatMap((t, i) => t.got ? [i] : []), skill: { ...skill }, rimba: rimba.stage, alam: alam.save(), camps: Object.fromEntries(CAMPS.map(k => [k.key, k.stage])), ...spot };
+    hp: Math.max(1, player.hp), wanted: state.hunt ? 0 : state.wanted, played, tokens: tokens.flatMap((t, i) => t.got ? [i] : []), skill: { ...skill }, rimba: rimba.stage, alam: alam.save(), misi: misi.save(), cerita: cerita.save(), camps: Object.fromEntries(CAMPS.map(k => [k.key, k.stage])), ...spot };
 }
 // scenery left behind by finished patrols and cases
 function restoreScenery() {
@@ -3302,7 +3344,7 @@ function applySave(v) {
   player.hp = has('hp') ? Math.min(v.hp, maxHp()) : maxHp();
   if (v.tokens) for (const i of v.tokens) if (tokens[i]) { tokens[i].got = true; tokens[i].m.visible = false; }
   state.tokens = tokens.filter(t => t.got).length;
-  if (has('rimba')) rimba.stage = v.rimba; alam.load(v.alam);
+  if (has('rimba')) rimba.stage = v.rimba; alam.load(v.alam); misi.load(v.misi); cerita.load(v.cerita);
   if (v.camps) for (const k of CAMPS) if (Object.prototype.hasOwnProperty.call(v.camps, k.key)) k.stage = v.camps[k.key];
   restoreScenery();
   otherHq = v.hq;
@@ -3388,11 +3430,11 @@ function frame(now) {
   hudT += dt; if (hudT > 0.1) { hudT = 0; updateHUD(); }
   audio.update(dt, audioInfo());
   drawMap();
-  if (state.hq) { if (!jalan.render()) composer.render(); } else if (!state.mid || !jalan.render(true)) renderer.render(scene, camera);
+  if (state.hq) { if (!jalan.render()) composer.render(); } else if (!state.mid || !jalan.render(true)) renderer.render(scene, camera); cerita.afterRender(renderer.domElement);
   if (!state.paused) keepUp(now - last0); if (jalan.state !== street) { street = jalan.state; gfx.set('nk_street', street === 'loading' ? '1' : null); }
 }
 updateHUD();
 requestAnimationFrame(frame);
 vehicles.start().then(() => people.start());
-window.__game = { satwa, udara, sellers, signals, keepers, addThing, spots3, play, resetCharacter, nyata, pohon, alam, nuWorld, nuZone, loose, looseSites, ramps, felled, knockPlayer, knockPed, thrownOff, spill, tip, touch, people, studio, updatePeople, setWho, stick, vehicles, updateVehicles, setPaint, explode, placeCar, registerModel, composer, jalan, camera, cells, cellIndex, groundY, setQuality, look: (y, p) => { camYaw = y; camPitch = p; }, setPaused, account, users, collect, applySave, SITES, WORKSHOPS, muara, startAmbulance, newJobSpot, civicPark, die, officers, lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
+window.__game = { misi, cerita, BOOK, chapters, addParked, startJob, startCamp, endJob, hud: updateHUD, satwa, udara, sellers, signals, keepers, addThing, spots3, play, resetCharacter, nyata, pohon, alam, nuWorld, nuZone, loose, looseSites, ramps, felled, knockPlayer, knockPed, thrownOff, spill, tip, touch, people, studio, updatePeople, setWho, stick, vehicles, updateVehicles, setPaint, explode, placeCar, registerModel, composer, jalan, camera, cells, cellIndex, groundY, setQuality, look: (y, p) => { camYaw = y; camPitch = p; }, setPaused, account, users, collect, applySave, SITES, WORKSHOPS, muara, startAmbulance, newJobSpot, civicPark, die, officers, lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
   isLand, surfaceAt, toggleHide, isLand2: isLand, rimba, rimbaObj, startRimba, CAMPS, muaraObj, blackCar, superCar, logTruck, POST, YARD, CAMP, zoneName, downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };

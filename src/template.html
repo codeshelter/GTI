@@ -55,6 +55,7 @@
   #banner { left: 0; right: 0; top: 30%; text-align: center; font-size: 64px; font-weight: 900;
     font-style: italic; letter-spacing: 3px; opacity: 0; transition: opacity .4s; }
   #banner small { display: block; font-size: 24px; letter-spacing: 1px; font-style: normal; margin-top: 6px; }
+  body:not(.phone) #banner.note { top: 21%; } body:not(.phone) #banner.note small { display: inline-block; max-width: min(640px, 60vw); font-size: 17px; line-height: 24px; font-weight: 700; letter-spacing: 0; padding: 8px 16px; border-radius: 10px; background: rgba(12,16,26,.62); }
   #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .8s; }
   #overlay { position: fixed; inset: 0; display: flex; overflow-y: auto;
     background: linear-gradient(160deg, rgba(20,8,50,.88), rgba(255,90,120,.55)); }
@@ -201,14 +202,14 @@
 <div id="br" class="hud"><div id="speed"></div><div id="carname"></div></div>
 <div id="prompt" class="hud"></div>
 <div id="hint" class="hud" hidden><b></b> <span></span></div>
-<div id="bar" class="hud" role="toolbar" aria-label="Quick buttons"><button type="button" data-key="Escape"><kbd>Esc</kbd>Menu</button><button type="button" data-key="KeyP" data-n="1"><kbd>1</kbd>Map</button><button type="button" data-key="KeyU" data-n="2"><kbd>2</kbd>Skills</button><button type="button" data-key="KeyR" data-n="3"><kbd>3</kbd>Radio</button><button type="button" data-key="KeyX" data-n="4"><kbd>4</kbd>Run</button><button type="button" data-key="KeyV" data-n="5"><kbd>5</kbd>Lock view</button></div>
+<div id="bar" class="hud" role="toolbar" aria-label="Quick buttons"><button type="button" data-key="Escape"><kbd>Esc</kbd>Menu</button><button type="button" data-key="KeyP" data-n="1"><kbd>1</kbd>Map</button><button type="button" data-key="KeyU" data-n="2"><kbd>2</kbd>Skills</button><button type="button" data-key="KeyR" data-n="3"><kbd>3</kbd>Radio</button><button type="button" data-key="KeyX" data-n="4"><kbd>4</kbd>Run</button><button type="button" data-key="KeyV" data-n="5"><kbd>5</kbd>Lock view</button><button type="button" data-key="KeyJ" data-n="6"><kbd>6</kbd>Missions</button></div>
 <div id="banner" class="hud"></div>
 <div id="fade"></div>
 <div id="touch" data-kind="foot">
   <div id="tStick"><i></i></div>
   <button type="button" id="tMore" aria-label="Menu" aria-expanded="false">&#9776;</button>
   <div id="tPanel" hidden>
-    <button type="button" class="tkey" data-key="KeyP">MAP</button><button type="button" class="tkey" data-key="KeyU">SKILLS</button><button type="button" class="tkey" data-key="KeyR">RADIO</button>
+    <button type="button" class="tkey" data-key="KeyP">MAP</button><button type="button" class="tkey" data-key="KeyJ">MISSIONS</button><button type="button" class="tkey" data-key="KeyU">SKILLS</button><button type="button" class="tkey" data-key="KeyR">RADIO</button>
     <button type="button" id="tSet">SETTINGS</button><button type="button" id="tPause">PAUSE</button><button type="button" id="tOnOff"></button>
   </div>
   <button type="button" class="tb" data-key="KeyW"></button><button type="button" class="tb" data-key="KeyS"></button><button type="button" class="tb" data-key="Space"></button><button type="button" class="tb" data-key="KeyX"></button>
