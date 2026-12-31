@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { G } from './fall.js';
+import { real, K as MADE } from './nyata.js';
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, { min, max, abs, hypot, exp, PI, sin, cos, random } = Math, C = new THREE.Color();
 const tint = (g, hex) => { if (g.index) g = g.toNonIndexed(); g.deleteAttribute('uv'); const n = g.attributes.position.count, a = new Float32Array(n * 3); C.setHex(hex); for (let i = 0; i < n; i++) C.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
 const box = (w, h, d, x, y, z, hex, rx = 0, ry = 0, rz = 0) => tint(new THREE.BoxGeometry(w, h, d).rotateX(rx).rotateY(ry).rotateZ(rz).translate(x, y, z), hex);
@@ -33,13 +34,17 @@ export const SETS = {
   corner: [['bin', 0, -.35, .1], ['bin', .02, .25, -.08], ['carton', .05, .85, .5], ['pot', 0, 1.4]],
   chairs: [['chair', 0, -1, 1.5], ['chair', .05, -.45, 1.62], ['chair', 0, .1, 1.45], ['stool', .05, .65], ['pot', 0, 1.2]],
 };
+/* what each thing is made of (src/nyata.js): by the colour of the piece where a thing has several, else all of it */
+const OF = { cone: 'polos', barrier: 'cat', drum: 'baja', crate: 'papan', veg: 'papan', carton: 'kain', chair: 'polos', stool: 'polos', gallon: 'polos', basket: 'anyaman', bin: 'polos', tyre: 'karet', pot: 'bata' };
+const BY = { veg: { d8402a: 'polos', e8622c: 'polos', c9301f: 'polos', '5e9a35': 'daun' }, pot: { b5613a: 'bata', '*': 'daun' }, basket: { c29a5b: 'anyaman', '7a5a30': 'anyaman', '*': 'polos' }, cone: { '1d1d1f': 'karet' }, bin: { '18181a': 'karet' }, drum: { 222222: 'karet' } };
+const made = (k, g) => { const c = g.attributes.color.array, h = C.setRGB(c[0], c[1], c[2]).getHexString(), by = BY[k] || {}, n = g.attributes.position.count, a = new Float32Array(n).fill(MADE[by[h] || by['*'] || OF[k]] ?? 0); g.setAttribute('nk', new THREE.BufferAttribute(a, 1)); return g; };
 const KEYS = Object.keys(KINDS), CAP = 40, q = new Q4(), dq = new Q4(), r = new V3(), M = new THREE.Matrix4(), ONE = new V3(1, 1, 1), at = new V3();
 
 /* env: { scene, ground(x, z), boxes(x, z), cars, sound(kind, speed, x, z), night } */
 export function createLoose(env) {
-  const self = { sites: [], items: [], KINDS }, mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide }), mesh = {};
+  const self = { sites: [], items: [], KINDS }, mat = real(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide }), { moving: true }), mesh = {};
   for (const k of KEYS) { const K = KINDS[k]; K.key = k; K.r = hypot(K.hx, K.hy, K.hz); K.wide = max(K.hx, K.hz); K.inv = 1 / (0.42 * (K.hx ** 2 + K.hy ** 2 + K.hz ** 2)); K.pts = K.round ? [1, -1].flatMap(y => Array.from({ length: 7 }, (_, i) => [sin(i * PI / 3.5) * K.hx, y * K.hy, cos(i * PI / 3.5) * K.hx])) : k === 'cone' ? [[1, -1, 1], [1, -1, -1], [-1, -1, 1], [-1, -1, -1], [0, 1, 0]].map(p => [p[0] * K.hx, p[1] * K.hy, p[2] * K.hz]) : [1, -1].flatMap(x => [1, -1].flatMap(y => [1, -1].map(z => [x * K.hx, y * K.hy, z * K.hz]))); }
-  const shape = k => { if (mesh[k]) return mesh[k]; const g = mergeGeometries(KINDS[k].geo().map(g => { if (g.index) g = g.toNonIndexed(); return g; })); g.computeVertexNormals(); const m = mesh[k] = new THREE.InstancedMesh(g, mat, CAP); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; m.name = 'loose'; m.setColorAt(0, C.setHex(W)); env.scene.add(m); return m; };
+  const shape = k => { if (mesh[k]) return mesh[k]; const g = mergeGeometries(KINDS[k].geo().map(g => made(k, g.index ? g.toNonIndexed() : g))); g.computeVertexNormals(); const m = mesh[k] = new THREE.InstancedMesh(g, mat, CAP); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; m.name = 'loose'; m.setColorAt(0, C.setHex(W)); env.scene.add(m); return m; };
   self.add = (set, x, z, h) => { if (self.sites.some(s => hypot(s.x - x, s.z - z) < 8)) return null; const s = { set, x, z, h, on: null }; self.sites.push(s); self.px = undefined; return s; };
   const show = () => { const n = {}; for (const i of self.items) { const m = shape(i.K.key), k = n[i.K.key] = (n[i.K.key] ?? -1) + 1; i.slot = k; if (k >= CAP) continue; m.setMatrixAt(k, M.compose(at.set(i.x, i.y, i.z), i.q, ONE)); m.setColorAt(k, C.setHex(i.tone)); } for (const k in mesh) { mesh[k].count = min(CAP, (n[k] ?? -1) + 1); mesh[k].visible = mesh[k].count > 0; mesh[k].instanceMatrix.needsUpdate = mesh[k].instanceColor.needsUpdate = true; } };
   const open = s => { const sn = sin(s.h), cs = cos(s.h); s.on = SETS[s.set].map(([k, a, b, t = 0, up = 0], n) => { const K = KINDS[k], x = s.x + a * cs + b * sn, z = s.z - a * sn + b * cs, i = { K, s, x, z, y: env.ground(x, z) + up + K.hy, q: new Q4().setFromAxisAngle(new V3(0, 1, 0), s.h + t), vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, awake: false, still: 0, moved: false, loud: 0, tone: K.tones ? K.tones[(n * 7 + s.set.length + self.sites.indexOf(s)) % K.tones.length] : W }; return i; }); self.items.push(...s.on); };

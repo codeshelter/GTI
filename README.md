@@ -5,22 +5,25 @@ One fixed, hand-seeded world: the island city of **Nusa Kirana**.
 
 ## Play
 
-Open `index.html` in a desktop browser (double-click works, no server needed) and click to start.
+Open `index.html` in a desktop browser (double-click works, no server needed) and press **PLAY**. The game starts at once, with the mouse pointer free.
 
 | Key | Action |
 | --- | --- |
 | W A S D | Walk / drive |
-| Mouse (or Q / E, arrows) | Look around |
-| Shift | Sprint |
+| Drag the mouse (either button), or the arrow keys | Look around |
+| Mouse wheel, or I / O | Zoom; all the way in is first person |
 | Space | Jump / handbrake |
+| Shift | Run |
+| E | Use what the floating sign shows: get in, talk, buy, help. You can also click the sign |
 | F | Get in or out of any working vehicle: cars, bikes, carts, trucks, police cars, boats |
-| R | Next radio station |
-| T | Switch between game radio and live streams |
-| X | Toggle always-run |
-| H | Horn / bell |
-| M | Mute |
-| G | Graphics high / fast |
-| Esc / P | Pause |
+| V | Lock the camera behind you |
+| 1 to 5 | The bar at the bottom: map, skills, radio, always run, lock view |
+| Esc | Menu, with Resume, Reset character and Leave game |
+| R / T | Next radio station / switch between game radio and live streams |
+| H, M, G | Horn or bell, mute, graphics high / fast |
+
+New players see five short first steps. **Reset character** puts you back in the nearest town when you are stuck; it costs nothing, but stars stay and a running mission ends.
+The controls are in `src/play.js`, and `node test/play.mjs` checks them.
 
 ## What is in the world
 
@@ -129,7 +132,7 @@ character page, [tools/people/](tools/people/README.md) builds them, and `node t
 ## On a phone
 
 Phones and tablets get on-screen buttons: a joystick under the left thumb (walk or steer), dragging elsewhere to look around, and
-buttons that change between walking, driving and flying. **Hide buttons** / **Show buttons** switches them while playing;
+buttons that change between walking, driving and flying. Two fingers zoom, down to first person, and a tap on a floating sign uses the thing under it. **Hide buttons** / **Show buttons** switches them while playing;
 the same switch (**Phone buttons: ON / OFF**) is on the main page of a touch device and under **How to play** everywhere, and is remembered.
 Everything else (map, skills, radio, settings, pause) sits behind the ☰ button, and tapping the small map opens the big one.
 Phones start with **balanced** graphics: the detailed vehicles and street, without the film effects. If the phone cannot keep up, the picture gets softer and at last
@@ -185,7 +188,18 @@ Limits: building heights are real only where the map records floors (about 100 b
 - `src/jalan/` holds the code: `kit.js` has the materials, shopfronts, stalls and objects, `square.js` and `world.js` build the two places with it, `gi.js` reads the bounced light, `index.js` loads and swaps them. `tools/jalan/` rebuilds the files: `pack.mjs` shrinks models and pictures, `dump.mjs` opens the built game and saves a place's shapes, `bake.mjs` works out its bounced light (two to four minutes); both take `square` or `veteran` as the last word. They need `@gltf-transform/core`, `@gltf-transform/extensions`, `meshoptimizer`, `sharp`, `three` and `three-mesh-bvh`. Run `dump.mjs` and `bake.mjs` again after changing the shape of a place.
 - `node test/jalan.mjs` checks it.
 
-**Credits.** People: bodies, skin and basic clothes made from [MakeHuman](http://www.makehumancommunity.org) data, CC0. Models and materials: [Poly Haven](https://polyhaven.com), all CC0; the authors are named in [samples/console-look/README.md](samples/console-look/README.md). Contact shadows: [n8ao](https://github.com/N8python/n8ao) (CC0). Light baking: [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) (MIT).
+**Credits.** People: bodies, skin and basic clothes made from [MakeHuman](http://www.makehumancommunity.org) data, CC0. Models and materials: [Poly Haven](https://polyhaven.com), all CC0; the authors are named in [samples/console-look/README.md](samples/console-look/README.md). Surfaces and leaves of the open world: photographs from Poly Haven, CC0, listed in `tools/nyata/`. Contact shadows: [n8ao](https://github.com/N8python/n8ao) (CC0). Light baking: [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) (MIT).
+
+## Real surfaces and objects
+
+Every wall, roof, road, field, rock, plank and piece of cloth in the open world wears a photographed surface, laid on by world position so nothing stretches (`src/nyata.js`).
+Windows have depth and rooms behind the glass. Trees, palms, grass and ferns are built from photographed leaves (`src/pohon.js`), and
+the objects (stalls, tents, excavators, lorries, huts, traditional houses, cranes, boats, lamps and more) are modelled in code (`src/benda.js`).
+
+- An object is only built when you come near, and removed again far away, so the world starts quickly and stays light on phones.
+- The pictures sit in `nyata/` (5 MB) and are fetched while the title page shows. Without them the game keeps its plain colours.
+- `tools/nyata/surfaces.py` and `tools/nyata/leaves.py` make those pictures again from the originals.
+- `node test/nyata.mjs` checks it.
 
 ## Skills
 
@@ -276,7 +290,7 @@ The player never attacks anyone; the campaign is won by surviving, publishing th
 
 ## Interaction (`E`) and police rules
 
-Press `E` on foot when the prompt shows it (otherwise `E` still turns the camera):
+A small sign floats over whatever you can use. Press `E`, or click or tap the sign:
 
 - **Residents**: talk to them; press `E` again to give Rp 10.000. Help up someone who has been knocked down. Each kind act adds a ♥; residents who like you make the police lose your trail a little sooner (up to +30%).
 - **Warung** (blue food carts around town, at the ranger post, in Muara Kayu and at the Jakarta bridge): a meal for Rp 15.000 restores 50 health.

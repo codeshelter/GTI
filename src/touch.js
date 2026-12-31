@@ -4,16 +4,16 @@ const KEY = 'nk_touch', $ = id => document.getElementById(id);
 const read = () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
 const media = q => !!window.matchMedia && window.matchMedia(q).matches;
 
-export function createTouch({ stick, look, map, pause, settings, places, travel }) {
+export function createTouch({ stick, look, zoom, map, pause, settings, places, travel }) {
   const phone = media('(pointer: coarse)'), able = phone || media('(any-pointer: coarse)');      // a phone or tablet; anything with a touch screen
   const layer = $('touch'), base = $('tStick'), knob = base.firstElementChild, mapUI = $('tMap'), held = new Map(), body = document.body.classList;
   const T = { phone, on: false }, saved = read();
-  let kind = '', mode = {}, thumb = null, eye = null;
+  let kind = '', mode = {}, thumb = null, eye = null, two = null;      // two: a second finger, to pinch
 
   const send = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code }));
   const release = id => { const h = held.get(id); if (h) { held.delete(id); h.b.classList.remove('down'); send('keyup', h.code); } };
   const centre = () => { thumb = null; stick.x = stick.y = 0; knob.style.transform = ''; base.style.left = base.style.top = ''; base.classList.remove('live'); };
-  const letGo = () => { for (const id of [...held.keys()]) release(id); centre(); eye = null; };
+  const letGo = () => { for (const id of [...held.keys()]) release(id); centre(); eye = two = null; };
 
   /* buttons that stand for a key */
   for (const b of layer.querySelectorAll('.tb')) {
@@ -31,20 +31,21 @@ export function createTouch({ stick, look, map, pause, settings, places, travel 
   $('tFull').addEventListener('click', async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else { await root.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation?.lock?.('landscape'); } } catch (e) { /* the browser may refuse; the game goes on */ } });
   document.addEventListener('fullscreenchange', () => { $('tFull').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; });
 
-  /* left thumb: a joystick that appears where the thumb lands. Anywhere else: drag to look around. */
+  /* left thumb: a joystick that appears where the thumb lands. Anywhere else: drag to look around, two fingers to zoom. */
   const R = 46;
   layer.addEventListener('pointerdown', e => {
     if (!panel.hidden) fold(false); if (!T.on) return; e.preventDefault(); try { layer.setPointerCapture(e.pointerId); } catch (x) { /* already lifted */ }
     if (!thumb && e.clientX < innerWidth * 0.45 && e.clientY > innerHeight * 0.35) { thumb = { id: e.pointerId, x: e.clientX, y: e.clientY }; base.style.left = e.clientX - 60 + 'px'; base.style.top = e.clientY - 60 + 'px'; base.classList.add('live'); }
-    else if (!eye) eye = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    else if (!eye) eye = { id: e.pointerId, x: e.clientX, y: e.clientY }; else if (!two) two = { id: e.pointerId, x: e.clientX, y: e.clientY };
   });
   layer.addEventListener('pointermove', e => {
     if (thumb && e.pointerId === thumb.id) {
       let x = (e.clientX - thumb.x) / R, y = (thumb.y - e.clientY) / R; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
       knob.style.transform = `translate(${x * R}px,${-y * R}px)`; const still = l < 0.18; stick.x = still ? 0 : x; stick.y = still ? 0 : y;
+    } else if (eye && two && (e.pointerId === eye.id || e.pointerId === two.id)) { const gap = () => Math.hypot(eye.x - two.x, eye.y - two.y), d = gap(), f = e.pointerId === eye.id ? eye : two; f.x = e.clientX; f.y = e.clientY; if (d > 20 && gap() > 20) zoom(gap() / d);
     } else if (eye && e.pointerId === eye.id) { look(e.clientX - eye.x, e.clientY - eye.y); eye.x = e.clientX; eye.y = e.clientY; }
   });
-  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) layer.addEventListener(t, e => { if (thumb && e.pointerId === thumb.id) centre(); if (eye && e.pointerId === eye.id) eye = null; });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) layer.addEventListener(t, e => { if (thumb && e.pointerId === thumb.id) centre(); if (two && e.pointerId === two.id) two = null; if (eye && e.pointerId === eye.id) { eye = two; two = null; } });
   for (const o of [layer, mapUI]) o.addEventListener('contextmenu', e => e.preventDefault());
   window.addEventListener('blur', letGo);
 

@@ -40,6 +40,18 @@
   #prompt { left: 50%; bottom: 110px; transform: translateX(-50%); font-size: 18px;
     background: rgba(0,0,0,.55); padding: 8px 16px; border-radius: 4px; display: none; }
   #prompt b { color: #ffd23f; }
+  /* the sign that floats over whatever can be used, the numbered bar and the first steps */
+  .sign { left: 0; top: 0; z-index: 4; pointer-events: auto; display: flex; align-items: center; gap: 9px; padding: 6px 14px 6px 6px; border: 0; border-radius: 12px; background: rgba(12,18,28,.82); color: #fff; cursor: pointer; font: 700 15px/1.2 "Trebuchet MS", "Segoe UI", system-ui, sans-serif; text-align: left; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  .sign[hidden], #hint[hidden] { display: none; } .sign:hover { background: rgba(12,18,28,.95); } .sign:active { transform-origin: center; background: #ffd23f; color: #1a1a1a; }
+  .sign kbd { font: 900 17px/1 "Trebuchet MS", "Segoe UI", system-ui, sans-serif; min-width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; background: #fff; color: #14202e; text-shadow: none; }
+  .sign small { display: block; font-size: 12px; font-weight: 400; opacity: .8; } .sign small:empty { display: none; } .sign b { display: block; max-width: 260px; }
+  #bar { left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 6px; }
+  #bar button { pointer-events: auto; position: relative; min-width: 66px; height: 56px; padding: 16px 8px 0; border: 1px solid rgba(255,255,255,.22); border-radius: 10px; background: rgba(12,18,28,.6); color: #fff; font: 700 13px/1.1 "Trebuchet MS", "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+  #bar button:hover { background: rgba(12,18,28,.88); } #bar button[aria-pressed=true] { border-color: #ffd23f; color: #ffd23f; } #bar button:focus-visible, .sign:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  #bar kbd { position: absolute; left: 7px; top: 5px; font: 700 11px/1 "Trebuchet MS", "Segoe UI", system-ui, sans-serif; opacity: .7; } body.touch #bar, body.phone #bar { display: none; }
+  #hint { left: 50%; top: 20px; transform: translateX(-50%); padding: 9px 16px; border-radius: 12px; background: rgba(12,18,28,.8); font-size: 16px; white-space: nowrap; } #hint b { color: #1a1a1a; background: #ffd23f; border-radius: 6px; padding: 2px 8px; margin-right: 6px; text-shadow: none; }
+  body.phone #hint { font-size: 13px; top: 66px; padding: 6px 11px; } body.looking #c { cursor: grabbing; }
+  #again { display: flex; justify-content: center; gap: 10px; margin-top: 12px; } #again button, #camLock { font: 800 14px "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: #fff; background: rgba(8,14,24,.85); border: 1px solid rgba(255,255,255,.35); border-radius: 8px; min-height: 40px; padding: 6px 14px; cursor: pointer; } #camLock[aria-pressed=true] { border-color: #ffd23f; color: #ffd23f; }
   #banner { left: 0; right: 0; top: 30%; text-align: center; font-size: 64px; font-weight: 900;
     font-style: italic; letter-spacing: 3px; opacity: 0; transition: opacity .4s; }
   #banner small { display: block; font-size: 24px; letter-spacing: 1px; font-style: normal; margin-top: 6px; }
@@ -98,11 +110,11 @@
   #tStick { position: absolute; left: 24px; top: calc(100% - 144px); width: 120px; height: 120px; box-sizing: border-box; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); background: rgba(10,16,28,.3); pointer-events: none; }
   #tStick i { position: absolute; left: 32px; top: 32px; width: 52px; height: 52px; border-radius: 50%; background: rgba(255,255,255,.5); }
   #tStick.live { border-color: #ffd23f; }
-  #touch .tb[data-key=Space] { right: 18px; bottom: 22px; width: 74px; height: 74px; }
-  #touch .tb[data-key=KeyX] { right: 104px; bottom: 22px; }
-  #touch .tb[data-key=KeyF] { right: 18px; bottom: 108px; }
-  #touch .tb[data-key=KeyE] { right: 94px; bottom: 98px; }
-  #touch .tb[data-key=KeyC] { right: 180px; bottom: 22px; }
+  #touch .tb[data-key=Space] { right: 18px; bottom: 20px; width: 90px; height: 90px; font-size: 14px; }
+  #touch .tb[data-key=KeyX] { right: 118px; bottom: 20px; width: 58px; height: 58px; }
+  #touch .tb[data-key=KeyF] { right: 28px; bottom: 120px; }
+  #touch .tb[data-key=KeyE] { right: 104px; bottom: 90px; width: 62px; height: 62px; }
+  #touch .tb[data-key=KeyC] { right: 186px; bottom: 20px; width: 58px; height: 58px; }
   #touch .tb[data-key=KeyW], #touch .tb[data-key=KeyS], #touch .tb[data-key=KeyH] { display: none; }
   #touch:not([data-kind=foot]) .tb[data-key=KeyX] { display: none; }
   #touch:not([data-kind=foot]) .tb[data-key=KeyW] { display: block; right: 16px; bottom: 20px; width: 78px; height: 78px; }
@@ -146,12 +158,12 @@
   body.phone #banner { font-size: 30px; letter-spacing: 1px; } body.phone #banner small { font-size: 15px; }
   body.phone #banner.note { top: 60px; left: 98px; right: 170px; } body.phone #banner.note small { display: inline-block; margin: 0; font-size: 12px; line-height: 15px; font-weight: 700; letter-spacing: 0; padding: 5px 10px; border-radius: 8px; background: rgba(0,0,0,.55); }
   @media (orientation: portrait) {
-    body.phone #turn { display: block; }
+    body.phone #turn { display: block; } body.phone #hint { top: 200px; }
     body.phone #tl { left: 10px; top: 110px; max-width: calc(100vw - 20px); }
     body.phone #banner.note { top: 156px; left: 10px; right: 10px; }
-    body.phone #prompt { bottom: 246px; max-width: 90vw; } body.phone #br { left: 26px; bottom: 150px; }
+    body.phone #prompt { bottom: 260px; max-width: 90vw; } body.phone #br { left: 26px; bottom: 150px; }
     #tTravel { top: auto; bottom: 50px; height: 38vh; }
-    #touch .tb[data-key=KeyC] { right: 18px; bottom: 176px; }
+    #touch .tb[data-key=KeyC] { right: 32px; bottom: 194px; }
     #touch[data-kind=car] .tb[data-key=KeyH], #touch[data-kind=air] .tb[data-key=KeyC] { right: 22px; bottom: 172px; }
     #touch[data-kind=car] .tb[data-key=KeyE], #touch[data-kind=air] .tb[data-key=KeyE] { right: 94px; bottom: 164px; }
   }
@@ -188,6 +200,8 @@
 <div id="bl" class="hud"><canvas id="map" width="190" height="190"></canvas><div id="zone"></div></div>
 <div id="br" class="hud"><div id="speed"></div><div id="carname"></div></div>
 <div id="prompt" class="hud"></div>
+<div id="hint" class="hud" hidden><b></b> <span></span></div>
+<div id="bar" class="hud" role="toolbar" aria-label="Quick buttons"><button type="button" data-key="Escape"><kbd>Esc</kbd>Menu</button><button type="button" data-key="KeyP" data-n="1"><kbd>1</kbd>Map</button><button type="button" data-key="KeyU" data-n="2"><kbd>2</kbd>Skills</button><button type="button" data-key="KeyR" data-n="3"><kbd>3</kbd>Radio</button><button type="button" data-key="KeyX" data-n="4"><kbd>4</kbd>Run</button><button type="button" data-key="KeyV" data-n="5"><kbd>5</kbd>Lock view</button></div>
 <div id="banner" class="hud"></div>
 <div id="fade"></div>
 <div id="touch" data-kind="foot">
@@ -220,6 +234,7 @@
         <button type="button" data-view="set">Settings</button>
         <button type="button" data-view="help">How to play</button>
       </nav>
+      <div id="again" hidden><button type="button" id="reset" data-name="Reset character">Reset character</button><button type="button" id="leave" data-name="Leave game">Leave game</button></div>
       <div id="tMenu"><button type="button" id="tHome" class="tSwitch" hidden></button><button type="button" id="tFull" hidden>Full screen</button></div>
       <p id="turn">Turn your phone sideways for a wider view.</p>
     </div>
@@ -243,6 +258,7 @@
       </div>
       <p id="gNow"></p>
       <h3>CONTROLS</h3>
+      <button type="button" id="camLock"></button>
       <button type="button" class="tSwitch"></button>
     </div>
     <div id="vHelp" hidden>
@@ -254,26 +270,32 @@
         </ul>
         <div id="keys">
           <b>W A S D</b><span>Walk / drive</span>
-          <b>Mouse</b><span>Look around (arrow keys also work)</span>
+          <b>Drag the mouse</b><span>Look around (arrow keys also work)</span>
+          <b>Mouse wheel</b><span>Zoom, all the way in to see through your own eyes</span>
+          <b>Space</b><span>Jump</span>
           <b>Shift</b><span>Run</span>
-          <b>F</b><span>Get in / out of any vehicle or boat</span>
-          <b>E</b><span>Talk, help, buy, pay a fine</span>
-          <b>Esc</b><span>Pause</span>
+          <b>E</b><span>Use what the floating sign shows: get in, talk, buy, help</span>
+          <b>F</b><span>Get out of a vehicle</span>
+          <b>1 to 5</b><span>The buttons at the bottom: map, skills, radio, run, lock view</span>
+          <b>Esc</b><span>Menu</span>
         </div>
         <div id="touchKeys">
-          <b>Left thumb</b><span>Joystick: walk or steer</span>
+          <b>Left thumb</b><span>Drag to walk or steer</span>
           <b>Drag on the right</b><span>Look around</span>
+          <b>Two fingers</b><span>Zoom, all the way in to see through your own eyes</span>
+          <b>JUMP</b><span>The big round button. Hold it at a wall or tree to climb</span>
+          <b>Floating sign</b><span>Tap it: get in, talk, buy, help</span>
           <b>GAS / BRAKE</b><span>Drive</span>
-          <b>GET IN / GET OUT</b><span>Shown next to a vehicle</span>
-          <b>USE</b><span>Talk, help, buy, pay a fine</span>
           <b>&#9776;</b><span>Map, skills, radio, settings, pause, hide the buttons</span>
-          <b>Small map</b><span>Tap it for the big map: drag to move, two fingers to zoom, tap a place to travel</span>
+          <b>Small map</b><span>Tap it for the big map: tap a place to travel</span>
           <b>Yellow tab</b><span>Your mission: tap it to read all of it</span>
         </div>
         <details>
           <summary>More controls</summary>
           <div id="moreKeys">
             <b>X</b><span>Always run</span>
+            <b>V</b><span>Lock the camera behind you</span>
+            <b>I / O</b><span>Zoom in / out</span>
             <b>Space</b><span>Handbrake · hold at a wall, tree or post to climb · aircraft up</span>
             <b>C</b><span>Hide against a building · hold to climb down · aircraft down</span>
             <b>P</b><span>World map: zoom with the wheel or + / −, move with WASD or the mouse</span>

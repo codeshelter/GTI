@@ -36,7 +36,7 @@ try {
   assert.equal(await seen('#overlay'), false); assert.ok(await seen('#cash')); step('a PIN player is asked for the PIN, then plays');
 
   await p.evaluate(() => window.__game.setPaused(true));
-  assert.equal((await p.textContent('#go')).trim(), 'CONTINUE'); assert.equal(await seen('#cash'), false);
+  assert.equal((await p.textContent('#go')).trim(), 'RESUME'); assert.equal(await seen('#cash'), false);
   await view('help'); await p.evaluate(() => { window.__game.setPaused(false); window.__game.setPaused(true); }); assert.ok(await seen('#go'));
   await p.click('#go'); assert.equal(await seen('#overlay'), false); assert.ok(await seen('#cash')); step('pause shows the same main page');
 
