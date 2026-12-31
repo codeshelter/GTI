@@ -3037,9 +3037,9 @@ function looseFree(s) {      // nothing built, parked or standing where the scen
 const looseDone = new Set();
 function looseSites() {      // the home city at once; every other district when you first get there
   if (!looseDone.has('home')) { looseDone.add('home'); const R = mulberry32(4711), pickS = { ruko: ['warung', 'market', 'store', 'corner', 'chairs'], pasar: ['market', 'market', 'store', 'corner'], kampung: ['warung', 'chairs', 'corner'], pelabuhan: ['store', 'store', 'corner'], pantai: ['chairs', 'warung'] };
+    loose.add('roadworks', roadC(4) - 6.75, roadC(4) + P / 2 + 22, 0); loose.add('market', roadC(4) - RW / 2 - 0.5, roadC(4) + P / 2 + 7, Math.PI); loose.add('warung', roadC(4) - RW / 2 - 0.5, roadC(4) + P / 2 - 8, Math.PI);      // around the start first; no two sets within 8 m
     for (const b of blocks) for (let k = 0; k < 4; k++) { if (R() > 0.72) continue; const L = pickS[b.type] || ['corner', 'chairs', 'warung'], set = L[Math.floor(R() * L.length)], f = 14 + R() * (b.x1 - b.x0 - 28), o = 0.45; loose.add(set, ...(k === 0 ? [b.x0 + o, b.z0 + f, Math.PI] : k === 1 ? [b.x1 - o, b.z0 + f, 0] : k === 2 ? [b.x0 + f, b.z0 + o, Math.PI / 2] : [b.x0 + f, b.z1 - o, -Math.PI / 2])); }
-    for (let i = 0; i <= N; i++) for (let j = 0; j < N; j++) for (const v of [0, 1]) { if (R() > 0.24) continue; const t = roadC(j) + 24 + R() * 26, o = (R() < 0.5 ? 1 : -1) * 6.75; loose.add('roadworks', ...(v ? [roadC(i) + o, t, 0] : [t, roadC(i) + o, Math.PI / 2])); }
-    loose.add('roadworks', roadC(4) - 6.75, roadC(4) + P / 2 + 22, 0); loose.add('market', roadC(4) - RW / 2 - 0.5, roadC(4) + P / 2 + 7, Math.PI); loose.add('warung', roadC(4) - RW / 2 - 0.5, roadC(4) + P / 2 - 8, Math.PI); }
+    for (let i = 0; i <= N; i++) for (let j = 0; j < N; j++) for (const v of [0, 1]) { if (R() > 0.24) continue; const t = roadC(j) + 24 + R() * 26, o = (R() < 0.5 ? 1 : -1) * 6.75; loose.add('roadworks', ...(v ? [roadC(i) + o, t, 0] : [t, roadC(i) + o, Math.PI / 2])); } }
   const z = lifeZone(), id = z && (z.title || 'jkt'); if (!z || looseDone.has(id)) return; looseDone.add(id); const R = mulberry32(id.length * 977 + 5), sets = ['warung', 'market', 'store', 'corner', 'chairs', 'corner'];
   for (const r of z.routes) { if (r.p.length < 2 || r.foot) continue; let run = 20 + R() * 40; for (let i = 0; i < r.p.length - 1; i++) { const [ax, az] = r.p[i], [bx, bz] = r.p[i + 1], l = Math.hypot(bx - ax, bz - az); while (run < l) { const f = run / l, dx = (bx - ax) / l, dz = (bz - az) / l, sd = R() < 0.5 ? 1 : -1, o = r.w / 2 + 0.35; loose.add(sets[Math.floor(R() * sets.length)], ax + dx * run + dz * o * sd, az + dz * run - dx * o * sd, Math.atan2(dx, dz)); run += 55 + R() * 60; } run -= l; } }
 }
@@ -3274,7 +3274,7 @@ function begin() {
   if (!state.started) { name = users.enter(); if (name === null) { showView('player'); $('uPin').focus(); return; } }      // a PIN is still needed
   document.activeElement?.blur?.();
   audio.init(); audio.resume(); audio.loadLive();
-  if (!state.started) { state.started = true; picked = false; newJobSpot(); banner('NUSA KIRANA', `Selamat datang, ${name || 'Pemain'}. Your progress saves by itself.`, '#ffe9a8', 5); users.save(); }
+  if (!state.started) { state.started = true; picked = false; newJobSpot(); looseSites(); loose.near(player.x, player.z, state.hq || state.mid); banner('NUSA KIRANA', `Selamat datang, ${name || 'Pemain'}. Your progress saves by itself.`, '#ffe9a8', 5); users.save(); }
   setPaused(false);
   if (!touch.on && !touch.phone) try { const r = renderer.domElement.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* mouse look is optional */ }
 }
