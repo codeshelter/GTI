@@ -113,7 +113,7 @@ function moved(mat) {
  * env: { scene, small, ground(x, z), clear(x, z, r), player, time() hours, wet() 0..1, cry(kind, near 0..1, x, z), puff }
  */
 export function createSatwa(env) {
-  const self = { homes: [], kinds: {}, SPECIES, count: 0, seen: 0 }, mat = moved(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide })), group = new THREE.Group(); group.name = 'satwa'; env.scene.add(group);
+  const self = { homes: [], kinds: {}, SPECIES, count: 0, seen: 0, share: 1, asked: () => false }, mat = moved(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide })), group = new THREE.Group(); group.name = 'satwa'; env.scene.add(group);
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), P = new V3(), S = new V3(), T = new THREE.Color(); let scan = 0, cryT = 3, clock = 0;
   const kind = k => self.kinds[k] ||= (() => { const K = SPECIES[k], g = K.make(), n = max(2, Math.ceil(K.max * (env.small ? 0.6 : 1))), m = new THREE.InstancedMesh(g, mat, n), an = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); an.setUsage(THREE.DynamicDrawUsage); g.setAttribute('an', an); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; m.visible = false; m.castShadow = !!K.big || k === 'kambing' || k === 'anjing'; m.receiveShadow = true; m.setColorAt(0, T.setHex(0xffffff)); m.name = k; group.add(m); return { K, k, m, an, n, all: [] }; })();
   /** a home: { k, x, z, n, r, y?, dir? } */
@@ -124,7 +124,8 @@ export function createSatwa(env) {
   function near() {      // the closest homes come first: a far one gives up its place when a kind is full
     const p = env.player, t = env.time(); if (order.length !== self.homes.length) order = self.homes.slice(); for (const h of self.homes) h.d = hypot(h.x - p.x, h.z - p.z); order.sort((a, b) => a.d - b.d);
     const drop = (h, s) => { s.all = s.all.filter(a => a.h !== h); h.on = null; };
-    for (const h of order) { const K = SPECIES[h.k], R = (h.see || K.see) * (env.small ? 0.75 : 1) + h.r, ok = awake(h, t);
+    const share = self.asked() ? 1 : self.share;      // fewer animals: every other home stays empty, and they come out later
+    for (const h of order) { const K = SPECIES[h.k], R = (h.see || K.see) * (env.small ? 0.75 : 1) * (share < 1 ? 0.7 : 1) + h.r, ok = awake(h, t) && (share >= 1 || (share > 0 && (h.part ??= hashN(h.x * 1.7 + h.z * 0.9)) < share));
       if (h.on && (h.d > R * 1.15 || !ok)) drop(h, kind(h.k)); else if (!h.on && ok && h.d < R) { const s = kind(h.k); let room = s.n - s.all.length; for (let k = order.length - 1; k >= 0 && room < min(h.n, s.n); k--) { const o = order[k]; if (o.d < max(55, h.d * 1.5)) break; if (o.k === h.k && o.on) { drop(o, s); room = s.n - s.all.length; } } if (room > 0) { h.on = Array.from({ length: min(h.n, room) }, (_, i) => born(h, i, s)); s.all.push(...h.on); } } }
   }
   const aim = (a, r) => { for (let k = 0; k < 6; k++) { const t = random() * TAU, d = Math.sqrt(random()) * r, x = a.h.x + sin(t) * d, z = a.h.z + cos(t) * d; if (env.clear(x, z, 0.3) && env.clear((x + a.x) / 2, (z + a.z) / 2, 0.25)) { a.tx = x; a.tz = z; return true; } } return false; };

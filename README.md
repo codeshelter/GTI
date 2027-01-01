@@ -21,7 +21,7 @@ Open `index.html` in a desktop browser (double-click works, no server needed) an
 | E / N | Take a mission, or not now |
 | Esc | Menu, with Resume, Reset character and Leave game |
 | R / T | Next radio station / switch between game radio and live streams |
-| H, M, G | Horn or bell, mute, graphics high / fast |
+| H, M, G | Horn or bell, mute, fast graphics on and off |
 
 New players see five short first steps. **Reset character** puts you back in the nearest town when you are stuck; it costs nothing, but stars stay and a running mission ends.
 The controls are in `src/play.js`, and `node test/play.mjs` checks them.
@@ -167,8 +167,35 @@ Phones and tablets get on-screen buttons: a joystick under the left thumb (walk 
 buttons that change between walking, driving and flying. Two fingers zoom, down to first person, and a tap on a floating sign uses the thing under it. **Hide buttons** / **Show buttons** switches them while playing;
 the same switch (**Phone buttons: ON / OFF**) is on the main page of a touch device and under **How to play** everywhere, and is remembered.
 Everything else (map, skills, radio, settings, pause) sits behind the ☰ button, and tapping the small map opens the big one.
-Phones start with **balanced** graphics: the detailed vehicles and street, without the film effects. If the phone cannot keep up, the picture gets softer and at last
-switches to fast. **Settings** (main page, or ☰ while playing) sets the graphics on any device: Auto, Fast, Balanced or High. Only Auto changes by itself. The code is in `src/touch.js`, and `node test/touch.mjs` checks it.
+Phones start with **balanced** graphics: the detailed vehicles and street, without the film effects (see [Graphics options](#graphics-options)). The code is in `src/touch.js`, and `node test/touch.mjs` checks it.
+
+## Graphics options
+
+**Settings** (main page, `Esc`, or ☰ on a phone) opens beside the game, so you see every change at once. Press `G` while playing for fast graphics and back.
+
+| Set | What you get |
+|---|---|
+| Auto | Starts high on a computer and balanced on a phone. When the game gets slow it turns one thing down at a time, and the page says which |
+| Lowest | For old devices: simple city, no shadows, short view, few people and vehicles |
+| Fast | Simple city, light shadows |
+| Balanced | Detailed streets and vehicles, no film effects |
+| High | Everything on |
+| Custom | Your own choice. It appears as soon as you change one switch |
+
+Each feature has its own switch:
+
+- **Picture**: sharpness, smooth edges, view distance, FPS limit (30, 60 or none)
+- **Light and effects**: shadows, reflections, corner shading, glow, film look, lamp light at night
+- **World**: detailed streets, surface detail, trees, grass and ferns, street objects, rain and mist, smoke and dust
+- **Life**: detail of people and vehicles, people on the street, traffic, animals
+- **Screen**: brightness, width of view, camera shake, show FPS
+
+**If the game lags:** press **Find what slows my device**. It draws the place where you stand with each feature taken away in turn, shows how much of the work each one is, and offers to turn down
+the most expensive ones. Without the test, try Sharpness, Detailed streets, Shadows, Reflections and Corner shading first. People keep their real bodies at every setting, and a mission always gets
+its animals.
+
+The choice is kept on the device, not in the saved game. The switches are in `src/grafik.js`, what they do is in `applyGraphics` in `src/game.js`, and `node test/grafik.mjs` checks them
+(`switches`, `page`, `auto` or `street` runs one part).
 
 ## Develop
 
@@ -214,7 +241,7 @@ Limits: building heights are real only where the map records floors (about 100 b
 
 **Jalan Veteran**: one Jakarta street, Jalan Veteran I beside the Ciliwung canal. Both are built with photographed materials, shaped shopfronts, food stalls, trees, overhead cables, bounced light and a wet road that mirrors the signs. Press `P`, choose **Jalan Veteran (full detail)** and press Enter.
 
-- They need balanced or high graphics (Settings, or `G`) and a web address: the pictures and shapes live in the `jalan/` folder, about 18 MB, and are fetched when you come near. Opened by double-click, in fast graphics, or if a file is missing, the plain streets stay. The rest of the city is still plain.
+- They need **Detailed streets** switched on (Settings; it is on in Balanced and High) and a web address: the pictures and shapes live in the `jalan/` folder, about 18 MB, and are fetched when you come near. Opened by double-click, with the switch off, or if a file is missing, the plain streets stay. The rest of the city is still plain.
 - Loose objects pick one of three levels of detail by distance; a phone starts at the second, draws fewer blades of grass and renews the shadows every other frame.
 - Jalan Veteran and its canal follow the real map; the shops and their names are invented, and the shopfronts are not copies of the real buildings.
 - `src/jalan/` holds the code: `kit.js` has the materials, shopfronts, stalls and objects, `square.js` and `world.js` build the two places with it, `gi.js` reads the bounced light, `index.js` loads and swaps them. `tools/jalan/` rebuilds the files: `pack.mjs` shrinks models and pictures, `dump.mjs` opens the built game and saves a place's shapes, `bake.mjs` works out its bounced light (two to four minutes); both take `square` or `veteran` as the last word. They need `@gltf-transform/core`, `@gltf-transform/extensions`, `meshoptimizer`, `sharp`, `three` and `three-mesh-bvh`. Run `dump.mjs` and `bake.mjs` again after changing the shape of a place.

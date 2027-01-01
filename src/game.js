@@ -31,6 +31,7 @@ import { BOOK, TALK as SAYS } from './naskah.js';
 import { createSatwa, createUdara, peopleTheWild } from './satwa.js';
 import { createTulisan, fillStreets, signal, LENS } from './jalanan.js';
 import { createJalan } from './jalan/index.js';
+import { createGrafik } from './grafik.js';
 import { routePoints, road as roadLine } from './jalan/line.js';
 
 // Hospitals and police keep their real names with a playful twist (nama plesetan), on signs and area labels alike.
@@ -94,11 +95,15 @@ const C = hex => colCache[hex] || (colCache[hex] = new THREE.Color(hex));
 
 /* ----------------------------------------------------------------- renderer */
 const PHONE = !!window.matchMedia && window.matchMedia('(pointer: coarse)').matches;      // phones and tablets draw straight to the screen, so edges are smoothed there
-const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+const gfx = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* storage is optional */ } } };
+const grafik = createGrafik({ phone: PHONE, store: gfx }), opt = grafik.v;      // Settings > Graphics (src/grafik.js); opt holds the values in use
+/* a lamp that is dark or too far away costs nothing: the sums for its shine are skipped */
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(/RE_Direct\( directLight, geometryPosition/g, 'if ( directLight.visible ) RE_Direct( directLight, geometryPosition');
+const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: grafik.smooth, powerPreference: 'high-performance' });
+renderer.setPixelRatio(grafik.ratio());
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; const EXPOSURE = 0.92; renderer.toneMappingExposure = EXPOSURE;
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xbfe3f7, 180, 1000);
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.3, 6000);
@@ -1005,10 +1010,13 @@ const tiles = [];
     let from = 0; const runs = []; for (const g of list) { const n = g.attributes.position.count; if (g.userData.atStart) { const q = runs[runs.length - 1]; if (q && q[1] === from) q[1] += n; else runs.push([from, from + n]); } from += n; }
     const geo = mergeGeometries(list), mesh = new THREE.Mesh(geo, batchMats[name] || plainMat); geo.computeBoundingSphere(); if (runs.length) startPlain.runs.push({ at: geo.attributes.position, runs, was: runs.map(([a, b]) => geo.attributes.position.array.slice(a * 3, b * 3)) });
     mesh.name = 'tile'; mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; scene.add(mesh); tiles.push(mesh); } batches[name] = null; } }
+const THINGS = [0.4, 0.7, 1]; let landList = null;
+const lands = () => landList ||= scene.children.filter(m => m.isMesh && !m.isInstancedMesh && m.geometry.boundingSphere?.radius > 400 && m.geometry.boundingSphere.radius < 2900 && m.material.fog !== false && !tiles.includes(m) && m.name !== 'air').map(m => { m.geometry.computeBoundingBox(); m.updateMatrixWorld(); const b = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld); return { m, x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z, cast: m.castShadow }; });
 function cullTiles(p) {      // the haze has swallowed the rest
-  for (const b of boards) if (b.userData.off === undefined) b.traverse(m => { if (m.isMesh) m.visible = Math.hypot(b.position.x - p.x, b.position.z - p.z) < 480; });
-  for (const m of tiles) { const s = m.geometry.boundingSphere; m.visible = Math.hypot(s.center.x - p.x, s.center.z - p.z) < 1010 + s.radius + Math.max(0, p.y - 60) * 2; }
-  let best = null, bd = 1e9; for (const q of spots3.values()) { const d = Math.hypot(q.x - p.x, q.z - p.z) - q.r, on = d < q.see + (q.see > 900 ? Math.max(0, p.y - 60) * 2 : 0); if (q.mesh) { q.mesh.visible = on; if (q.words) q.words.visible = on; if (d > q.see * 1.5 + 300) dropThings(q); } else if (on && !q.empty) { if (d < 45) buildThings(q); else if (d < bd) { bd = d; best = q; } } }      // what is close at hand at once, the rest one square a frame
+  for (const b of boards) if (b.userData.off === undefined) b.traverse(m => { if (m.isMesh) m.visible = Math.hypot(b.position.x - p.x, b.position.z - p.z) < Math.min([200, 330, 480][opt.things], scene.fog.far); });
+  const far = scene.fog.far, high = Math.max(0, p.y - 60) * 2, share = THINGS[opt.things]; for (const m of tiles) { const s = m.geometry.boundingSphere; m.visible = Math.hypot(s.center.x - p.x, s.center.z - p.z) < far + 10 + s.radius + high; }
+  for (const b of lands()) { const d = Math.hypot(Math.max(b.x0 - p.x, p.x - b.x1, 0), Math.max(b.z0 - p.z, p.z - b.z1, 0)); b.m.visible = d < far + 10 + high; if (b.cast) b.m.castShadow = d < 130; }      // whole islands and cities: not drawn from beyond the haze, and no shadow sums from afar
+  let best = null, bd = 1e9; for (const q of spots3.values()) { const d = Math.hypot(q.x - p.x, q.z - p.z) - q.r, on = d < Math.min(q.see * share, far) + (q.see > 900 ? high : 0); if (q.mesh) { q.mesh.visible = on; if (on) q.mesh.castShadow = d < (q.see < 300 ? 60 : 130); if (q.words) q.words.visible = on; if (d > q.see * 1.5 + 300) dropThings(q); } else if (on && !q.empty) { if (d < 45) buildThings(q); else if (d < bd) { bd = d; best = q; } } }      // what is close at hand at once, the rest one square a frame
   if (best) buildThings(best);
 }
 
@@ -1736,13 +1744,24 @@ const tokens = [];
 const booms = [];
 for (let k = 0; k < 3; k++) { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 1.6, 0.4), transparent: true, opacity: 0 })); m.visible = false; scene.add(m); booms.push({ m, t: 1 }); }
 const headLamp = new THREE.SpotLight(0xfff0d0, 0, 70, 0.6, 0.6, 1.4); scene.add(headLamp, headLamp.target);
-const lampLights = []; for (let k = 0; k < 4; k++) { const l = new THREE.PointLight(0xffd9a0, 0, 32, 1.5); scene.add(l); lampLights.push(l); }
+const lampLights = []; for (let k = 0; k < 5; k++) { const l = new THREE.PointLight(0xffd9a0, 0, 32, 1.5); scene.add(l); lampLights.push(l); }
 const copLight = new THREE.PointLight(0xff2222, 0, 40, 1.5); scene.add(copLight);
+/* Any number of lamps may ask to shine; the few nearest really do. Their number never changes while playing, or every surface would have to be prepared anew. */
+const asking = [], shining = [], LAMPS = [0, 3, 6], lampAt = new THREE.Vector3();
+function gatherLamps() { scene.traverse(o => { if (o.isPointLight && !o.userData.pool && !o.userData.far) { o.userData.far = true; o.layers.set(9); asking.push(o); } }); }
+function shareLamps() {
+  const n = LAMPS[opt.lamps]; while (shining.length > n) { const l = shining.pop(); scene.remove(l); l.dispose(); } while (shining.length < n) { const l = new THREE.PointLight(0, 0, 1, 1.5); l.userData.pool = true; l.layers.enable(1); scene.add(l); shining.push(l); }
+  if (!n) return; const on = []; for (const l of asking) { if (!(l.intensity > 0)) continue; let q = l; while (q && q.visible && q !== scene) q = q.parent; if (q !== scene) continue; const d = l.getWorldPosition(lampAt).distanceTo(camera.position) - l.distance; if (d < 190) on.push([d, l]); }
+  on.sort((a, b) => a[0] - b[0]); on.length = Math.min(on.length, n); const free = shining.filter(s => { const k = on.findIndex(q => q[1] === s.userData.of); if (k < 0) return true; on.splice(k, 1); lampAs(s, s.userData.of); return false; });
+  for (const s of free) { const q = on.shift(); if (q) { s.userData.of = q[1]; lampAs(s, q[1]); } else { s.userData.of = null; s.intensity = 0; } }
+}
+function lampAs(s, l) { l.getWorldPosition(s.position); s.color.copy(l.color); s.intensity = l.intensity; s.distance = l.distance; s.decay = l.decay; }
 const puffTex = (() => { const c = mkCanvas(64), x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.5, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
 const puffs = [];
 for (let k = 0; k < 110; k++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, transparent: true, depthWrite: false, opacity: 0 })); m.visible = false; scene.add(m); puffs.push({ m, t: 1, life: 1 }); }
 let puffI = 0;
 function puff(x, y, z, vx, vy, vz, life, s0, s1, r, g, b, op, add) {
+  if (opt.puffs < 2 && (!opt.puffs || Math.random() < 0.55)) return;
   const p = puffs[puffI = (puffI + 1) % puffs.length];
   Object.assign(p, { t: 0, life, x, y, z, vx, vy, vz, s0, s1, op }); p.m.visible = true; p.m.material.color.setRGB(r, g, b);
   p.m.material.blending = add ? THREE.AdditiveBlending : THREE.NormalBlending; p.m.material.needsUpdate = true;
@@ -2812,9 +2831,15 @@ function lifeKeeping() {      // once a second: bring the traffic and the people
     else if (p.rt || p.zone) { p.rt = null; p.zone = null; spawnPed(p, 110); } }
   alam?.crew();
 }
+const CROWD = [10, 26, 1e9], DRIVERS = [16, 36, 1e9], resting = [];
+function setCrowd() {      // fewer people or vehicles: the furthest go home; more: they come back out of sight
+  const n = CROWD[opt.crowd], d = p => dist2(p.x, p.z, player.x, player.z); if (peds.length > n) { const go = peds.filter(p => !p.post && !p.talk && p.st === 'walk' && !p.m.fall).sort((a, b) => d(b) - d(a)).slice(0, peds.length - n); for (const p of go) { peds.splice(peds.indexOf(p), 1); p.m.g.visible = false; p.rt = p.zone = null; resting.push(p); } }
+  while (peds.length < n && resting.length) { const p = resting.pop(), z = lifeZone(); peds.push(p); if (!z || !spawnPedRoute(p, z, 25, 130)) spawnPed(p, 40); }
+  const T = cars.filter(c => c.role === 'traffic'), m = DRIVERS[opt.traffic]; T.forEach((c, i) => { const out = i * 37 % T.length >= m; if (out && !c.rest && c !== player.car && c.mode === 'traffic') { hideCar(c); c.rest = true; c.rt = c.zone = null; } else if (!out && c.rest) { c.rest = false; spawnOnRoad(c, 'traffic', 60); } });
+}
 function housekeeping() {
-  looseSites(); loose.near(player.x, player.z, state.hq || state.mid);
-  lifeKeeping();
+  looseSites(); loose.near(player.x, player.z, opt.things === 2);
+  if (opt.crowd < 2 || opt.traffic < 2) setCrowd(); lifeKeeping();
   for (const c of cars) {
     if (c === player.car || c.mode === 'idle') continue;
     const d = dist2(c.x, c.z, player.x, player.z);
@@ -2974,7 +2999,7 @@ function updatePlayer(dt) {
 const camT = new THREE.Vector3(), tmpC2 = new THREE.Vector3(); let camLow = 0;
 /* how wide the view is, top to bottom. On an upright phone the picture is narrow, so it opens up until the streets left and right are in it. */
 function viewAngle(extra) {
-  if (camera.aspect >= 1) return 58 + extra; const side = (58 + extra * 0.5) * Math.PI / 180;
+  const base = 58 + opt.wide * 9; if (camera.aspect >= 1) return base + extra; const side = (base + extra * 0.5) * Math.PI / 180;
   return Math.min(90, 2 * Math.atan(Math.tan(side / 2) / camera.aspect) * 180 / Math.PI);
 }
 function updateCamera(dt) {
@@ -2994,14 +3019,19 @@ function updateCamera(dt) {
   }
   camDist = free < camDist && free < want ? free : lerp(camDist, free, Math.min(1, dt * (Math.abs(free - camDist) > 0.05 ? 7 : 4)));
   camera.position.set(camT.x - lx * camDist, Math.max(0.5, camT.y - ly * camDist), camT.z - lz * camDist);
-  if (eyes) { camDist = 0.3; camera.position.set(camT.x + Math.sin(camYaw) * 0.1, camT.y + 0.07, camT.z + Math.cos(camYaw) * 0.1); tmpC2.set(camera.position.x + lx, camera.position.y + ly, camera.position.z + lz); camera.lookAt(tmpC2); } else camera.lookAt(camT); if (state.shake > 0.001) { const k = state.shake * state.shake, t = performance.now() / 1000; camera.rotateZ(Math.sin(t * 47) * 0.022 * k); camera.rotateX(Math.sin(t * 61 + 1) * 0.020 * k); camera.position.y += Math.sin(t * 53 + 2) * 0.07 * k; state.shake = Math.max(0, state.shake - dt * 1.7); }
+  if (eyes) { camDist = 0.3; camera.position.set(camT.x + Math.sin(camYaw) * 0.1, camT.y + 0.07, camT.z + Math.cos(camYaw) * 0.1); tmpC2.set(camera.position.x + lx, camera.position.y + ly, camera.position.z + lz); camera.lookAt(tmpC2); } else camera.lookAt(camT); if (state.shake > 0.001) { const k = state.shake * state.shake * opt.shake, t = performance.now() / 1000; camera.rotateZ(Math.sin(t * 47) * 0.022 * k); camera.rotateX(Math.sin(t * 61 + 1) * 0.020 * k); camera.position.y += Math.sin(t * 53 + 2) * 0.07 * k; state.shake = Math.max(0, state.shake - dt * 1.7); }
   const fov = viewAngle(c ? Math.min(22, c.speed * 0.36) : player.down ? 0 : clamp((Math.hypot(player.mx, player.mz) - 5) * 1.6, 0, 7)); if (Math.abs(fov - camera.fov) > 0.05) { camera.fov = lerp(camera.fov, fov, Math.min(1, dt * 4)); camera.updateProjectionMatrix(); }
-  sky.position.copy(camera.position); stars.position.copy(camera.position);
+  aside(); sky.position.copy(camera.position); stars.position.copy(camera.position);
+}
+function aside() {      // while the settings cover a part of the screen, the player stands in the middle of the rest
+  if (!setting) { if (camera.view?.enabled) camera.clearViewOffset(); return; } const r = $('panel').getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, side = r.left > W * 0.2; camera.setViewOffset(W, H, side ? (W - r.left) / 2 : 0, side ? 0 : Math.max(0, H - r.top) / 2, W, H);
 }
 const cDay = new THREE.Color(0x2f7fd8), cNight = new THREE.Color(0x04071a), cDusk = new THREE.Color(0x35508f), bDay = new THREE.Color(0xb4dcf5), bNight = new THREE.Color(0x10163a), bDusk = new THREE.Color(0xe9a67c);
 const sunWhite = new THREE.Color(0xfff6e6), sunWarm = new THREE.Color(0xff9a50), moonCol = new THREE.Color(0x9fb4ff), tmpC = new THREE.Color(), sunDir = new THREE.Vector3(), trueSun = new THREE.Vector3(), moonAt = new THREE.Vector3(); let lastHour = 0, wetK = 0;
 let envRT = null, envKey = -99;
 const wetMats = [plainMat, ...Object.values(batchMats)].filter((m, i, a) => m && m.roughness !== undefined && a.indexOf(m) === i);
+var setting = false;      // the settings page is open: the game stays visible beside it, so that every change can be seen
+const SEE = [360, 620, 1e9];
 function updateSky(dt) {
   state.time = (state.time + dt * 24 / 720) % 24;                  // one day = 12 minutes
   const ang = (state.time - 6) / 12 * Math.PI, s = Math.sin(ang), U = skyMat.uniforms;
@@ -3017,9 +3047,10 @@ function updateSky(dt) {
   if (s > 0.03) { sunDir.copy(trueSun); sun.color.copy(sunWhite).lerp(sunWarm, duskF); sun.intensity = 3.0 * clamp(s * 4, 0.15, 1); }
   else { sunDir.copy(moonAt); sunDir.y = Math.max(sunDir.y, 0.42); sunDir.normalize(); sun.color.copy(moonCol); sun.intensity = 0.7 * nightF; }
   sun.target.position.set(player.x, 0, player.z); sun.position.copy(sun.target.position).addScaledVector(sunDir, 220);
-  hemi.intensity = 0.55 + dayF * 0.25; hemi.color.setHex(0x7088d8).lerp(tmpC.set(0xcfe8ff), dayF);
+  hemi.intensity = 0.55 + dayF * 0.25 + (opt.lamps ? 0 : nightF * 0.5); hemi.color.setHex(0x7088d8).lerp(tmpC.set(0xcfe8ff), dayF);
   if (alam) alam.sky(U, hemi, sun, wetMats);
-  { const m = clamp((state.time - 4.6) / 0.9, 0, 1) * clamp((8.2 - state.time) / 1.5, 0, 1) * (Math.max(Math.abs(player.x), Math.abs(player.z)) < BOUND ? 0.45 : 0.85) * (alam ? 1 - alam.W.haze : 1); if (m > 0.01) { const f = scene.fog; f.near = f.near * (1 - m) + 14 * m; f.far = f.far * (1 - m) + 430 * m; f.color.lerp(tmpC.setRGB(0.62, 0.64, 0.68).multiplyScalar(0.15 + 0.85 * dayF), m * 0.4); U.bot.value.copy(f.color); } }      // morning mist
+  { const m = clamp((state.time - 4.6) / 0.9, 0, 1) * clamp((8.2 - state.time) / 1.5, 0, 1) * (Math.max(Math.abs(player.x), Math.abs(player.z)) < BOUND ? 0.45 : 0.85) * (alam ? 1 - alam.W.haze : 1) * [0, 0.6, 1][opt.weather]; if (m > 0.01) { const f = scene.fog; f.near = f.near * (1 - m) + 14 * m; f.far = f.far * (1 - m) + 430 * m; f.color.lerp(tmpC.setRGB(0.62, 0.64, 0.68).multiplyScalar(0.15 + 0.85 * dayF), m * 0.4); U.bot.value.copy(f.color); } }      // morning mist
+  { const f = scene.fog, c = SEE[opt.view] * (1 + Math.max(0, camera.position.y - 40) / 90); if (f.far > c) { f.far = c; f.near = Math.min(f.near, c * 0.3); } }      // the view distance chosen under Settings
   const lit = clamp(nightF * 1.7 - 0.6 + (alam ? alam.W.rain * 0.3 + alam.W.ash * 0.5 + alam.W.haze * 0.2 : 0), 0, 1); state.lit = lit;
   NY.nyLit.value = lit; NY.nySun.value.copy(sunDir); NY.nySky.value.copy(U.top.value).lerp(U.bot.value, 0.5); NY.nyDay.value = dayF; const rain = alam ? alam.W.rain : 0; wetK = rain > wetK ? Math.min(rain, wetK + dt * 0.1) : Math.max(rain, wetK - dt * 0.008); NY.nyWet.value = wetK; NY.nyRain.value = rain;      // the road stays wet for a while after the shower
   cullTiles(camera.position); signMat.emissiveIntensity = 0.08 + lit * 1.6; tulisan.mat.emissiveIntensity = 0.02 + lit * 0.5; pohon.update(camera.position, dt, alam ? 0.35 + (alam.W.wind || 0) * 0.6 + alam.W.rain * 0.8 : 0.4);
@@ -3122,6 +3153,7 @@ alam = createAlam({ pohon, THREE, scene, camera, player, state, sfx, puff, banne
 /* animals, fireflies, kites and cooking smoke (src/satwa.js) */
 const satwa = createSatwa({ scene, small: PHONE, player, sea: SEA, ground: groundY, clear: (x, z, r) => isLand(x, z) && clearOf(x, z, r) && !kotaAt(x, z)?.wet(x, z), time: () => state.time, wet: () => alam.W.rain, cry: (k, v) => sfx.satwa(k, v), splash: (x, z, d) => { if (d > 140) return; for (let k = 0; k < 9; k++) puff(x + mr(-0.4, 0.4), 0, z + mr(-0.4, 0.4), mr(-1, 1), mr(1.5, 3.4), mr(-1, 1), mr(0.4, 0.8), 0.12, 0.5, 0.85, 0.92, 0.95, 0.4); if (d < 60) sfx.splash(clamp(1 - d / 60, 0.05, 0.5)); },
   push: (dx, dz, n) => { const c = player.car; if (c) { if (c.spec.air && player.y > 3) return; c.x -= dx * n; c.z -= dz * n; c.v *= 0.86; } else { player.x -= dx * n; player.z -= dz * n; } } });
+satwa.asked = () => !!job.m;      // a mission gets its animals whatever the settings say
 const udara = createUdara({ scene, small: PHONE, player, ground: groundY, height: () => renderer.domElement.height, puff });
 {
   const R = mulberry32(4711), ISLE = {}; for (const [k, l] of Object.entries({ sumatra: 'AC SU SB RI JA SS BE LA BB KR', jawa: 'BT JB JK JT YO JI', kalimantan: 'KB KT KS KI KU', sulawesi: 'SA ST SN SR SG GO', bali: 'BA NB NT', maluku: 'MA MU', papua: 'PA PB PD PE PS PT' })) for (const c of l.split(' ')) ISLE[c] = k;
@@ -3231,7 +3263,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyR') audio.nextStation();
   if (e.code === 'KeyT') audio.toggleBank();
   if (e.code === 'KeyX') { state.autoRun = !state.autoRun; banner('', 'Always run: ' + (state.autoRun ? 'ON' : 'OFF') + (touch.on ? '' : state.autoRun ? ' (hold Shift to walk)' : ' (hold Shift to run)'), '#fff', 2); }
-  if (e.code === 'KeyG') chooseGraphics(state.hq ? 'fast' : 'high');
+  if (e.code === 'KeyG') quickGraphics();
   if (e.code === 'KeyP') setPaused(true);
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
@@ -3275,14 +3307,33 @@ function updatePeople(dt) {
   pm.eyes = talker ? (pm.see ||= new THREE.Vector3()).set(talker.x, talker.y + 1.55, talker.z) : null; pm.face = state.dead ? null : player.down ? { sad: 0.8 } : state.wanted > 1 ? { wow: 0.35 } : talker && talker.talk > 0 ? { smile: 0.8 } : player.hp < 30 ? { sad: 0.7 } : { smile: 0.12 };
   people.update(dt, state.hq ? 2 : state.mid ? 1 : 0, state.nightF || 0, (x, z, y, hero) => hero ? surfaceAt(x, z, y) : groundY(x, z));
 }
-let sharp = 1;      // balanced graphics: how much of the full sharpness this phone keeps up with
-function setQuality(q) {      // true = high, 'mid' = balanced (detailed models and street, without the film effects), false = fast
-  const hq = q === true, mid = q === 'mid', name = hq ? 'high' : mid ? 'balanced' : 'fast'; state.hq = hq; state.mid = mid; $('gNow').textContent = 'Now: ' + name; const pr = hq ? Math.min(window.devicePixelRatio || 1, 1.5) : mid ? Math.max(1, Math.min(window.devicePixelRatio || 1, 1.75) * sharp) : 1;
-  nyata.level(hq || mid); renderer.setPixelRatio(pr); composer.setPixelRatio(pr); renderer.setSize(window.innerWidth, window.innerHeight); composer.setSize(window.innerWidth, window.innerHeight); jalan.size();
-  sun.shadow.mapSize.set(hq ? 4096 : 2048, hq ? 4096 : 2048); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-  banner('', 'Graphics: ' + name + (hq || touch.phone ? '' : ' (press G to switch back)'), '#fff', 2.5);
+/* ------------------------------------------------- graphics: what every switch under Settings really does (the switches themselves: src/grafik.js) */
+function applyGraphics(v, was) {
+  const now = (...k) => !was || k.some(k => was[k] !== v[k]); state.hq = v.detail === 2; state.mid = v.detail === 1;
+  renderer.toneMappingExposure = EXPOSURE * [0.78, 1, 1.3, 1.7][v.bright];
+  if (now('relief')) nyata.level(v.relief > 0);
+  if (now('scale', 'edge')) { const pr = grafik.ratio(); if (now('edge')) for (const t of [composer.renderTarget1, composer.renderTarget2]) { t.samples = v.edge ? 4 : 0; t.dispose(); } renderer.setPixelRatio(pr); composer.setPixelRatio(pr); renderer.setSize(window.innerWidth, window.innerHeight); composer.setSize(window.innerWidth, window.innerHeight); }
+  if (now('shadow')) { const S = sun.shadow, n = [1024, 1024, 2048, 4096][v.shadow], e = sun.userData.reach = [60, 60, 90, 120][v.shadow]; sun.castShadow = v.shadow > 0; if (S.mapSize.x !== n || !v.shadow) { S.mapSize.set(n, n); if (S.map) { S.map.dispose(); S.map = null; } } Object.assign(S.camera, { left: -e, right: e, top: e, bottom: -e }); S.camera.updateProjectionMatrix(); }
+  if (now('trees')) pohon.reach(...(PHONE ? [[14, 50], [24, 80], [40, 120]] : [[18, 60], [30, 95], [46, 135]])[v.trees]); if (now('grass')) pohon.growth([0, 0.5, 1][v.grass]);
+  alam.show = [0, 0.45, 1][v.weather]; satwa.share = [0, 0.5, 1][v.animals]; if (now('crowd', 'traffic') && was) setCrowd();
+  jalan.set(v);
 }
-const perf = { t: 0, n: 0, done: false };
+function refresh() { updateSky(0); jalan.update(0, opt.street > 0, player.x, player.z); jalan.again(); updateVehicles(1); updatePeople(0); updateSpots(); }      // while the game stands still: make a change visible
+function setQuality(q) { grafik.use(q === true ? 'high' : q === 'mid' ? 'mid' : 'fast'); }
+const say = t => banner('', t, '#fff', 2.5);
+function draw() {
+  shareLamps(); if (opt.glow || opt.ao || opt.film || opt.mirror) { if (jalan.render()) return; if (opt.glow) return composer.render(); } else if (jalan.render()) return; renderer.render(scene, camera);
+}
+/* with shadows off a soft dark spot still holds people and vehicles to the ground */
+const spotsMax = 130, groundSpots = (() => { const c = mkCanvas(64), x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 4, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.55, 'rgba(0,0,0,.6)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); const q = new THREE.PlaneGeometry(1, 1); q.rotateX(-Math.PI / 2);
+  const m = new THREE.InstancedMesh(q, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), spotsMax); m.frustumCulled = false; m.visible = false; m.renderOrder = 1; m.name = 'spots'; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m; })();
+const spotM = new THREE.Matrix4(), spotQ = new THREE.Quaternion(), spotP = new THREE.Vector3(), spotS = new THREE.Vector3(), upY = new THREE.Vector3(0, 1, 0);
+function updateSpots() {
+  const m = groundSpots; m.visible = !opt.shadow && (state.nightF || 0) < 0.97; if (!m.visible) return; let n = 0;
+  const put = (x, z, y, h, w, l) => { if (n >= spotsMax || Math.hypot(x - camera.position.x, z - camera.position.z) > 70) return; const g = surfaceAt(x, z, y + 0.5), up = y - g; if (up > 9) return; const k = 1 - Math.max(0, up) / 10; m.setMatrixAt(n++, spotM.compose(spotP.set(x, g + 0.035, z), spotQ.setFromAxisAngle(upY, h), spotS.set(w * k, 1, l * k))); };
+  if (!player.car && !state.hidden) put(player.x, player.z, player.y, 0, 1, 1); for (const p of peds) if (p.m.g.visible) put(p.x, p.z, p.y, 0, 1, 1); for (const o of officers) if (o.on) put(o.x, o.z, o.y || 0, 0, 1, 1);
+  for (const c of cars) if (c.mode !== 'idle' && !c.spec.boat) put(c.x, c.z, (c.y || 0) + (c.ay || 0), c.h, (c.spec.w || 1.6) * 1.35, (c.spec.l || 3.5) * 1.18); m.count = n; m.instanceMatrix.needsUpdate = true;
+}
 function setPaused(p) {
   state.paused = p; if (p) pausedAt = performance.now(); el.overlay.style.display = p ? 'flex' : 'none'; $('again').hidden = !state.started; $('reset').textContent = 'Reset character'; $('leave').textContent = 'Leave game';
   if (p && state.started) { users.save(); users.show(); account?.flush(); account?.show(); }
@@ -3298,26 +3349,15 @@ play = createPlay({ canvas: renderer.domElement, keys, touch, playing: () => sta
   press: code => { if (code === 'Escape') return setPaused(true); for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code })); } });
 const signAt = new THREE.Vector3(), project = (x, y, z) => signAt.set(x, y, z).project(camera);
 let otherHq;      // a phone starts fast and leaves the choice saved by a computer alone
-/* Settings > Graphics, kept on this device. On Auto a phone starts balanced and a computer high; when it cannot keep up, the picture gets a little softer, and at last
-   the details go. If the detailed street closed the game last time (too little memory), the next start is fast. */
-const gfx = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* storage is optional */ } } };
-const easy = { t: 0, n: 0, bad: 0 };
-function keepUp(ms) {      // looks at three seconds at a time; two slow looks in a row count
-  if (gfxChoice !== 'auto' || !state.mid || ms > 250 || jalan.state === 'loading' || vehicles.state === 'loading' || people.state === 'loading') return; easy.t += ms; easy.n++; if (easy.t < 3000) return;
-  const a = easy.t / easy.n; easy.t = easy.n = 0; easy.bad = a > 36 ? easy.bad + 1 : 0; if (easy.bad < 2) return; easy.bad = 0;
-  if (sharp > 0.6) { sharp *= 0.8; const pr = Math.max(1, Math.min(window.devicePixelRatio || 1, 1.75) * sharp); renderer.setPixelRatio(pr); renderer.setSize(window.innerWidth, window.innerHeight); } else setQuality(false);
-}
-let gfxChoice = 'auto';      // auto | fast | mid | high. Only Auto may change by itself; what the player picks stays.
-function chooseGraphics(c, keep = true) {
-  gfxChoice = c; sharp = 1; easy.t = easy.n = easy.bad = perf.t = perf.n = 0; perf.done = c !== 'auto' || touch.phone;
-  setQuality(c === 'high' ? true : c === 'mid' ? 'mid' : c === 'fast' ? false : touch.phone ? 'mid' : true); if (keep) gfx.set('nk_gfx', c);
-  for (const b of document.querySelectorAll('[data-gfx]')) b.setAttribute('aria-pressed', b.dataset.gfx === c);
-}
-for (const b of document.querySelectorAll('[data-gfx]')) b.addEventListener('click', () => chooseGraphics(b.dataset.gfx));
+/* Settings > Graphics, kept on this device. On Auto a phone starts balanced and a computer high; when it cannot keep up, one thing after another is turned down.
+   If the detailed street closed the game last time (too little memory), this start is fast. */
 {
-  const was = gfx.get('nk_gfx'), died = gfx.get('nk_street'); gfx.set('nk_street', null); chooseGraphics(['fast', 'mid', 'high'].includes(was) ? was : 'auto', false); if (died) setQuality(false);
+  const died = gfx.get('nk_street'), gl = renderer.getContext(), dot = new Uint8Array(4); gfx.set('nk_street', null); gatherLamps();
+  grafik.mount({ apply: applyGraphics, say, settle: refresh, draw, finish: () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot), now: () => performance.now(), pause: () => new Promise(r => setTimeout(r)) }, $); if (died) grafik.calm();
   renderer.domElement.addEventListener('webglcontextlost', () => gfx.set('nk_street', '1')); window.addEventListener('pagehide', () => gfx.set('nk_street', null));      // a normal goodbye; a crash does not say one
 }
+let beforeG = 'auto';
+function quickGraphics() { const off = grafik.pick === 'fast'; if (!off) beforeG = grafik.pick; grafik.choose(off ? beforeG : 'fast'); say('Graphics: ' + grafik.name() + ' (press G to switch back)'); }
 /* ------------------------------------------------------------ players and saved progress */
 let spot = null, played = 0;      // the last safe place to put the player back
 function noteSpot() {
@@ -3350,7 +3390,7 @@ function applySave(v) {
   if (v.camps) for (const k of CAMPS) if (Object.prototype.hasOwnProperty.call(v.camps, k.key)) k.stage = v.camps[k.key];
   restoreScenery();
   otherHq = v.hq;
-  if (has('hq') && !touch.phone && !gfx.get('nk_gfx') && v.hq !== (state.hq || !!state.mid)) { perf.done = true; setQuality(v.hq); }
+  if (has('hq') && !touch.phone && !gfx.get('nk_gfx') && v.hq !== (state.hq || !!state.mid)) grafik.choose(v.hq ? 'auto' : 'fast', false);
   if (v.pos) {
     const [x, z, h] = v.pos;
     if (isLand(x, z) && surfaceAt(x, z, 0.6) < 0.5) {
@@ -3373,9 +3413,10 @@ const studioBox = () => { const r = $('panel').getBoundingClientRect(), W = wind
 if (location.protocol === 'file:') document.querySelector('[data-view=who]').hidden = true;
 /* the menu: a main page with one big Play button, and a page each for the player, the radio and the controls */
 function showView(name) {
+  setting = name === 'set'; document.body.classList.toggle('setting', setting); if (setting) { grafik.tab('gfx'); grafik.show(); }
   if (name === 'set') { $('camLock').textContent = 'Camera locked behind you: ' + (play.lock ? 'ON' : 'OFF'); $('camLock').setAttribute('aria-pressed', play.lock); }
   for (const [k, id] of [['home', 'vHome'], ['player', 'vPlayer'], ['radio', 'vRadio'], ['set', 'vSet'], ['help', 'vHelp'], ['who', 'vWho']]) $(id).hidden = k !== name; document.body.classList.toggle('studio', name === 'who'); if (name === 'who') studio.open(who.kind, who.o); else if (studio.on) studio.close();
-  $('back').hidden = name === 'home'; el.overlay.scrollTop = 0;
+  $('back').hidden = name === 'home'; el.overlay.scrollTop = $('panel').scrollTop = 0;
 }
 const users = createUsers({ collect, apply: applySave, describe, changed: p => { $('hWho').textContent = p ? `${p.name} · ${p.info}` : 'New game'; } });
 users.mount($('vPlayer'), null);
@@ -3391,7 +3432,7 @@ function begin() {
   if (!state.started) { name = users.enter(); if (name === null) { showView('player'); $('uPin').focus(); return; } }      // a PIN is still needed
   document.activeElement?.blur?.();
   audio.init(); audio.resume(); audio.loadLive();
-  if (!state.started) { state.started = true; picked = false; newJobSpot(); looseSites(); loose.near(player.x, player.z, state.hq || state.mid); banner('NUSA KIRANA', `Selamat datang, ${name || 'Pemain'}. Your progress saves by itself.`, '#ffe9a8', 4); play.teach(played < 60); users.save(); }
+  if (!state.started) { state.started = true; picked = false; newJobSpot(); looseSites(); loose.near(player.x, player.z, opt.things === 2); banner('NUSA KIRANA', `Selamat datang, ${name || 'Pemain'}. Your progress saves by itself.`, '#ffe9a8', 4); play.teach(played < 60); users.save(); }
   setPaused(false);
   play.pointer();
 }
@@ -3420,23 +3461,22 @@ $('rAdd').addEventListener('click', () => {
 });
 
 /* -------------------------------------------------------------------- loop */
-let last = performance.now(), hudT = 0, street = 'idle';
+let last = performance.now(), hudT = 0, mapT = 0, street = 'idle';
 function frame(now) {
-  requestAnimationFrame(frame);
-  const last0 = last, dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (!state.paused && !perf.done && jalan.state !== 'loading' && vehicles.state !== 'loading' && people.state !== 'loading') { perf.t += Math.min(250, now - last0); perf.n++; if (perf.t > 6000) { perf.done = true; if (perf.t / perf.n > 42) setQuality(perf.t / perf.n > 90 ? false : 'mid'); } }
+  requestAnimationFrame(frame); if (grafik.busy || grafik.late(now)) return;
+  const last0 = last, dt = Math.min(0.05, (now - last) / 1000); last = now; grafik.beat(now - last0);
   if (studio.on) { studio.render(dt, studioBox); return; }
-  if (bm.on) drawBigMap(); else if (!state.paused) { update(dt); updateSky(dt); jalan.update(dt, state.hq || state.mid, player.x, player.z, now - last0); played += dt; noteSpot(); users.tick(dt); } else if (!state.started) { camYaw += dt * 0.08; updateSky(0); jalan.update(dt, state.hq || state.mid, player.x, player.z, now - last0); }      // the streets around the start load behind the title already
+  if (bm.on) drawBigMap(); else if (!state.paused) { update(dt); updateSky(dt); jalan.update(dt, opt.street > 0, player.x, player.z); played += dt; noteSpot(); users.tick(dt); } else if (!state.started) { camYaw += dt * 0.08; updateSky(0); jalan.update(dt, opt.street > 0, player.x, player.z); } else if (setting) { updateSky(0); jalan.update(0, opt.street > 0, player.x, player.z); }      // the streets around the start load behind the title already
   updateCamera(dt); if (!state.paused && !bm.on) { play.place(project); play.learn(dt, { x: player.x, z: player.z, yaw: camYaw, zoom: play.zoom, air: player.air, used: !!player.car || !!state.used }); }
-  updateVehicles(dt); updatePeople(dt); alam.draw(state.paused ? 0 : dt);
+  updateVehicles(dt); updatePeople(dt); updateSpots(); alam.draw(state.paused ? 0 : dt);
   hudT += dt; if (hudT > 0.1) { hudT = 0; updateHUD(); }
   audio.update(dt, audioInfo());
-  drawMap();
-  if (state.hq) { if (!jalan.render()) composer.render(); } else if (!state.mid || !jalan.render(true)) renderer.render(scene, camera); cerita.afterRender(renderer.domElement);
-  if (!state.paused) keepUp(now - last0); if (jalan.state !== street) { street = jalan.state; gfx.set('nk_street', street === 'loading' ? '1' : null); }
+  if ((mapT += dt) > 0.03 || dt === 0) { mapT = 0; drawMap(); }      // 30 times a second is plenty for the small map
+  draw(); cerita.afterRender(renderer.domElement);
+  if (!state.paused && ![jalan.state, vehicles.state, people.state].includes('loading')) grafik.watch(now - last0); if (jalan.state !== street) { street = jalan.state; gfx.set('nk_street', street === 'loading' ? '1' : null); }
 }
 updateHUD();
 requestAnimationFrame(frame);
 vehicles.start().then(() => people.start());
-window.__game = { misi, cerita, BOOK, chapters, addParked, startJob, startCamp, endJob, hud: updateHUD, satwa, udara, sellers, signals, keepers, addThing, spots3, play, resetCharacter, nyata, pohon, alam, nuWorld, nuZone, loose, looseSites, ramps, felled, knockPlayer, knockPed, thrownOff, spill, tip, touch, people, studio, updatePeople, setWho, stick, vehicles, updateVehicles, setPaint, explode, placeCar, registerModel, composer, jalan, camera, cells, cellIndex, groundY, setQuality, look: (y, p) => { camYaw = y; camPitch = p; }, setPaused, account, users, collect, applySave, SITES, WORKSHOPS, muara, startAmbulance, newJobSpot, civicPark, die, officers, lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
+window.__game = { grafik, resting, setCrowd, asking, shining, sun, draw, misi, cerita, BOOK, chapters, addParked, startJob, startCamp, endJob, hud: updateHUD, satwa, udara, sellers, signals, keepers, addThing, spots3, play, resetCharacter, nyata, pohon, alam, nuWorld, nuZone, loose, looseSites, ramps, felled, knockPlayer, knockPed, thrownOff, spill, tip, touch, people, studio, updatePeople, setWho, stick, vehicles, updateVehicles, setPaint, explode, placeCar, registerModel, composer, jalan, camera, cells, cellIndex, groundY, setQuality, look: (y, p) => { camYaw = y; camPitch = p; }, setPaused, account, users, collect, applySave, SITES, WORKSHOPS, muara, startAmbulance, newJobSpot, civicPark, die, officers, lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
   isLand, surfaceAt, toggleHide, isLand2: isLand, rimba, rimbaObj, startRimba, CAMPS, muaraObj, blackCar, superCar, logTruck, POST, YARD, CAMP, zoneName, downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };
