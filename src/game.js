@@ -31,7 +31,7 @@ import { BOOK, TALK as SAYS } from './naskah.js';
 import { createSatwa, createUdara, peopleTheWild } from './satwa.js';
 import { createTulisan, fillStreets, signal, LENS } from './jalanan.js';
 import { createJalan } from './jalan/index.js';
-import { createGrafik } from './grafik.js';
+import { createGrafik, safeGlow } from './grafik.js';
 import { routePoints, road as roadLine } from './jalan/line.js';
 
 // Hospitals and police keep their real names with a playful twist (nama plesetan), on signs and area labels alike.
@@ -109,7 +109,7 @@ scene.fog = new THREE.Fog(0xbfe3f7, 180, 1000);
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.3, 6000);
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.42, 0.75, 1.0);
+const bloom = safeGlow(new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.42, 0.75, 1.0));
 composer.addPass(bloom); composer.addPass(new OutputPass());
 composer.setSize(window.innerWidth, window.innerHeight);
 window.addEventListener('resize', () => {
@@ -138,7 +138,7 @@ const skyMat = new THREE.ShaderMaterial({
     float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + 17.0; a *= 0.5; } return s; }
     float fbm3(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 3; i++) { s += a * noise(p); p = p * 2.03 + 17.0; a *= 0.5; } return s; }
     void main(){ vec3 d = normalize(vP); float h = clamp(d.y * 1.5 + 0.02, 0.0, 1.0), up = max(d.y, 0.0);
-      float az = 0.5 + 0.5 * dot(normalize(d.xz + 1e-5), normalize(sunDir.xz + 1e-5)), sd = max(dot(d, sunDir), 0.0);      // az: 1 towards the sun, 0 away from it
+      float az = clamp(0.5 + 0.5 * dot(normalize(d.xz + 1e-5), normalize(sunDir.xz + 1e-5)), 0.0, 1.0), sd = max(dot(d, sunDir), 0.0);      // az: 1 towards the sun, 0 away from it; a hair below 0 would break pow() and, through the glow, blacken the screen
       vec3 col = mix(bot, top, pow(h, 0.65));
       col = mix(col, vec3(1.0, 0.36, 0.075), warm * pow(az, 2.2) * exp(-up * 6.5) * 0.85);                                  // the sky catches fire where the sun is low
       col = mix(col, vec3(0.95, 0.62, 0.28), warm * pow(az, 5.0) * exp(-up * 3.0) * 0.45);
@@ -2835,7 +2835,7 @@ const CROWD = [10, 26, 1e9], DRIVERS = [16, 36, 1e9], resting = [];
 function setCrowd() {      // fewer people or vehicles: the furthest go home; more: they come back out of sight
   const n = CROWD[opt.crowd], d = p => dist2(p.x, p.z, player.x, player.z); if (peds.length > n) { const go = peds.filter(p => !p.post && !p.talk && p.st === 'walk' && !p.m.fall).sort((a, b) => d(b) - d(a)).slice(0, peds.length - n); for (const p of go) { peds.splice(peds.indexOf(p), 1); p.m.g.visible = false; p.rt = p.zone = null; resting.push(p); } }
   while (peds.length < n && resting.length) { const p = resting.pop(), z = lifeZone(); peds.push(p); if (!z || !spawnPedRoute(p, z, 25, 130)) spawnPed(p, 40); }
-  const T = cars.filter(c => c.role === 'traffic'), m = DRIVERS[opt.traffic]; T.forEach((c, i) => { const out = i * 37 % T.length >= m; if (out && !c.rest && c !== player.car && c.mode === 'traffic') { hideCar(c); c.rest = true; c.rt = c.zone = null; } else if (!out && c.rest) { c.rest = false; spawnOnRoad(c, 'traffic', 60); } });
+  const T = cars.filter(c => c.role === 'traffic'), m = DRIVERS[opt.traffic]; T.forEach((c, i) => { const out = i * 37 % T.length >= m; if (out && !c.rest && c !== player.car && c.mode === 'traffic') { hideCar(c); c.rest = true; c.rt = c.zone = null; } else if (!out && c.rest) { c.rest = false; if (c !== player.car) spawnOnRoad(c, 'traffic', 60); } });
 }
 function housekeeping() {
   looseSites(); loose.near(player.x, player.z, opt.things === 2);
@@ -3349,15 +3349,15 @@ play = createPlay({ canvas: renderer.domElement, keys, touch, playing: () => sta
   press: code => { if (code === 'Escape') return setPaused(true); for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code })); } });
 const signAt = new THREE.Vector3(), project = (x, y, z) => signAt.set(x, y, z).project(camera);
 let otherHq;      // a phone starts fast and leaves the choice saved by a computer alone
-/* Settings > Graphics, kept on this device. On Auto a phone starts balanced and a computer high; when it cannot keep up, one thing after another is turned down.
+/* Settings > Graphics, kept on this device. Auto starts fast; when the device still cannot keep up, one thing after another is turned down.
    If the detailed street closed the game last time (too little memory), this start is fast. */
 {
   const died = gfx.get('nk_street'), gl = renderer.getContext(), dot = new Uint8Array(4); gfx.set('nk_street', null); gatherLamps();
   grafik.mount({ apply: applyGraphics, say, settle: refresh, draw, finish: () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot), now: () => performance.now(), pause: () => new Promise(r => setTimeout(r)) }, $); if (died) grafik.calm();
   renderer.domElement.addEventListener('webglcontextlost', () => gfx.set('nk_street', '1')); window.addEventListener('pagehide', () => gfx.set('nk_street', null));      // a normal goodbye; a crash does not say one
 }
-let beforeG = 'auto';
-function quickGraphics() { const off = grafik.pick === 'fast'; if (!off) beforeG = grafik.pick; grafik.choose(off ? beforeG : 'fast'); say('Graphics: ' + grafik.name() + ' (press G to switch back)'); }
+let nicer = 'mid';      // what G brings; the last richer choice if there was one
+function quickGraphics() { const quick = ['auto', 'fast', 'min'].includes(grafik.pick); if (!quick) nicer = grafik.pick; grafik.choose(quick ? nicer : 'auto'); say('Graphics: ' + grafik.name() + ' (press G to switch back)'); }
 /* ------------------------------------------------------------ players and saved progress */
 let spot = null, played = 0;      // the last safe place to put the player back
 function noteSpot() {
@@ -3390,7 +3390,6 @@ function applySave(v) {
   if (v.camps) for (const k of CAMPS) if (Object.prototype.hasOwnProperty.call(v.camps, k.key)) k.stage = v.camps[k.key];
   restoreScenery();
   otherHq = v.hq;
-  if (has('hq') && !touch.phone && !gfx.get('nk_gfx') && v.hq !== (state.hq || !!state.mid)) grafik.choose(v.hq ? 'auto' : 'fast', false);
   if (v.pos) {
     const [x, z, h] = v.pos;
     if (isLand(x, z) && surfaceAt(x, z, 0.6) < 0.5) {

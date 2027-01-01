@@ -21,7 +21,7 @@ Open `index.html` in a desktop browser (double-click works, no server needed) an
 | E / N | Take a mission, or not now |
 | Esc | Menu, with Resume, Reset character and Leave game |
 | R / T | Next radio station / switch between game radio and live streams |
-| H, M, G | Horn or bell, mute, fast graphics on and off |
+| H, M, G | Horn or bell, mute, nicer graphics on and off |
 
 New players see five short first steps. **Reset character** puts you back in the nearest town when you are stuck; it costs nothing, but stars stay and a running mission ends.
 The controls are in `src/play.js`, and `node test/play.mjs` checks them.
@@ -167,19 +167,19 @@ Phones and tablets get on-screen buttons: a joystick under the left thumb (walk 
 buttons that change between walking, driving and flying. Two fingers zoom, down to first person, and a tap on a floating sign uses the thing under it. **Hide buttons** / **Show buttons** switches them while playing;
 the same switch (**Phone buttons: ON / OFF**) is on the main page of a touch device and under **How to play** everywhere, and is remembered.
 Everything else (map, skills, radio, settings, pause) sits behind the ☰ button, and tapping the small map opens the big one.
-Phones start with **balanced** graphics: the detailed vehicles and street, without the film effects (see [Graphics options](#graphics-options)). The code is in `src/touch.js`, and `node test/touch.mjs` checks it.
+The game starts with **fast** graphics; the richer looks are a choice (see [Graphics options](#graphics-options)). The code is in `src/touch.js`, and `node test/touch.mjs` checks it.
 
 ## Graphics options
 
-**Settings** (main page, `Esc`, or ☰ on a phone) opens beside the game, so you see every change at once. Press `G` while playing for fast graphics and back.
+**Settings** (main page, `Esc`, or ☰ on a phone) opens beside the game, so you see every change at once. The game starts fast and smooth; choose Balanced or High for the richer look, or press `G` while playing to switch between the two.
 
 | Set | What you get |
 |---|---|
-| Auto | Starts high on a computer and balanced on a phone. When the game gets slow it turns one thing down at a time, and the page says which |
+| Auto (at the start) | Fast and smooth. If the game still gets slow it turns more down, a few things at a time, and the page says which |
 | Lowest | For old devices: simple city, no shadows, short view, few people and vehicles |
 | Fast | Simple city, light shadows |
-| Balanced | Detailed streets and vehicles, no film effects |
-| High | Everything on |
+| Balanced | Nicer: detailed streets and vehicles, no film effects |
+| High | Nicest: everything on, for strong devices |
 | Custom | Your own choice. It appears as soon as you change one switch |
 
 Each feature has its own switch:
@@ -196,6 +196,10 @@ its animals.
 
 The choice is kept on the device, not in the saved game. The switches are in `src/grafik.js`, what they do is in `applyGraphics` in `src/game.js`, and `node test/grafik.mjs` checks them
 (`switches`, `page`, `auto` or `street` runs one part).
+
+The glow smears bright dots over the picture, so a single dot that is "not a number" would turn the whole screen black. Graphics cards make such dots where the software drawing of a test browser
+does not, for example from a power of a negative number. `node test/layar.mjs` therefore draws the game under their strict rules (`sky`, `city`, `street` or `glow` runs one part); run it after
+changing any shader.
 
 ## Develop
 

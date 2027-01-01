@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { safeGlow } from '../grafik.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
@@ -68,7 +69,7 @@ export function createJalan({ small, scene, camera, renderer, sun, sky, JK, ox, 
   const refl = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: 0 }), vcam = new THREE.PerspectiveCamera(), clip = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.05), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3();
   vcam.layers.set(1); vcam.userData.rough = 1; vcam.userData.mirror = true; U.tRefl.value = refl.texture;
   function makeLens() {
-    comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType })); ao = new N8AOPass(scene, camera, 8, 8); plainPass = new RenderPass(scene, camera); bloom = new UnrealBloomPass(new THREE.Vector2(8, 8), 0.42, 0.75, 1.0); grade = new ShaderPass(Grade); smaa = new SMAAPass(8, 8);
+    comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType })); ao = new N8AOPass(scene, camera, 8, 8); plainPass = new RenderPass(scene, camera); bloom = safeGlow(new UnrealBloomPass(new THREE.Vector2(8, 8), 0.42, 0.75, 1.0)); grade = new ShaderPass(Grade); smaa = new SMAAPass(8, 8);
     ao.autoDetectTransparency = false; Object.assign(ao.configuration, { aoRadius: 0.9, distanceFalloff: 1, intensity: 2.1, gammaCorrection: false, aoSamples: 12, denoiseSamples: 6, denoiseRadius: 10, halfRes: false, transparencyAware: false });
     for (const p of [ao, plainPass, bloom, new OutputPass(), grade, smaa]) comp.addPass(p); choose(); self.size();
   }

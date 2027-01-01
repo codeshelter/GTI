@@ -42,31 +42,37 @@ const SETS = {
   fast: { scale: 1, edge: 1, view: 1, shadow: 1, mirror: 0, ao: 0, glow: 0, film: 0, lamps: 1, street: 0, relief: 0, trees: 1, grass: 1, things: 1, weather: 1, puffs: 1, detail: 0, crowd: 1, traffic: 1, animals: 1 },
   mid: { scale: 1.25, edge: 1, view: 2, shadow: 2, mirror: 0, ao: 0, glow: 0, film: 0, lamps: 2, street: 1, relief: 1, trees: 2, grass: 2, things: 2, weather: 2, puffs: 2, detail: 1, crowd: 2, traffic: 2, animals: 2 },
   high: { scale: 1.5, edge: 1, view: 2, shadow: 3, mirror: 2, ao: 2, glow: 1, film: 1, lamps: 2, street: 2, relief: 1, trees: 2, grass: 2, things: 2, weather: 2, puffs: 2, detail: 2, crowd: 2, traffic: 2, animals: 2 } };
-/* Auto: what goes first when the device cannot keep up. Each step only lowers; the two words are whole sets */
-const STEPS = [{ mirror: 1, scale: 1.25 }, { ao: 1, shadow: 2, scale: 1 }, { mirror: 0, street: 1 }, { ao: 0, scale: 0.85 }, { glow: 0, film: 0, lamps: 1 }, { shadow: 1, view: 1, trees: 1, grass: 1, things: 1, crowd: 1, traffic: 1 }, 'fast', 'min'];
-const PHONE_STEPS = [{ scale: 1.4 }, { scale: 1.1, shadow: 1, grass: 1 }, { scale: 1, street: 1, trees: 0, things: 1, crowd: 1, traffic: 1 }, 'fast', 'min'];
+/* Auto starts fast: a smooth game comes before a rich picture, and who wants more chooses it. This goes next when the device still cannot keep up; each step only lowers */
+const FIRST = 'fast', STEPS = [{ scale: 0.85, grass: 0 }, { trees: 0, things: 0, view: 0 }, { shadow: 0, scale: 0.75, crowd: 0, traffic: 0 }, 'min'];
 /* how much the picture would miss it: the test gives up cheap looks for expensive ones last */
 const WORTH = { scale: 5, shadow: 5, mirror: 2, ao: 2, glow: 1.5, film: 1, lamps: 2, street: 7, relief: 4, trees: 3, grass: 1.5, things: 4, view: 3, detail: 4, crowd: 4, traffic: 4 };
 
+/** The glow smears bright dots over the picture. A dot that is not a number would be smeared too and leave the whole screen black, so the glow never takes one.
+    The bits are looked at, because a graphics driver may leave out a test like x != x. */
+export function safeGlow(pass) {
+  const m = pass.materialHighPassFilter, line = 'vec4 texel = texture2D( tDiffuse, vUv );'; if (!m.fragmentShader.includes(line)) throw new Error('the glow step has changed');
+  m.fragmentShader = m.fragmentShader.replace(line, line + ' if ( any( equal( floatBitsToUint( texel.rgb ) & uvec3( 0x7f800000u ), uvec3( 0x7f800000u ) ) ) ) texel = vec4( 0.0 );'); return pass;
+}
+
 export function createGrafik({ phone = false, store, ratio = () => window.devicePixelRatio || 1 }) {
   if (phone) { SETS.mid = { ...SETS.mid, scale: 1.75, street: 2, trees: 1 }; SETS.fast = { ...SETS.fast, trees: 0 }; }
-  const first = phone ? 'mid' : 'high', steps = phone ? PHONE_STEPS : STEPS, before = {};
+  const first = FIRST, steps = STEPS, before = {};
   const self = { v: { ...SETS[first], ...SCREEN }, pick: 'auto', step: 0, busy: false, cost: null, SETS, OPT, steps };
   let env = null, own = null, ui = null, over = '';      // over: a set used for this visit only
   const num = (k, x) => k === 'scale' ? typeof x === 'number' && x >= 0.4 && x <= 3 : Number.isInteger(x) && x >= 0 && x < OPT[k].words.length;
   const clean = o => { const r = {}; if (o && typeof o === 'object') for (const k in OPT) if (num(k, o[k])) r[k] = o[k]; return r; };
-  const save = () => { store.set('nk_gfx', self.pick); const s = {}; for (const k in SCREEN) s[k] = self.v[k]; store.set('nk_gfx2', JSON.stringify({ own, screen: s, step: self.pick === 'auto' ? self.step : 0 })); };
+  const save = () => { store.set('nk_gfx', self.pick); const s = {}; for (const k in SCREEN) s[k] = self.v[k]; store.set('nk_gfx2', JSON.stringify({ v: 2, own, screen: s, step: self.pick === 'auto' ? self.step : 0 })); };
   const lowered = n => { let v = { ...SETS[first] }; for (let i = 0; i < n; i++) { const s = steps[i], to = typeof s === 'string' ? SETS[s] : s; for (const k in to) v[k] = Math.min(v[k], to[k]); } return v; };
   const setOf = p => p === 'auto' ? lowered(self.step) : p === 'own' && own ? { ...SETS[first], ...own } : SETS[p] || SETS[first];
   { let old = {}; try { old = JSON.parse(store.get('nk_gfx2')) || {}; } catch (e) { /* the usual set then */ } const was = store.get('nk_gfx'), o = clean(old.own); if (Object.keys(o).length) own = o;
-    self.pick = was === 'own' ? own ? 'own' : 'auto' : SETS[was] ? was : 'auto'; self.step = self.pick === 'auto' && Number.isInteger(old.step) ? Math.max(0, Math.min(steps.length, old.step)) : 0;
+    self.pick = was === 'own' ? own ? 'own' : 'auto' : SETS[was] ? was : 'auto'; self.step = self.pick === 'auto' && old.v === 2 && Number.isInteger(old.step) ? Math.max(0, Math.min(steps.length, old.step)) : 0;
     const s = clean(old.screen); for (const k in SCREEN) if (k in s) self.v[k] = s[k]; Object.assign(self.v, setOf(self.pick)); }
   self.smooth = self.v.edge > 0;      // the screen itself smooths edges only if it was made so at the start
   /** dots per screen dot */
   self.ratio = () => Math.min(ratio(), self.v.scale);
   self.limit = () => FPS[self.v.fps];
-  self.name = () => NAME[over || (self.pick === 'auto' ? self.step >= steps.length ? 'min' : self.step === steps.length - 1 ? 'fast' : first : self.pick)];
-  self.words = () => { if (over || self.pick !== 'auto' || !self.step || self.step >= steps.length - 1) return self.name(); const full = lowered(0), now = lowered(self.step), l = Object.keys(OPT).filter(k => now[k] < full[k] && !(k === 'scale' && full[k] > ratio() && now[k] >= ratio())).map(k => OPT[k].name.toLowerCase()); return `${self.name()}, with less ${l.join(', ')}`; };
+  self.name = () => NAME[over || (self.pick === 'auto' ? self.step >= steps.length ? 'min' : first : self.pick)];
+  self.words = () => { if (over || self.pick !== 'auto' || !self.step || self.step >= steps.length) return self.name(); const full = lowered(0), now = lowered(self.step), l = Object.keys(OPT).filter(k => now[k] < full[k] && !(k === 'scale' && full[k] > ratio() && now[k] >= ratio())).map(k => OPT[k].name.toLowerCase()); return `${self.name()}, with less ${l.join(', ')}`; };
   function put(to, quiet) { Object.assign(before, self.v); Object.assign(self.v, to); env?.apply(self.v, before); if (!quiet) show(); }
   /** a ready-made set, Auto, or the player's own */
   self.choose = (p, keep = true) => { over = ''; self.pick = p === 'own' && !own ? 'auto' : p; if (keep) { self.step = 0; slow.reset(); } put(setOf(self.pick)); if (keep) save(); };
@@ -75,16 +81,16 @@ export function createGrafik({ phone = false, store, ratio = () => window.device
   /** for this visit only */
   self.use = p => { over = SETS[p] ? p : first; put(SETS[over]); };
   /** after a start that went wrong: gently, this time */
-  self.calm = () => { if (self.pick !== 'auto') return self.use('fast'); self.step = Math.max(self.step, steps.length - 1); put(lowered(self.step)); };
+  self.calm = () => { if (self.pick !== 'auto') self.use('fast'); };
 
   /* ---------- Auto: three seconds at a time; two slow looks in a row count as slow */
   const slow = { t: 0, n: 0, bad: 0, even: 0, wait: 0, ms: [], capped: false, reset() { this.t = this.n = this.bad = this.even = this.wait = 0; this.ms.length = 0; this.capped = false; } };
   self.watch = ms => {
     if (over || self.pick !== 'auto' || self.step >= steps.length || slow.capped || ms > 250) return; if (slow.wait > 0) { slow.wait -= ms; return; } slow.t += ms; slow.n++; slow.ms.push(ms); if (slow.t < 3000) return;
-    const a = slow.t / slow.n, cap = self.limit(), line = Math.max(phone ? 36 : 21.5, cap ? 1250 / cap : 0), q = slow.ms.sort((x, y) => x - y), flat = a > 32 && a < 35 && q[q.length * 0.9 | 0] - q[q.length * 0.1 | 0] < 3; slow.t = slow.n = 0; slow.ms.length = 0;
+    const a = slow.t / slow.n, cap = self.limit(), line = Math.max(phone ? 28 : 21.5, cap ? 1250 / cap : 0), q = slow.ms.sort((x, y) => x - y), flat = a > 32 && a < 35 && q[q.length * 0.9 | 0] - q[q.length * 0.1 | 0] < 3; slow.t = slow.n = 0; slow.ms.length = 0;
     slow.bad = a > line ? slow.bad + 1 : 0; if (slow.bad < 2) return; slow.bad = 0;
     slow.even = flat ? slow.even + 1 : 0; if (slow.even > 3) { slow.capped = true; self.step = Math.max(0, self.step - 3); put(lowered(self.step)); save(); return; }      // exactly 30 again and again whatever goes: the browser saves power, the picture is not to blame
-    let n = self.step + 1; if (!phone && a > 42) n = Math.max(n, 5); if (a > 90) n = Math.max(n, steps.length - 1); self.step = Math.min(steps.length, n); slow.wait = 1000; put(lowered(self.step)); save(); env?.say?.('Auto: graphics ' + (self.step >= steps.length - 1 ? 'set to ' + self.name() : 'made a little lighter'));
+    let n = self.step + (a > 42 ? 2 : 1); if (a > 90) n = steps.length; self.step = Math.min(steps.length, n); slow.wait = 1000; put(lowered(self.step)); save(); env?.say?.('Auto: graphics ' + (self.step >= steps.length ? 'set to ' + self.name() : 'made a little lighter'));
   };
 
   /* ---------- the test: times the picture with each feature taken away, here and now, on this device */
