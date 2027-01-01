@@ -75,6 +75,9 @@ Use any or all. In each, the return (redirect) address is `https://game.example.
 
 Then, **from your home network**, open `http://CONTAINER-IP:8090/_/`, sign in as administrator, open the `users`
 collection's settings, choose *Options → OAuth2*, add each provider and paste its client ID and secret.
+Press *Set provider config*, and then *Save changes* at the bottom: without the second button nothing is stored. The green
+*Enabled* beside *OAuth2* is there from the start and doesn't mean that a provider works. To check, open
+`https://game.example.com/api/collections/users/auth-methods`: the provider's name must be in the list.
 Secrets stay on your server: never put them in this repository.
 
 The administrator can't sign in through the tunnel, only from your network.
