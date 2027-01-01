@@ -28,6 +28,9 @@ export const KABAR = {
   hantu: ['FOTO BARENG POCONG', ['Pocongnya ramah, bayar dua puluh ribu', 'Aku lari duluan 👻'], 'On Jalan Asia Afrika in Bandung 80 people in ghost costumes worked in shifts in 2024. In March 2026 the city tightened the rules for them.'],
   lubang: ['POHON PISANG DI TENGAH JALAN', ['Panen dulu baru diaspal 🍌', 'Yang nambal malah warga'], 'In 2026 villagers in Blora, Blitar and Madiun planted banana trees in the holes of their roads, to be seen at last.'],
   damkar: ['DAMKAR SERBA BISA', ['Api, ular, cincin, semua ke damkar 🚒', 'Gratis, lagi. Hormat!'], 'In the first four months of 2026 the fire crew of Pekanbaru had 455 rescue calls: rings, padlocks and 214 snakes.'],
+  dapur: ['MAKAN SIANG SAMPAI, MASIH PANAS', ['Anakku nambah dua kali 🍚', 'Gitu dong, dicek dulu suhunya'], 'In 2026 school lunches made hundreds of children ill: 72 pupils in Pondok Kelapa, 265 people in Pati, 162 in Sleman. Their kitchens were closed.'],
+  jembatan: ['JEMBATAN UTUH LAGI', ['Akhirnya ibuku bisa nyebrang lagi 🙏', 'Bautnya dilas sekalian, Bang'], 'Thieves took 20 floor plates of the Bulungan footbridge in Jakarta, and in December 2026 nearly the whole floor of the one at Taman Semanggi.'],
+  jalur: ['NAGA SENJA JUARA', ['Anak di haluan itu keren banget 😎', 'Dayung terus, Bang! HU! HA!'], '204 longboats raced in the Pacu Jalur of August 2026 on the river Batang Kuantan in Riau.'],
   tawon: ['SARANG TAWON SEBESAR HELM', ['Nggak jadi jemur baju deh', 'Kena satu saja bengkak seminggu'], 'Fire crews in Samarinda take away wasp nests, snakes and rings that no longer come off the finger.'],
 };
 
@@ -46,7 +49,7 @@ export function createRamai(env) {
   const card = document.createElement('div'); card.className = 'hud'; card.id = 'viral'; card.hidden = true; document.body.appendChild(card); let cardT = 0;
   const num = n => n < 1000 ? String(round(n)) : n < 1e6 ? (n / 1000).toFixed(n < 1e4 ? 1 : 0).replace('.', ',') + ' rb' : (n / 1e6).toFixed(1).replace('.', ',') + ' jt'; self.num = num;
   const STEPS = [[1000, 200000, 'Your first thousand followers'], [10000, 750000, 'A noodle brand nobody has heard of wants you'], [100000, 2500000, 'Everybody knows your face now'], [1000000, 10000000, 'One million. Your mother is proud']];
-  const fame = n => { const was = self.fans; self.fans += round(n); for (const [at, pay, why] of STEPS) if (was < at && self.fans >= at) { state.cash += pay; banner(num(at).toUpperCase() + ' FOLLOWERS', `${why}.  +${env.rupiah(pay)}`, '#ff9de6', 5); sfx.token(); } };
+  const fame = n => { const was = self.fans; self.fans += round(n); for (const [at, pay, why] of STEPS) if (was < at && self.fans >= at) { state.cash += pay; proud.push([num(at).toUpperCase() + ' FOLLOWERS', `${why}.  +${env.rupiah(pay)}`, '#ff9de6', 5]); } }, proud = [];
   self.fame = fame;
   self.viral = (key, n) => { const [head, say, fact] = KABAR[key], first = !self.seen[key]; self.seen[key] = (self.seen[key] || 0) + 1; fame(n); card.innerHTML = `<b>VIRAL</b> <em>+${num(n)} followers</em><h5>${head}</h5>` + say.map((s, i) => `<p><i>@${['warga_plus62', 'emak.emak.rt04', 'anak_kos_lapar', 'netizen_budiman', 'mas.ojol.sabar', 'mbak_jualan_cilok'][(key.length * 3 + i * 2 + self.seen[key]) % 6]}</i> ${s}</p>`).join('') + `<small>${fact}</small>`; show(card, true); cardT = first ? 11 : 6; };
 
@@ -233,7 +236,7 @@ export function createRamai(env) {
   let lx = 0, lz = 0; self.pace = 0;
   self.update = dt => {
     if (dt > 0) { const v = D(lx, lz) / dt; self.pace += ((v < 20 ? v : 0) - self.pace) * min(1, dt * 9); } lx = player.x; lz = player.z; const c = player.car;
-    jet(dt, c); power(dt, c); burning(dt); events(dt); street(dt); walkers(dt); holes(); flight(dt); if (cardT > 0) { cardT -= dt; if (cardT <= 0) show(card, false); } if (state.dead) show(card, false);
+    jet(dt, c); power(dt, c); burning(dt); events(dt); street(dt); walkers(dt); holes(); flight(dt); if (cardT > 0) { if (!document.body.classList.contains('talk') && !document.body.classList.contains('reading')) cardT -= dt; if (cardT <= 0) show(card, false); } else if (proud.length) { banner(...proud.shift()); sfx.token(); } if (state.dead) show(card, false);
   };
   self.hideCard = () => { cardT = 0; show(card, false); };
   self.prompt = () => { const c = player.car; if (!c || !c.spec.power || c.burnT > 0) return ''; if (c.spec.power === 'air') return env.job.m ? self.aim ? 'Hold <b>H</b>: water' : '' : '<b>E</b> take a call · hold <b>H</b> water'; if (c.spec.power === 'bas') return c.bass ? '<b>H</b> sound off' : '<b>H</b> bass on'; return `<b>H</b> telolet · brake air ${round((c.air ?? 1) * 100)}%`; };

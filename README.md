@@ -58,7 +58,7 @@ A person stands beside every mission light. Walk in, hear what they need, then *
 - **The way there:** arrows on the road and a line on the small map lead along the streets to the next place (`src/rute.js`).
 - **Medals:** every mission has bonus goals such as a gold time, no police stars or no scratch on the car. Bronze pays the normal reward, silver 1.25 times and gold 1.5 times.
 - **Not this time?** A failed mission can be tried again at once, on the spot.
-- **Mission book** (`6`, or ☰ then **MISSIONS** on a phone): all 60 missions with their medals, the way to each one, and finished ones to play again.
+- **Mission book** (`6`, or ☰ then **MISSIONS** on a phone): all 67 missions with their medals, the way to each one, and finished ones to play again.
 
 | Story mission | Who asks | What you do | What stays |
 | --- | --- | --- | --- |
@@ -70,9 +70,54 @@ A person stands beside every mission light. Walk in, hear what they need, then *
 | Jaring Hantu | Segara | Pull lost fishing nets out of the sea | Faster swimming |
 | Batu Panas | Bara | Carry a hot stone from fire to fire before it cools | You heal faster |
 | Kebun Lentera | Kunang | Remember the order in which the lanterns light up | The garden stays lit |
+| Damkar Serba Bisa | Bu Rini, fire crew | Drive the engine to three calls: a fire, a ring or a cat, a snake or a wasp nest | |
+| Rayap Besi | Bu Rini | Catch three thieves of iron without a blow, then bolt six plates back on the footbridge | The bridge is whole again |
+| Seribu Piring | Bu Nur, school kitchen | Measure five pots, take out the cold one, bring lunch to three schools while it is hot | |
+| Karnaval Horeg | Mas Gilang, sound truck | Hit the drums for three crowds, and be silent beside the hospital and the mosque | |
+| Om Telolet Om | Mas Gilang | Give the fans the horn while it eats the air of your brakes, until the ramp check | |
+| Tot Tot Wuk Wuk | Mas Gilang | Drive an ambulance with a convoy of false strobes behind you | |
+| Pacu Jalur | Datuk Rasyid, south beach | Set the rhythm of a longboat with 24 rowers and beat the green boat | |
 
 **Village projects:** eight signs in the kampung streets show what the neighbours are saving for: a playground, clean water, a reading corner, solar lamps, a vegetable garden, a stage, a fish pond and a mural. Pay for one with **E** and it is built and stays.
-Medals, gifts and buildings are part of your saved progress. The words are in `src/naskah.js`, the engine in `src/misi.js`, the story missions and projects in `src/cerita.js`, and `node test/misi.mjs` plays all 60 missions from start to finish.
+Medals, gifts and buildings are part of your saved progress. The words are in `src/naskah.js`, the engine in `src/misi.js`, the story missions and projects in `src/cerita.js`, and `node test/misi.mjs` plays all 67 missions from start to finish.
+
+## Street life of 2026
+
+The city does what Indonesian cities do. Every minute or two something breaks out near you, and you can walk past it or step in with **E**: a bag snatcher with half the street behind him, debt collectors around a motorbike,
+a convoy with forbidden strobes, an ambulance stuck behind it, iron thieves with a handcart, a stalled motorbike in flood water, a python in a fruit stall, a young crocodile washed up by a flood, a sound truck, a wild paper balloon,
+a bus with a telolet horn. Parking men appear when you leave, pak ogah direct the traffic, silver people, ondel-ondel and pocong earn their rice at the lights, and neighbours plant banana trees in the potholes.
+What you do is filmed: you gain **followers**, and each news card tells what really happened. Nobody is hit, no animal is hurt, and no real person, office, company or party is shown.
+
+- **New vehicles** at real size, without any maker's name or logo: fire engine with a water cannon (hold **H**), sound truck (**H** bass), tourist bus with a double front window and a telolet horn that uses up brake air, pickup, automatic scooter.
+  The taxi is a family van, because the big blue fleet retired its sedans in 2025. Nine of ten motorbikes are automatic scooters, as in the sales figures.
+- **Traffic**: jams in the morning and evening rush, motorbikes against the stream, whole families and high loads on one bike.
+- **New Year's Eve** every night: fireworks over the square around midnight.
+- **Settings > Graphics > Street events** sets it to Off, Some or Many.
+
+The events are in `src/ramai.js`, the missions in `src/heboh.js`, the beat bar and the rowing crew in `src/pacu.js`, the objects in `src/barang.js`. `node test/ramai.mjs` and `node test/misi.mjs heboh` play them.
+Left out on purpose: fresh tragedies with deaths, such as the unrest in Papua in December 2026. They are not a game.
+
+Sources, read on 1 January 2027:
+
+| Subject | What the game takes from it | Source |
+| --- | --- | --- |
+| Fire crews | 455 rescue jobs in Pekanbaru in four months, 214 snakes, rings, padlocks; 287 snakes in Tarakan in 2025 | [Riau](https://mediacenter.riau.go.id/read/96420/serba-bisa-damkar-pekanbaru-bantu-warga-lepas.html), [detik](https://www.detik.com/kalimantan/berita/d-8385890/damkar-tarakan-tangani-545-nonkebakaran-salah-satunya-lepas-cincin-jenazah), [Infosatu](https://infosatu.co/bukan-cuma-kebakaran-damkar-juga-evakuasi-ular-hingga-lepas-cincin-di-jari-warga/) |
+| Python, crocodile | 3 m python in a fruit stall in Ciamis; young crocodile in the Sidoarjo flood, December 2026 | [detik](https://www.detik.com/jabar/berita/d-8797604/lapak-buah-itu-berisi-sanca-3-meter), [detik](https://www.detik.com/jatim/berita/d-8818141/geger-buaya-muncul-saat-banjir-di-sidoarjo) |
+| Sound horeg | 120 dB standing, 85 dB driving, silent places; signs and fences taken down for the trucks | [detik](https://www.detik.com/jatim/berita/d-8053542/isi-lengkap-aturan-sound-horeg-di-jawa-timur), [GridOto](https://www.gridoto.com/read/224285124/se-sound-horeg-jawa-timur-keluar-truk-pengangkut-wajib-matikan-suara-di-enam-lokasi-berikut), [Jakarta Post](https://www.thejakartapost.com/culture/2024/11/21/it-might-get-loud-how-horeg-sound-systems-rock-east-java-and-beyond) |
+| "Tot tot wuk wuk" | Strobes and sirens of convoys frozen since September 2025, still banned in June 2026 | [detikOto](https://oto.detik.com/berita/d-8529082/sirene-tot-tot-wuk-wuk-buat-ngawal-masih-dilarang-cuma-boleh-buat-patroli-di-tol), [CNN Indonesia](https://www.cnnindonesia.com/nasional/20260601195338-20-1364256/korlantas-sebut-tot-tot-wuk-wuk-boleh-digunakan) |
+| "Rayap besi" | Footbridges stripped of their steel floor | [Suara](https://www.suara.com/news/2026/12/29/153016/pelat-pijakan-ludes-dicuri-jembatan-taman-semanggi-kini-tinggal-rangka), [RMOL](https://rmol.id/nusantara/read/2026/02/12/697086/polisi-ciduk-rayap-besi-jembatan-sunter), [Suara](https://www.suara.com/news/2026/01/27/082926/sisi-gelap-penjarahan-fasilitas-jakarta-antara-desakan-perut-urban-dan-lemahnya-sistem-pengawasan) |
+| School lunches | 72 pupils ill in Pondok Kelapa, 265 people in Pati, 162 in Sleman in 2026; 5 to 60 °C is the danger zone | [Kompas](https://megapolitan.kompas.com/read/2026/04/05/06145691/72-siswa-keracunan-usai-makan-mbg-dapur-sppg-pondok-kelapa-ditutup), [Espos](https://regional.espos.id/162-siswa-dan-guru-di-cangkringan-sleman-keracunan-mbg-pemkab-tutup-sppg-2266037), [WHO/PAHO](https://www.paho.org/sites/default/files/2021-06/5chaves-banner_ING.pdf) |
+| Telolet horn | Banned since March 2024, uses the brake air; horns taken off in West Bandung in December 2025 | [detikOto](https://oto.detik.com/berita/d-7251397/klakson-telolet-makan-korban-pemerintah-turun-tangan), [detik](https://www.detik.com/jabar/wisata/d-8277483/sudah-dilarang-bus-pariwisata-ke-lembang-masih-bandel-pakai-telolet) |
+| Pacu Jalur | 204 longboats at Tepian Narosa in August 2026; the roles on board | [InfoPublik](https://infopublik.id/kategori/nusantara/985131/tepian-narosa-kembali-bergemuruh-204-jalur-berebut-gelar-pacu-jalur-2026), [detikInet](https://inet.detik.com/cyberlife/d-7993277/pacu-jalur-viral-gerakan-anak-coki-jadi-tren-tiktok-global), [Akurat](https://www.akurat.co/nasional/1306238418/bocah-penari-pacu-jalur-mendunia-ternyata-ini-perannya-di-atas-sampan) |
+| Banana trees in potholes | Blora, Garum (Blitar) and Ngunut (Tulungagung) | [Republika](https://news.republika.co.id/berita/tg40vo377/protes-warga-randublatung-blora-jateng-rajin-bayar-pajak-tapi-jalan-tetap-rusak), [RRI](https://rri.co.id/malang/regional/2616431/jalan-rusak-garum-kembali-diprotes-perbaikan-segera-dimulai), [detik](https://www.detik.com/jatim/berita/d-8112324/jalan-rusak-parah-warga-ngunut-tulungagung-tanami-pohon-pisang) |
+| Debt collectors, snatchers | Taking a motorbike by force is a crime; a student chased her snatcher | [Metro TV](https://www.metrotvnews.com/read/K5nC7RZn-polisi-ancam-pidana-debt-collector-yang-rampas-motor-di-jalan), [detik](https://www.detik.com/jogja/berita/d-8351252/cerita-eviana-mahasiswi-jogja-sempat-overthinking-usai-kejar-tabrak-jambret) |
+| Parking men, pak ogah | Parking at minimarkets is free by rule; raids in 2026 | [detikOto](https://oto.detik.com/berita/d-8300938/diminta-bayar-parkir-liar-jangan-kasih-senyumin-aja/amp), [Metro TV](https://www.metrotvnews.com/read/NrWC833j-kerap-picu-kemacetan-pak-ogah-di-sawah-besar-terjaring-razia), [Metro TV](https://www.metrotvnews.com/read/NnjCW7Jp-pengamen-dan-pak-ogah-diangkut-satpol-pp-ke-panti-sosial) |
+| Street performers | Ondel-ondel and silver people in raids, ghost costumes in Bandung | [Kompas](https://megapolitan.kompas.com/read/2025/06/21/13301231/pemprov-dki-larang-ondel-ondel-dipakai-mengamen-perajin-mau-dikemanakan), [CNN Indonesia](https://www.cnnindonesia.com/nasional/20210324192456-20-621705/satpol-pp-razia-ondel-ondel-simbol-betawi-jangan-direndahkan), [West Java](https://jabarprov.go.id/en/berita/pemkot-bandung-perketat-pengawasan-cosplay-asia-afrika-demi-kenyamanan-wisatawan-23457) |
+| Floods in Jakarta | 79 neighbourhoods under water on 17 December 2026 | [Databoks](https://databoks.katadata.co.id/lingkungan/statistik/6b2353de1de81/79-rt-di-jakarta-terendam-banjir-17-desember-2026-pukul-0600-wib), [VIVA](https://www.viva.co.id/berita/metro/1950787-banjir-kiriman-ciliwung-terjang-jakarta-35-rt-terendam-hingga-ketinggian-140-cm) |
+| Paper balloons | 19 reports by pilots in the 2025 Lebaran season | [Metro TV](https://www.metrotvnews.com/read/KdZCjOzR-libur-lebaran-ditjen-hubud-terima-19-laporan-pilot-terganggu-balon-udara) |
+| Traffic | Bandung slowest of Indonesia; wrong-way motorbikes | [detikOto](https://oto.detik.com/berita/d-8318769/5-kota-termacet-di-indonesia-nomor-1-bukan-jakarta), [detikOto](https://oto.detik.com/foto-oto/d-8719309/aksi-menantang-maut-pemotor-lawan-arah-di-menteng) |
+| Vehicles | Van taxis, automatic scooters, pickups, double-glass buses, sound trucks too wide for the road | [Republika](https://ekonomi.republika.co.id/berita/th3e2m349/blue-bird-kini-100-persen-pakai-mpv-intip-peluang-gunakan-hybrid-untuk-armada-baru), [detikOto](https://oto.detik.com/motor/d-8303946/90-persen-motor-baru-terjual-di-indonesia-jenisnya-matic-ada-model-apa-saja), [detikOto](https://oto.detik.com/mobil/d-8441389/20-mobil-terlaris-maret-2026-tak-ada-byd-atto-1-gran-max-cs-jadi-raja), [detikOto](https://oto.detik.com/berita/d-6049919/bus-double-glass-bagus-dari-luar-tapi-tidak-nyaman-dari-dalam), [detikOto](https://oto.detik.com/kendaraan-niaga/d-8011870/truk-sound-horeg-meresahkan-pemerintah-perlu-tertibkan) |
+| New Year | Fireworks allowed again in Jakarta | [CNN Indonesia](https://www.cnnindonesia.com/nasional/20261201182938-20-1433810/pramono-izinkan-kembang-api-pada-perayaan-tahun-baru-2027) |
 
 ## Animals
 

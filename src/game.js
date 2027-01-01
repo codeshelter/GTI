@@ -1171,6 +1171,7 @@ const SPECS = {
   damkar: { name: 'Mobil Damkar', w: 2.3, l: 6.2, max: 34, acc: 9.5, grip: 7.5, turn: 1.8, hp: 320, trad: true, cabin: true, high: 2.6, cg: 1.0, seat: 2.3, cam: 11, livery: true, power: 'air' },
   horeg: { name: 'Truk Sound Horeg', w: 2.3, l: 6.2, max: 21, acc: 6, grip: 7, turn: 1.6, hp: 280, trad: true, cabin: true, high: 4, cg: 1.5, seat: 2.3, cam: 13, livery: true, power: 'bas' },
   bus: { name: 'Bus Pariwisata', w: 2.5, l: 12, max: 33, acc: 7, grip: 7.5, turn: 1.25, hp: 420, trad: true, cabin: true, high: 3.6, cg: 1.25, seat: 4.9, cam: 15, doorL: true, livery: true, power: 'angin' },
+  jalur: { name: 'Jalur', w: 1.35, l: 25, max: 12, acc: 0, grip: 1.2, turn: 0, hp: 900, noEngine: true, boat: true, trad: true, row: true, cam: 20 },      // the racing longboat: the crew is its engine (src/pacu.js)
 };
 for (const k of ['polisi', 'ambulans', 'taksi']) SPECS[k].livery = true;
 /* the circles two vehicles touch each other with: a long one gets more of them. far: how much further than a car it reaches */
@@ -1365,7 +1366,8 @@ function makeCarMesh(c, plain) {
   const s = c.spec, g = new THREE.Group(), ch = new THREE.Group(); g.rotation.order = 'YXZ'; g.add(ch); c.g = g; c.chassis = ch; ch.name = 'chassis';
   const add = (geo, mat, shadow = true, name = '') => { const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; m.name = name; ch.add(m); return m; };
   c.paint = []; c.door = null; c.legs = null; c.rider = null; c.body = null;
-  if (s.trad) {
+  if (s.row) c.wheels = [];
+  else if (s.trad) {
     const T = tradLib[s.key] || (tradLib[s.key] = buildTrad(s.key));
     if (T.paint) { c.body = add(T.paint, bodyMat(c.color), true, 'body'); c.paint.push(c.body); }
     add(T.fixed, kitMat, true, 'frame');
@@ -1819,7 +1821,7 @@ function carFx(c, dt) {
   const fx = Math.sin(c.h), fz = Math.cos(c.h), near = Math.abs(c.x - player.x) < 90 && Math.abs(c.z - player.z) < 90;
   if (!near) return;
   if ((c.slip || 0) > 5 && c.speed > 5 && Math.random() < dt * 40) puff(c.x - fx * 1.6 + mr(-0.7, 0.7), 0.25, c.z - fz * 1.6 + mr(-0.7, 0.7), mr(-0.5, 0.5), 0.7, mr(-0.5, 0.5), 1.1, 0.7, 3, 0.85, 0.85, 0.88, 0.3);
-  if (c.spec.boat) { if (c.speed > 2.5 && c.mode !== 'wreck' && Math.random() < dt * (12 + c.speed * 2)) { const k = Math.random() < 0.6 ? -c.spec.l * 0.55 - 1 : c.spec.l * 0.3, s = k > 0 ? mpick([-1, 1]) : mr(-0.3, 0.3), o = k > 0 ? 0.5 : 1; puff(c.x + fx * k + fz * s * o, SEA + 0.12, c.z + fz * k - fx * s * o, fz * s * 1.6, mr(0.4, 1.1), -fx * s * 1.6, 0.9, 0.35, 1.9, 0.95, 0.98, 1, 0.34); } }      // spray from the bow and the screw
+  if (c.spec.boat) { if (c.speed > 2.5 && c.mode !== 'wreck' && Math.random() < dt * (12 + c.speed * 2)) { const k = Math.random() < 0.6 ? -c.spec.l * 0.55 - 1 : c.spec.l * 0.3, s = k > 0 ? mpick([-1, 1]) : mr(-0.3, 0.3), o = k > 0 ? 0.5 : 1; puff(c.x + fx * k + fz * s * o, SEA + 0.12, c.z + fz * k - fx * s * o, fz * s * 1.6, mr(0.4, 1.1), -fx * s * 1.6, 0.9, c.spec.row ? 0.12 : 0.35, c.spec.row ? 0.6 : 1.9, 0.95, 0.98, 1, 0.34); } }      // spray from the bow and the screw
   else if (c.speed > 9 && !(c.spec.air && c.ay > groundY(c.x, c.z) + 4) && (Math.abs(c.x) > H + 9 || Math.abs(c.z) > H + 9) && Math.random() < dt * 30) puff(c.x - fx * 1.5, 0.3, c.z - fz * 1.5, mr(-1, 1), 1, mr(-1, 1), 1, 0.8, 3.4, 0.85, 0.76, 0.56, 0.35);
   const hx = c.x + fx * (c.spec.bike ? 0 : c.spec.l * 0.3), hz = c.z + fz * (c.spec.bike ? 0 : c.spec.l * 0.3);
   if (c.burnT > 0) {
@@ -1889,7 +1891,7 @@ function fresh(node, key, secs) {      // on a phone some texts show only for a 
 function touchMode() {      // which on-screen buttons make sense right now
   const c = player.car, w = player.wall, high = player.y > 3 && !player.air, gate = c && USE.some(u => u.kind === 'gate' && dist2(u.x, u.z, player.x, player.z) < 9);
   touch.update({ kind: c ? c.spec.air ? 'air' : 'car' : 'foot', run: !!state.autoRun, menu: state.paused || !state.started, map: bm.on,
-    show: { KeyF: c || state.hidden ? true : !state.dead && !!nearestCar(), KeyE: c ? gate || (/^(ambulans|damkar)$/.test(c.spec.key) && !job.m) || !!cerita.photo || ramai.dial : !state.hidden && (!!useTarget() || !!cerita.photo || !!cerita.dial || ramai.dial), KeyC: c ? true : !!(state.hidden || w || high || player.climbing), Space: !state.hidden },
+    show: { KeyF: c || state.hidden ? true : !state.dead && !!nearestCar(), KeyE: c ? gate || (/^(ambulans|damkar)$/.test(c.spec.key) && !job.m) || !!cerita.photo || ramai.dial || heboh.irama.on : !state.hidden && (!!useTarget() || !!cerita.photo || !!cerita.dial || ramai.dial), KeyC: c ? true : !!(state.hidden || w || high || player.climbing), Space: !state.hidden },
     names: c ? c.spec.bell ? { KeyH: 'BELL' } : c.spec.power ? { KeyH: { air: 'WATER', bas: 'BASS', angin: 'TELOLET' }[c.spec.power], ...(c.spec.power === 'air' && !job.m ? { KeyE: 'CALL' } : null) } : null : { KeyF: state.hidden ? 'COME OUT' : 'GET IN', KeyC: state.hidden ? 'COME OUT' : high || player.climbing ? 'DOWN' : 'HIDE', Space: w && w.h < 90 ? 'CLIMB' : 'JUMP' } });
 }
 function updateHUD() {
@@ -1914,7 +1916,7 @@ function updateHUD() {
   el.timer.textContent = job.m && job.m.t != null ? Math.max(0, Math.ceil(job.m.t)) + ' s' : '';
   let pr = ''; const signs = [];
   if (!state.dead) {
-    if (c) { if (c.burnT > 0) pr = 'It is going to blow! Press <b>F</b> to bail out'; else if (c.spec.key === 'ambulans' && !job.m) pr = 'Press <b>E</b> to take an ambulance call'; else if (c.spec.power) pr = ramai.prompt(); else if (c.spec.air) pr = c.spec.air === 'heli' ? '<b>Space</b> up · <b>C</b> down · <b>W S</b> forward / back · <b>A D</b> turn' : '<b>W</b> throttle · <b>Space</b> climb (needs speed) · <b>C</b> descend · <b>A D</b> turn'; }
+    if (c) { if (c.burnT > 0) pr = 'It is going to blow! Press <b>F</b> to bail out'; else if (c.spec.key === 'ambulans' && !job.m) pr = 'Press <b>E</b> to take an ambulance call'; else if (c.spec.power) pr = (heboh.irama.on ? '' : ramai.prompt()); else if (c.spec.air) pr = c.spec.air === 'heli' ? '<b>Space</b> up · <b>C</b> down · <b>W S</b> forward / back · <b>A D</b> turn' : '<b>W</b> throttle · <b>Space</b> climb (needs speed) · <b>C</b> descend · <b>A D</b> turn'; }
     else if (state.hidden) pr = 'Hiding inside. Press <b>C</b> to come out';
     else { const n = nearestCar(), w = player.wall, u = useTarget(); if (u || n) { if (u) signs.push(signOf(u)); if (n) signs.push({ code: 'KeyF', key: u ? 'F' : 'E', name: n.spec.name, act: n.mode === 'traffic' ? 'Take it' : n.spec.bike ? 'Ride' : n.spec.boat ? 'Board' : 'Get in', x: n.x, y: n.y + Math.min(2.6, n.spec.cab ? n.spec.cab + 1.5 : 1.9), z: n.z }); } else if (player.y > 3 && !player.air && !player.climbing) pr = 'Way down: step off the edge and hold <b>C</b> to climb down';
       else if (w && w.h < 90 && !player.climbing) pr = 'Hold <b>Space</b> to climb' + (!w.prop && w.h >= 3 && player.y < 0.5 ? ' · <b>C</b> to hide inside' : ''); }
@@ -2827,7 +2829,7 @@ function updateCars(dt) {
     if (c.mode === 'idle') continue;
     const d = dist2(c.x, c.z, player.x, player.z);
     c.g.visible = d < 330;
-    if (c.spec.air && !(c.sinkT > 0)) c.y = c.ay; else if (!c.spec.boat && !(c.sinkT > 0) && d < 220) wheels(c, dt, d); else c.y = lerp(c.y, groundY(c.x, c.z) + (c.spec.boat ? 0.1 + Math.sin(state.t * 1.7 + c.x) * 0.05 : c.sinkT > 0 ? -Math.min(1.3, c.sinkT * 0.7) : 0), Math.min(1, dt * (c.sinkT > 0 ? 3 : 12)));
+    if (c.spec.air && !(c.sinkT > 0)) c.y = c.ay; else if (!c.spec.boat && !(c.sinkT > 0) && d < 220) wheels(c, dt, d); else c.y = lerp(c.y, groundY(c.x, c.z) + (c.spec.row ? 0.25 + Math.sin(state.t * 1.7) * 0.02 : c.spec.boat ? 0.1 + Math.sin(state.t * 1.7 + c.x) * 0.05 : c.sinkT > 0 ? -Math.min(1.3, c.sinkT * 0.7) : 0), Math.min(1, dt * (c.sinkT > 0 ? 3 : 12)));
     c.g.position.set(c.x, c.y, c.z); c.g.rotation.y = c.h;
     animateCar(c, dt, d); if (c.roll3) lift(c);
     if (c.spec.animal && c.speed > 0.5 && d < 35 && c.mode !== 'wreck') { c.clopT = (c.clopT || 0) - c.speed * dt; if (c.clopT <= 0) { c.clopT = 1.1; sfx.clop(1 - d / 35); } }
@@ -3263,7 +3265,7 @@ const ramai = (() => {
   return createRamai({ scene, player, state, cars, peds, keys, sfx, puff, banner, alam, USE, roadC, P, RW, N, small: PHONE, job, level: () => opt.wild, gauge: cerita.gauge, makePerson: (...a) => makePerson(...a), anim: animPerson, ground: groundY, mesh: sceneMesh, makeCar, placeCar, hideCar, spawnOnRoad, spawnRoute, rupiah, zone: lifeZone, spot: spotIn, open: (x, z, r) => openAt(x, z, r) && cars.every(c => c.mode === 'idle' || Math.abs(c.x - x) > 9 || Math.abs(c.z - z) > 9 || dist2(c.x, c.z, x, z) > r + c.spec.cr + (c.spec.far || 0) * 0.5), offRoad, hurt, offence, calm, damageCar, thrownOff,
     tyres: () => state.unrest === 2 ? rakyat.tyres.filter(t => !(t.out > state.t)) : [], quench: t => { t.out = state.t + 240; t.g.visible = false; }, quiet: [at(6, 6, 'The hospital'), at(2, 6, 'The mosque')], busy: () => !!(misi.offer || misi.shown || misi.isOpen() || cerita.photo), startSide: m => { jobMarker.visible = false; sfx.pick(); job.m = m; openJob(m, null); } });
 })();
-const heboh = createHeboh({ ramai, cerita, HEBOH, scene, player, state, cars, peds, keys, sfx, puff, banner, alam, USE, roadC, P, RW, N, LANE, H, small: PHONE, ground: groundY, mesh: sceneMesh, makePerson: (...a) => makePerson(...a), anim: animPerson, makeCar, placeCar, hideCar, exitCar, rupiah, open: openAt, offRoad, hurt, calm, blockAt, decks, land: (x, z) => isLand(x, z), sea: SEA, knockPlayer, dot: (x, z) => dist2(x, z, player.x, player.z) });
+const heboh = createHeboh({ ramai, cerita, HEBOH, scene, player, state, cars, peds, keys, sfx, puff, banner, alam, USE, roadC, P, RW, N, LANE, H, small: PHONE, ground: groundY, mesh: sceneMesh, makePerson: (...a) => makePerson(...a), anim: animPerson, makeCar, placeCar, hideCar, exitCar, rupiah, open: openAt, offRoad, hurt, calm, blockAt, decks, land: (x, z) => isLand(x, z), sea: SEA, knockPlayer, people, job, enterCar, medal: t => misi.medals[t], wild: () => opt.wild > 0, words: t => touch.words(t), look: a => { camYaw = a; mouseIdle = 9; } });
 for (const k of heboh.camps) { CAMPS.push(k); k.marker = makeMarker(k.color, 3); k.marker.position.set(k.pos.x, groundY(k.pos.x, k.pos.z), k.pos.z); k.marker.visible = true; }
 const inKota = k => (x, z) => Math.abs(x - k.x) < KH && Math.abs(z - k.z) < KH, inJkt = (x, z) => Math.abs(x - JKT.x) < JKT.hx + 6 && Math.abs(z - JKT.z) < JKT.hz + 6;
 const misi = createMisi({ scene, player, state, small: PHONE, touch, sfx, rupiah, ground: (x, z) => surfaceAt(x, z, 2.5), clear: (x, z, r) => openAt(x, z, r) && offRoad(x, z, -1), makePerson: (...a) => makePerson(...a), anim: animPerson, me: () => who.kind, chapters, bright: () => 1, go: (pos, name) => { if (state.wanted || state.hunt) { banner('', 'Not while they are after you.', '#ff6b81', 2); return false; } if (job.m) { banner('', 'Finish this mission first.', '#ff6b81', 2); return false; } if (player.car) exitCar(true); return travel(pos, name); },
@@ -3274,7 +3276,7 @@ const misi = createMisi({ scene, player, state, small: PHONE, touch, sfx, rupiah
     ...KOTA.map(k => ({ key: k.key, inside: inKota(k), lines: () => k.routes.filter(r => r.drive).map(r => r.p) })), { key: 'nusa', inside: (x, z) => z > 1500, lines: () => nuWorld.roads.map(r => r.p) }] });
 function update(dt) {
   state.t += dt;
-  updateCars(dt); updatePlayer(dt); updatePeds(dt); updateLoose(dt); updateLamps(dt); updateWanted(dt); updateOfficers(dt); updateJob(dt); updateRimba(dt); updateCamps(dt); updateRakyat(dt); alam.step(dt); updateSignals(); updateKeepers(dt); ramai.update(dt); satwa.update(dt); cerita.goal = job.m && job.m.giver === 'laut' ? jobTarget() : null; cerita.update(dt, state.nightF || 0); misi.update(dt); for (const g of softMarkers) if (g.visible) g.userData.soft(); udara.update(dt, { night: state.nightF || 0, rain: alam.W.rain, hour: state.time, wind: { k: alam.W.wind, dir: alam.W.dir } }); updateMisc(dt);
+  updateCars(dt); updatePlayer(dt); updatePeds(dt); updateLoose(dt); updateLamps(dt); updateWanted(dt); updateOfficers(dt); updateJob(dt); updateRimba(dt); updateCamps(dt); updateRakyat(dt); alam.step(dt); updateSignals(); updateKeepers(dt); ramai.update(dt); heboh.update(dt); satwa.update(dt); cerita.goal = job.m && job.m.giver === 'laut' ? jobTarget() : null; cerita.update(dt, state.nightF || 0); misi.update(dt); for (const g of softMarkers) if (g.visible) g.userData.soft(); udara.update(dt, { night: state.nightF || 0, rain: alam.W.rain, hour: state.time, wind: { k: alam.W.wind, dir: alam.W.dir } }); updateMisc(dt);
   state.tick += dt; if (state.tick > 1) { state.tick = 0; housekeeping(); }
 }
 
@@ -3329,7 +3331,7 @@ window.addEventListener('keydown', e => {
   if (!state.started || state.paused) return;
   if (e.code === 'KeyP' || e.code === 'Tab' || (bm.on && e.code === 'Escape')) { e.preventDefault(); return toggleMap(); }
   if (bm.on) { if (e.code === 'Digit0') { bm.x = player.x; bm.z = player.z; } const n = TRAVEL.length; if (e.code === 'KeyQ') bm.sel = (bm.sel + n - 1) % n; if (e.code === 'KeyE') bm.sel = (bm.sel + 1) % n; const tv = /^Digit([1-9])$/.exec(e.code), go = tv ? tv[1] - 1 : e.code === 'Enter' || e.code === 'NumpadEnter' ? bm.sel : -1; goTravel(go); return; }
-  if (misi.key(e.code)) return; if (e.code === 'KeyE' && (cerita.press() || ramai.press() || cerita.snap())) return; if (e.code === 'KeyJ') return misi.toggle();
+  if (misi.key(e.code)) return; if (e.code === 'KeyE' && (cerita.press() || ramai.press() || heboh.press() || cerita.snap())) return; if (e.code === 'KeyJ') return misi.toggle();
   if (e.code === 'Escape') { if (skillEl.style.display !== 'none') return toggleSkills(false); return setPaused(true); }
   if (e.code === 'KeyV') { play.setLock(!play.lock); banner('', play.lock ? 'Camera locked behind you' : 'Camera free: drag to look around', '#fff', 2); }
   if (e.code === 'KeyC' && !player.car) toggleHide();
@@ -3375,11 +3377,12 @@ const SADDLE = {
   pedati: { side: 0, seat: [1.115, 0.04], hands: [[0.1, 1.25, 0.39], [-0.13, 1.22, 0.38]], feet: [[0.13, 0.7, 0.44], [-0.13, 0.7, 0.42]], lean: 0.1 },
   onthel: { side: 0, seat: [1.0, -0.325], hands: [[0.262, 1.075, 0.095], [-0.262, 1.075, 0.095]], feet: [[0.147, 0, 0.01], [-0.147, 0, 0.01]], lean: 0.1, pedals: 1 },
   perahu: { side: 0, seat: [0.465, -1.764], hands: [[0.17, 0.62, -1.444], [-0.2, 0.8, -1.984]], feet: [[0.15, 0.06, -1.264], [-0.15, 0.06, -1.244]], lean: 0.08, tiller: 1, twist: [0, -1.8] },
+  jalur: { side: 0, seat: [0.4, -10.85], hands: [[0.24, 0.72, -10.38], [-0.24, 0.72, -10.38]], feet: [[0.17, -0.15, -10.42], [-0.17, -0.15, -10.42]], lean: 0.16 },
   becak: { side: 0, seat: [1.085, -0.599], hands: [[0.402, 1.118, -0.309], [-0.402, 1.118, -0.309]], feet: [[0.14, 0, 0.106], [-0.14, 0, 0.106]], lean: 0.14, pedals: 1, pivot: -0.024 } };
 function updatePeople(dt) {
-  const pm = player.mesh, c = player.car, on = pm.body && c && SADDLE[c.spec.key] && c.coach && c.rider && !state.dead ? c : null;
+  const pm = player.mesh, c = player.car, on = pm.body && c && SADDLE[c.spec.key] && (c.coach && c.rider || c.spec.row) && !state.dead ? c : null;
   if (riding && riding !== on) { pm.g.rotation.set(0, player.h, 0); pm.mode = undefined; if (player.car) pm.g.visible = false; if (player.car === riding && riding.rider) riding.rider.visible = true; }
-  if (on) { on.rider.visible = false; pm.g.visible = true; on.g.updateMatrixWorld(); rideM.copy(on.chassis.matrixWorld); const q = SADDLE[on.spec.key]; pm.g.position.set(q.side, 0, 0).applyMatrix4(rideM); pm.g.quaternion.setFromRotationMatrix(rideM); pm.mode = 'ride'; pm.seat = q.seat; pm.hands = q.hands; pm.twist = q.twist; pm.feet = q.feet; pm.leanF = q.lean + Math.min(0.2, on.speed * 0.006);
+  if (on) { if (on.rider) on.rider.visible = false; pm.g.visible = true; on.g.updateMatrixWorld(); rideM.copy(on.chassis.matrixWorld); const q = SADDLE[on.spec.key]; pm.g.position.set(q.side, 0, 0).applyMatrix4(rideM); pm.g.quaternion.setFromRotationMatrix(rideM); pm.mode = 'ride'; pm.seat = q.seat; pm.hands = q.hands; pm.twist = q.twist; pm.feet = q.feet; pm.leanF = q.lean + Math.min(0.2, on.speed * 0.006);
     if (q.pedals) q.feet.forEach((f, i) => { const p = on.coach.pedals[i].position; f[1] = p.y + 0.014; f[2] = p.z - 0.07; });      // feet go round with the pedals
     if (q.tiller) { const j = on.coach.joint.motor, h = j.parent.position, a = j.rotation.y, x = -0.175, z = 0.90; q.hands[1] = [x * Math.cos(a) + z * Math.sin(a), 0.81, h.z + z * Math.cos(a) - x * Math.sin(a)]; }      // the right hand stays on the engine's handle
     if (q.pivot !== undefined) { const a = on.coach.front.rotation.y; q.grip ||= q.hands.map(h => [...h]); q.grip.forEach(([x, y, z], i) => { q.hands[i] = [x * Math.cos(a) + (z - q.pivot) * Math.sin(a), y, q.pivot + (z - q.pivot) * Math.cos(a) - x * Math.sin(a)]; }); } } riding = on;
