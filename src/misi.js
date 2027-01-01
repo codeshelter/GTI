@@ -76,6 +76,6 @@ export function createMisi(env) {
     const t = env.target(), to = t || (self.run ? null : self.pin); self.rute.update(dt, player.x, player.z, to, t ? '#ffd23f' : self.pin ? self.pin.css : '#35e0ff', !(player.car && player.car.spec.air) && player.y < 6, env.bright());
     self.far = !!(to && !self.rute.path && hypot(to.x - player.x, to.z - player.z) > 700);
   };
-  self.save = () => ({ m: { ...self.medals } }); self.load = v => { self.medals = {}; if (v && v.m) for (const k in v.m) if (TALK[k] || k === 'AMBULANS') self.medals[k] = max(0, min(3, v.m[k] | 0)); }; self.who = who; self.reset = () => { self.offer = null; self.run = null; self.close(); };
+  self.save = () => ({ m: { ...self.medals } }); self.load = v => { self.medals = {}; if (v && v.m) for (const k in v.m) if (TALK[k] || k === 'AMBULANS' || k === 'DAMKAR') self.medals[k] = max(0, min(3, v.m[k] | 0)); }; self.who = who; self.reset = () => { self.offer = null; self.run = null; self.close(); };
   void touch; return self;
 }

@@ -17,7 +17,7 @@ export function createAlam(D) {
   const sites = world.sites, cond = {}, helped = {}; for (const k in ISLANDS) cond[k] = ISLANDS[k][1];
   const W = { kind: 'cerah', rain: 0, cloud: 0.05, wind: 0.15, haze: 0, heat: 0.2, ash: 0, flash: 0, next: 100, bolt: 9, dir: 0.6, place: 'kirana', lock: false };
   const me = { mask: 0, thirst: 0, cough: 0, stall: 0, wet: 0, depth: 0 }, said = {}, say = (key, text, col = '#ffb347', secs = 4, cool = 30, big = '') => { if ((said[key] || 0) > state.t) return false; said[key] = state.t + cool; banner(big, text, col, secs); return true; };
-  const near = (x, z, r) => hyp(player.x - x, player.z - z) < r, inCab = () => player.car && !player.car.spec.bike && !player.car.spec.trad && !player.car.spec.boat, dead = () => !!state.dead;
+  const near = (x, z, r) => hyp(player.x - x, player.z - z) < r, inCab = () => player.car && !player.car.spec.bike && (!player.car.spec.trad || player.car.spec.cabin) && !player.car.spec.boat, dead = () => !!state.dead;
   const throwFrom = (x, z, v, up = 2.5) => { const dx = player.x - x, dz = player.z - z, l = hyp(dx, dz) || 1; if (!player.car) knockPlayer({ x: dx / l * v, y: up, z: dz / l * v }, { spin: Math.random() - 0.5 }); };
   const scatter = (x, z, r, v) => { for (const p of peds) if (p.st === 'walk' && p.m.g.visible) { const d = hyp(p.x - x, p.z - z); if (d < r * 0.35) knockPed(p, (p.x - x) / (d || 1) * v, (p.z - z) / (d || 1) * v, { up: 2 }); else if (d < r * 3) p.flee = 5; } };
 
@@ -292,7 +292,7 @@ export function createAlam(D) {
   /* engines hate water: called for every vehicle that drives itself through stepCar */
   function drive(c, thr, dt) {
     if (c.spec.air || c.spec.boat) return thr; if (W.rain > 0.2 && c.mode === 'player') c.wetRoad = true; const d = depth(c.x, c.z, 0); if (d < 0.08) { c.soak = Math.max(0, (c.soak || 0) - dt); if (c.stall > 0) { c.stall -= dt; return 0; } return thr; }
-    const drag = Math.exp(-d * 1.5 * dt); c.vx *= drag; c.vz *= drag; if (c.spec.noEngine || c.spec.trad) return thr * 0.7; const tall = c.spec.l > 6 ? 0.85 : c.spec.bike ? 0.34 : 0.46; if (c.mode !== 'player') return d > tall ? thr * 0.35 : thr * 0.75;
+    const drag = Math.exp(-d * 1.5 * dt); c.vx *= drag; c.vz *= drag; if (c.spec.noEngine || c.spec.trad && !c.spec.cabin) return thr * 0.7; const tall = c.spec.l > 6 ? 0.85 : c.spec.bike ? 0.34 : 0.46; if (c.mode !== 'player') return d > tall ? thr * 0.35 : thr * 0.75;
     if (d > tall) { c.soak = (c.soak || 0) + dt * (1 + c.speed * 0.12); if (c.soak > 4 && !(c.stall > 0)) { c.stall = 3.5; c.soak = 1.5; damageCar(c, 9); sfx.stall(); say('stall', 'Water in the engine: it stalled. Wait, push on, or walk.', '#5cc8ff', 3.5, 6); } } if (c.stall > 0) { c.stall -= dt; return 0; } return thr * 0.8;
   }
 
@@ -336,7 +336,7 @@ export function createAlam(D) {
   }
   function talk(p) { const isl = spot.island; return isl ? speak(p, isl, W.ash > 0.4 ? 'asap' : W.kind, state.time, depth(p.x, p.z, p.y) > 0.2, self.site && self.site.d < self.site.r + 14 ? SITE_SAY[self.site.type] : null) : null; }
   const todo = () => sites.filter(s => !(s.rest > 0));
-  const self = { show: 1, W, me, sites, cond, helped, patches, towns, quake, rocks, step, draw, sky, drive, depth, levelAt, crew, atPost, pace, stall, line, note, map, talk, set, strike, shake, build, begin, site: null, was: null,
+  const self = { show: 1, look: flame, W, me, sites, cond, helped, patches, towns, quake, rocks, step, draw, sky, drive, depth, levelAt, crew, atPost, pace, stall, line, note, map, talk, set, strike, shake, build, begin, site: null, was: null,
     get where() { return spot; }, get work() { return work; }, grip: () => 1 - W.rain * 0.3, brake: () => 1 - W.rain * 0.22, foot: () => (me.slow ?? 1) * (me.depth > 0.1 ? clamp(1 - me.depth * 0.62, 0.38, 1) : 1) * (me.thirst >= 85 ? 0.75 : 1), prompt: () => work ? `Working: ${work.s.jobs[work.i]} <b>${Math.min(99, Math.round(work.t / 3.2 * 100))}%</b>` : '',
     news() { const a = todo(), s = a[Math.random() * a.length | 0]; if (!s) return null; self.top = s; const [n, t] = headline([0, 0, 0, 0, 0, s.name, s.fact]); return `${n}. ${t}`; },
     goal() { const s = self.top && !(self.top.rest > 0) ? self.top : todo().reduce((a, b) => (b.d < a.d ? b : a), sites[0]), g = s.gate ?? 0; if (!s.built) build(s); const q = s.type === 'erupsi' ? s.r + 13 : s.r + 5; let at = freeSpot(s.x + Math.sin(s.gate ?? g) * q, s.z + Math.cos(s.gate ?? g) * q); self.top = null; return { x: at[0], z: at[1], look: (s.gate ?? g) + Math.PI, name: s.name }; },

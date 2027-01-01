@@ -87,6 +87,15 @@ export function createAudio() {
     spray: () => { N(1.3, 0.35, 'highpass', 4200, 0.7); N(0.9, 0.2, 'bandpass', 2600, 1, 0.5); },
     clop: v => { const k = Math.max(0.05, v); S(760, 420, 0.05, 0.13 * k, 'triangle'); N(0.03, 0.1 * k, 'bandpass', 1500, 3); S(700, 400, 0.05, 0.1 * k, 'triangle', 0.13); },
     bell: () => { for (const k of [0, 0.17]) { S(2100, 2100, 0.45, 0.1, 'sine', k, { hold: 0.02 }); S(3160, 3160, 0.25, 0.05, 'sine', k, { hold: 0.02 }); } },
+    water: v => { N(0.34, 0.2 * v, 'bandpass', 1900 + Math.random() * 500, 0.7); N(0.3, 0.12 * v, 'highpass', 5200, 0.6, 0.02); },
+    kick: v => { S(118, 38, 0.3, 0.85 * v, 'sine'); S(58, 44, 0.36, 0.4 * v, 'sine', 0.02); N(0.03, 0.12 * v, 'highpass', 3800, 0.8); },      // the bass of a sound truck
+    telolet: () => { [[659, 0.13], [784, 0.13], [1047, 0.2], [784, 0.13], [880, 0.13], [1047, 0.34]].reduce((t, [f, d]) => { for (const k of [1, 1.5]) S(f * k, f * k, d + 0.05, k > 1 ? 0.06 : 0.13, 'square', t, { lp: 3000, hold: 0.85 }); return t + d; }, 0); },      // our own little tune on an air horn
+    totot: v => { for (const t of [0, 0.19]) S(520, 520, 0.14, 0.2 * v, 'square', t, { lp: 2200, hold: 0.9 }); for (const t of [0.5, 0.82]) S(430, 1250, 0.28, 0.13 * v, 'sawtooth', t, { lp: 2600, hold: 0.8 }); },
+    nino: v => { S(960, 960, 0.48, 0.13 * v, 'triangle', 0, { hold: 0.9 }); S(720, 720, 0.5, 0.13 * v, 'triangle', 0.52, { hold: 0.9 }); },
+    prit: () => { for (const t of [0, 0.22]) { S(2350, 2420, 0.17, 0.09, 'square', t, { lp: 5200, hold: 0.8 }); N(0.16, 0.08, 'bandpass', 2700, 4, t); } },
+    notif: () => { S(1175, 1175, 0.12, 0.13, 'sine'); S(1568, 1568, 0.22, 0.13, 'sine', 0.11); },
+    pop: v => { N(0.05, 0.55 * v, 'highpass', 1500, 0.7); S(300, 80, 0.06, 0.3 * v, 'square'); },
+    gong: (v, note = 0) => { const f = 294 * 2 ** (note / 12); S(f, f * 0.995, 0.5, 0.2 * v, 'triangle'); S(f * 2.76, f * 2.7, 0.22, 0.07 * v, 'sine'); },
     ui: () => S(660, 880, 0.06, 0.1, 'square', 0, { lp: 2500 }),
     thunder: d => { const w = Math.min(3, d / 90), v = Math.max(0.12, 1 - d / 190); if (d < 40) { N(0.25, 0.7 * v, 'highpass', 1800, 0.6); N(0.5, 0.6 * v, 'bandpass', 700, 0.6); } N(3.2, 0.9 * v, 'lowpass', 190, 0.5, w); N(1.8, 0.5 * v, 'lowpass', 420, 0.5, w + 0.25); S(60, 30, 2.4, 0.35 * v, 'sine', w); },
     rumble: k => { const v = Math.max(0, Math.min(1.4, k)); N(1.5, 0.5 * v, 'lowpass', 140, 0.6); S(44, 30, 1.3, 0.3 * v, 'sine'); },

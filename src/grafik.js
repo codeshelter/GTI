@@ -28,7 +28,8 @@ export const GROUPS = [
     ['detail', 'People and vehicles', 'How near they show their finest shape. People always keep their real bodies.', ['Low', 'Medium', 'High'], 1],
     ['crowd', 'People on the street', 'How many people walk around.', ['Few', 'Some', 'Many'], 1],
     ['traffic', 'Traffic', 'How many vehicles drive around.', ['Few', 'Some', 'Many'], 1],
-    ['animals', 'Animals', 'Birds, cats, goats and wild animals. A mission always brings its own.', ['Off', 'Some', 'All'], 0]]],
+    ['animals', 'Animals', 'Birds, cats, goats and wild animals. A mission always brings its own.', ['Off', 'Some', 'All'], 0],
+    ['wild', 'Street events', 'Snatchers, sound trucks, pythons and everything else that breaks out around you.', ['Off', 'Some', 'Many'], 0]]],
   ['SCREEN', [
     ['bright', 'Brightness', '', ['Darker', 'Normal', 'Brighter', 'Very bright'], 0],
     ['wide', 'Width of view', 'Wider shows more at once.', ['Normal', 'Wide', 'Very wide'], 0],
@@ -38,10 +39,10 @@ const OPT = {}; for (const [, list] of GROUPS) for (const [key, name, hint, word
 const SCREEN = { fps: 2, bright: 1, wide: 0, shake: 1, show: 0 }, FPS = [30, 60, 0];      // what a ready-made set leaves alone
 const NAME = { min: 'lowest', fast: 'fast', mid: 'balanced', high: 'high', own: 'custom' };
 const SETS = {
-  min: { scale: 0.65, edge: 0, view: 0, shadow: 0, mirror: 0, ao: 0, glow: 0, film: 0, lamps: 0, street: 0, relief: 0, trees: 0, grass: 0, things: 0, weather: 1, puffs: 1, detail: 0, crowd: 0, traffic: 0, animals: 1 },
-  fast: { scale: 1, edge: 1, view: 1, shadow: 1, mirror: 0, ao: 0, glow: 0, film: 0, lamps: 1, street: 0, relief: 0, trees: 1, grass: 1, things: 1, weather: 1, puffs: 1, detail: 0, crowd: 1, traffic: 1, animals: 1 },
-  mid: { scale: 1.25, edge: 1, view: 2, shadow: 2, mirror: 0, ao: 0, glow: 0, film: 0, lamps: 2, street: 1, relief: 1, trees: 2, grass: 2, things: 2, weather: 2, puffs: 2, detail: 1, crowd: 2, traffic: 2, animals: 2 },
-  high: { scale: 1.5, edge: 1, view: 2, shadow: 3, mirror: 2, ao: 2, glow: 1, film: 1, lamps: 2, street: 2, relief: 1, trees: 2, grass: 2, things: 2, weather: 2, puffs: 2, detail: 2, crowd: 2, traffic: 2, animals: 2 } };
+  min: { scale: 0.65, edge: 0, view: 0, shadow: 0, mirror: 0, ao: 0, glow: 0, film: 0, lamps: 0, street: 0, relief: 0, trees: 0, grass: 0, things: 0, weather: 1, puffs: 1, detail: 0, crowd: 0, traffic: 0, animals: 1, wild: 1 },
+  fast: { scale: 1, edge: 1, view: 1, shadow: 1, mirror: 0, ao: 0, glow: 0, film: 0, lamps: 1, street: 0, relief: 0, trees: 1, grass: 1, things: 1, weather: 1, puffs: 1, detail: 0, crowd: 1, traffic: 1, animals: 1, wild: 1 },
+  mid: { scale: 1.25, edge: 1, view: 2, shadow: 2, mirror: 0, ao: 0, glow: 0, film: 0, lamps: 2, street: 1, relief: 1, trees: 2, grass: 2, things: 2, weather: 2, puffs: 2, detail: 1, crowd: 2, traffic: 2, animals: 2, wild: 2 },
+  high: { scale: 1.5, edge: 1, view: 2, shadow: 3, mirror: 2, ao: 2, glow: 1, film: 1, lamps: 2, street: 2, relief: 1, trees: 2, grass: 2, things: 2, weather: 2, puffs: 2, detail: 2, crowd: 2, traffic: 2, animals: 2, wild: 2 } };
 /* Auto starts fast: a smooth game comes before a rich picture, and who wants more chooses it. This goes next when the device still cannot keep up; each step only lowers */
 const FIRST = 'fast', STEPS = [{ scale: 0.85, grass: 0 }, { trees: 0, things: 0, view: 0 }, { shadow: 0, scale: 0.75, crowd: 0, traffic: 0 }, 'min'];
 /* how much the picture would miss it: the test gives up cheap looks for expensive ones last */

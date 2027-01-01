@@ -25,6 +25,9 @@ import { createTouch } from './touch.js';
 import { Fall, riseFrom, G } from './fall.js';
 import { createLoose } from './loose.js';
 import * as B from './benda.js';
+import * as barang from './barang.js';
+import { createRamai } from './ramai.js';
+import { createHeboh } from './heboh.js';
 import { createMisi } from './misi.js';
 import { createCerita } from './cerita.js';
 import { BOOK, TALK as SAYS } from './naskah.js';
@@ -181,6 +184,7 @@ scene.add(stars);
 /* ------------------------------------------------------------ world builder */
 const tulisan = createTulisan({ small: PHONE });      // painted words on carts, gates and signs
 const batches = {};
+const decks = [];      // walkways in the air: { x, z, hx, hz, y, gap(x, z) }
 const plainMat = real(new THREE.MeshStandardMaterial({ vertexColors: true })), movingMat = real(new THREE.MeshStandardMaterial({ vertexColors: true }), { moving: true });
 let atStart = false; const startPlain = { runs: [], lots: [], trees: [], instances: [], plants: [], set: null };      // the plain shapes that step aside for the detailed streets around the start
 function pushGeo(name, g) { if (name !== 'sign') g.deleteAttribute('uv'); if (atStart) g.userData.atStart = true; (batches[name] || (batches[name] = [])).push(g); }
@@ -447,7 +451,9 @@ const seaMat = (() => {      // the sea: a tileable map of wave slopes from many
 {
   const asphalt = new THREE.Mesh(new THREE.PlaneGeometry(2 * H + RW, 2 * H + RW), real(new THREE.MeshStandardMaterial({ color: 0x5a5b5f, roughness: 1 }), { kind: 'aspal' }));
   rng.skip(65634); asphalt.rotation.x = -Math.PI / 2; asphalt.receiveShadow = true; scene.add(asphalt);
-  const sand = new THREE.Mesh(new THREE.BoxGeometry(2 * BOUND + 10, 2, 2 * BOUND + 10), real(new THREE.MeshStandardMaterial({ color: 0xdcc9a0, roughness: 1 }), { kind: 'pasir' }));
+  // the beach goes round the city, not under it: two big sheets two centimetres apart showed through each other from some sides
+  const inner = H + RW / 2 - 1, outer = BOUND + 5, rim = (outer - inner) / 2, at = (outer + inner) / 2, frame = [[2 * outer, 2 * rim, 0, -at], [2 * outer, 2 * rim, 0, at], [2 * rim, 2 * inner, -at, 0], [2 * rim, 2 * inner, at, 0]].map(([w, d, x, z]) => new THREE.BoxGeometry(w, 2, d).translate(x, 0, z));
+  const sand = new THREE.Mesh(mergeGeometries(frame), real(new THREE.MeshStandardMaterial({ color: 0xdcc9a0, roughness: 1 }), { kind: 'pasir' }));
   rng.skip(65536); sand.position.y = -1.02; sand.receiveShadow = true; scene.add(sand);
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), seaMat);
   sea.rotation.x = -Math.PI / 2; sea.position.y = -0.45; scene.add(sea);
@@ -1051,6 +1057,7 @@ const hitOut = { nx: 0, nz: 0, impact: 0 };
 function surfaceAt(x, z, y) {      // what a foot or a skid at height y would stand on: the ground, or a roof / treetop / post below it
   let g = groundY(x, z);
   for (const b of cells[cellIndex(x, z)]) { const m = b.prop ? 0.5 : 0.05, t = b.h + 0.15; if (b.h < 90 && t > g && t <= y + 0.6 && x > b.minX - m && x < b.maxX + m && z > b.minZ - m && z < b.maxZ + m) g = t; }
+  for (const d of decks) if (d.y > g && d.y <= y + 0.6 && Math.abs(x - d.x) < d.hx && Math.abs(z - d.z) < d.hz && !d.gap(x, z)) g = d.y;
   return g;
 }
 function wallNear(x, z, y, reach, eps = 0.6) {  // something taller than the player right beside them
@@ -1157,12 +1164,20 @@ const SPECS = {
   perahu: { name: 'Perahu Ketinting', era: 'perahu nelayan', w: 1.5, l: 6.5, max: 19, acc: 7, grip: 1.8, turn: 1.5, hp: 150, trad: true, boat: true, pitchHi: true },
   heli: { name: 'Helikopter', w: 2.2, l: 7, max: 46, acc: 15, grip: 3, turn: 1.7, hp: 160, trad: true, air: 'heli' },
   pesawat: { name: 'Pesawat Perintis', w: 2.4, l: 8, max: 62, acc: 12, grip: 6, turn: 1.6, hp: 140, trad: true, air: 'plane' },
-  truk: { name: 'Truk Kayu', w: 2.3, l: 7.2, max: 24, acc: 6, grip: 7, turn: 1.7, hp: 260, trad: true },
+  truk: { name: 'Truk Kayu', w: 2.3, l: 7.2, max: 24, acc: 6, grip: 7, turn: 1.7, hp: 260, trad: true, cabin: true },
   motor: { name: 'Motor Bebek', w: 0.7, l: 1.9, max: 48, acc: 17, grip: 8, turn: 2.7, hp: 50, bike: true },
+  matic: { name: 'Motor Matic', w: 0.7, l: 1.9, max: 44, acc: 15, grip: 8, turn: 2.8, hp: 50, bike: true },
+  pikap: { name: 'Pikap Bak', w: 1.7, l: 4.1, max: 38, acc: 10.5, grip: 6.5, turn: 2.1, hp: 130, trad: true, cabin: true, high: 1.85, cg: 0.66, seat: 0.9 },
+  damkar: { name: 'Mobil Damkar', w: 2.3, l: 6.2, max: 34, acc: 9.5, grip: 7.5, turn: 1.8, hp: 320, trad: true, cabin: true, high: 2.6, cg: 1.0, seat: 2.3, cam: 11, livery: true, power: 'air' },
+  horeg: { name: 'Truk Sound Horeg', w: 2.3, l: 6.2, max: 21, acc: 6, grip: 7, turn: 1.6, hp: 280, trad: true, cabin: true, high: 4, cg: 1.5, seat: 2.3, cam: 13, livery: true, power: 'bas' },
+  bus: { name: 'Bus Pariwisata', w: 2.5, l: 12, max: 33, acc: 7, grip: 7.5, turn: 1.25, hp: 420, trad: true, cabin: true, high: 3.6, cg: 1.25, seat: 4.9, cam: 15, doorL: true, livery: true, power: 'angin' },
 };
+for (const k of ['polisi', 'ambulans', 'taksi']) SPECS[k].livery = true;
+/* the circles two vehicles touch each other with: a long one gets more of them. far: how much further than a car it reaches */
+function reach(s) { s.cr = s.w / 2 + 0.1; const e = s.l / 2 - s.w / 2 - 0.05, n = s.l > 5.8 && !s.air ? Math.ceil(2 * e / (s.w * 1.1)) : 1; s.offs = Array.from({ length: n + 1 }, (_, k) => e - 2 * e * k / n); s.far = Math.max(0, s.l / 2 - 2.8); }
 for (const k in SPECS) {
   const s = SPECS[k]; s.key = k;
-  if (s.bike) { s.cr = 0.65; s.offs = [0]; } else { s.cr = s.w / 2 + 0.1; s.offs = [s.l / 2 - s.w / 2 - 0.05, -(s.l / 2 - s.w / 2 - 0.05)]; }
+  if (s.bike) { s.cr = 0.65; s.offs = [0]; s.far = 0; } else reach(s);
 }
 const CAR_COLS = [0xd7263d, 0xf5f5f5, 0x2b2d42, 0x9aa5b1, 0x1e6fd9, 0x0f5f4a, 0x8a1c1c, 0xcfcfcf, 0x4a4a4a];
 const ANGKOT_COLS = [0x1e9be0, 0x2fae4e, 0xe8552d, 0xf2c230];
@@ -1173,7 +1188,7 @@ const glassMat = new THREE.MeshStandardMaterial({ color: 0x0a1016, metalness: 0.
 const tyreMat = new THREE.MeshStandardMaterial({ color: 0x101114, roughness: 0.95 }), charMat = new THREE.MeshStandardMaterial({ color: 0x0c0c0c, roughness: 1 });
 const rimMat = new THREE.MeshStandardMaterial({ color: 0xc4c8cf, metalness: 1, roughness: 0.28 });
 const headMat = new THREE.MeshBasicMaterial({ color: 0xbbbbbb }), tailMat = new THREE.MeshBasicMaterial({ color: 0x7a1010 });
-const redMat = new THREE.MeshBasicMaterial({ color: 0xff2222 }), blueMat = new THREE.MeshBasicMaterial({ color: 0x2255ff });
+const redMat = new THREE.MeshBasicMaterial({ color: 0xff2222 }), blueMat = new THREE.MeshBasicMaterial({ color: 0x2255ff }), partyMat = [new THREE.MeshBasicMaterial({ color: 0xff40d0 }), new THREE.MeshBasicMaterial({ color: 0x30e0ff })], OJOL = 0x128a3c;      // party: the rings of light on the sound truck; ojol: a rider's green jacket
 const fireMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 1.8, 0.3) });
 const WHEEL = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 12); WHEEL.rotateZ(Math.PI / 2);
 const PROF = {
@@ -1310,6 +1325,16 @@ function buildTrad(key) {
     for (const [x, y] of [[-0.66, 1.37], [0, 1.37], [0.66, 1.37], [-0.33, 1.94], [0.33, 1.94]]) K.p(0.64, 4.7, 0.64, x, y, -1.0, x ? '#8b5e3c' : '#7a5231', HP);
     for (const sx of [-1, 1]) for (const z of [1.2, -1.0, -3.2]) K.b(0.09, 1.35, 0.09, sx * 1.08, 1.7, z, '#3a3a3a');
     for (const sx of [-1, 1]) K.wheel(sx * 1.0, 2.5, 0.5, 1, 'car').wheel(sx * 1.0, -1.7, 0.5, 0, 'car').wheel(sx * 1.0, -2.85, 0.5, 0, 'car');
+  } else if (key === 'pikap' || key === 'damkar' || key === 'horeg') {
+    const small = key === 'pikap', w = small ? 1.6 : 2.15, f = small ? 1.3 : 2.35, r = small ? 0.29 : 0.42, t = small ? -0.75 : -0.95, d = small ? 2.5 : 4.3;
+    K.to = 'paint'; K.b(w, small ? 1.25 : 1.5, small ? 1.45 : 1.5, 0, small ? 1.1 : 1.4, f, W); if (!small) K.b(w, key === 'damkar' ? 1.5 : 0.4, d, 0, key === 'damkar' ? 1.6 : 0.95, t, W);
+    K.to = 'fixed'; K.b(w * 0.8, 0.2, d + 1.6, 0, r + 0.18, 0, dk).b(w * 0.86, small ? 0.5 : 0.6, 0.06, 0, small ? 1.4 : 1.75, f + (small ? 0.73 : 0.76), '#101820'); for (const sx of [-1, 1]) K.s(0.24, 0.2, 0.1, sx * w * 0.36, small ? 0.75 : 0.95, f + (small ? 0.73 : 0.77), '#fff3c0').b(0.24, 0.13, 0.06, sx * w * 0.4, 0.8, t - d / 2 - 0.03, '#b01818');
+    if (small) { K.b(w, 0.06, d, 0, 0.72, t, '#e8e8e4').b(w, 0.4, 0.05, 0, 0.92, t - d / 2, '#e8e8e4'); for (const sx of [-1, 1]) K.b(0.05, 0.4, d, sx * w / 2, 0.92, t, '#e8e8e4'); }
+    if (key === 'damkar') { for (const sx of [-1, 1]) K.b(0.03, 0.28, d, sx * (w / 2 + 0.01), 1.5, t, '#f4f4f0').b(0.08, 0.08, d * 0.9, sx * 0.4, 2.45, t, '#c9ced4'); K.b(0.5, 0.14, 0.3, 0, 2.25, f, '#2255ff'); }
+    if (key === 'horeg') for (let y = 0; y < 3; y++) for (let x = -1; x < 2; x++) { K.b(0.68, 0.92, d * 0.8, x * 0.71, 1.65 + y * 0.95, t, y % 2 ? '#1c1c1f' : '#26262b'); for (const sz of [-1, 1]) K.p(0.56, 0.06, 0.56, x * 0.71, 1.65 + y * 0.95, t + sz * d * 0.41, x ? '#c9a227' : '#7a4fd0', HP); }
+    for (const sx of [-1, 1]) K.wheel(sx * (w / 2 - 0.12), f - (small ? 0.15 : 0.1), r, 1, 'car').wheel(sx * (w / 2 - 0.12), small ? -1.1 : -1.5, r, 0, 'car');
+  } else if (key === 'bus') {
+    K.to = 'paint'; K.b(2.5, 1.35, 12, 0, 1.1, 0, W).b(2.5, 0.5, 12, 0, 3.25, 0, W); K.to = 'fixed'; K.b(2.46, 1.2, 11.9, 0, 2.4, 0, '#14181e').b(2.53, 0.14, 11.6, 0, 1.72, 0, '#f4f4f0').b(2.2, 0.2, 11, 0, 0.45, 0, dk); for (const sx of [-1, 1]) K.s(0.3, 0.24, 0.1, sx * 0.9, 0.95, 6.0, '#fff3c0').b(0.24, 0.6, 0.06, sx * 1.05, 1.2, -6.02, '#b01818').wheel(sx * 1.08, 3.26, 0.48, 1, 'car').wheel(sx * 1.08, -2.68, 0.48, 0, 'car');
   } else {   // bentor
     K.to = 'paint'; K.b(1.2, 0.5, 1.15, 0, 0.72, 0.95, W).b(1.2, 0.6, 0.08, 0, 1.22, 0.42, W).b(1.28, 0.06, 2.0, 0, 1.85, 0.45, W).p(0.38, 1.0, 0.4, 0, 0.72, -0.85, W, HP);
     K.to = 'fixed'; K.b(1.05, 0.12, 0.6, 0, 1.02, 0.95, '#1f4e79').b(0.34, 0.12, 0.7, 0, 0.98, -0.95, '#1c1c1f').b(0.75, 0.05, 0.05, 0, 1.25, -0.25, '#333333').b(0.06, 0.6, 0.06, 0, 0.95, -0.3, '#333333');
@@ -1323,7 +1348,7 @@ function buildTrad(key) {
   const zc = (zMin + zMax) / 2, sp = SPECS[key];
   for (const k in K.lists) for (const g of K.lists[k]) g.translate(0, 0, -zc);
   K.wheels.forEach(w => { w[1] -= zc; }); K.legs.forEach(l => { l[2] -= zc; });
-  sp.l = zMax - zMin; if (!sp.bike) sp.offs = [sp.l / 2 - sp.w / 2 - 0.05, -(sp.l / 2 - sp.w / 2 - 0.05)];
+  sp.l = zMax - zMin; if (!sp.bike) reach(sp);
   const m = list => list.length ? mergeGeometries(list) : null;
   return { paint: m(K.lists.paint), fixed: m(K.lists.fixed), rider: m(K.lists.rider), wheels: K.wheels, legs: K.legs, zc };
 }
@@ -1515,12 +1540,12 @@ function obbWorld(c) {
 const cars = [];
 function makeCar(type, color, role) {
   const c = { spec: SPECS[type], color, role, mode: 'idle', x: 0, z: 0, h: 0, vx: 0, vz: 0, vF: 0, speed: 0, steer: 0, hp: SPECS[type].hp,
-    ay: 0, vy: 0, airT: 0, roll3: 0, spinV: 0, tilt: 0, tiltV: 0, overT: 0, lean: 0, thump: 0, wp: [], ni: 0, nj: 0, dx: 0, dz: 1, blockT: 0, ignoreT: 0, stuckT: 0, revT: 0, burnT: 0, hitCD: 0, y: 0, abandoned: false, home: null, temp: false, coach: null, shirt: 0 };      // same fields on every vehicle: browsers are much quicker with that
+    ay: 0, vy: 0, airT: 0, roll3: 0, spinV: 0, tilt: 0, tiltV: 0, overT: 0, lean: 0, thump: 0, wp: [], ni: 0, nj: 0, dx: 0, dz: 1, blockT: 0, ignoreT: 0, stuckT: 0, revT: 0, burnT: 0, hitCD: 0, y: 0, abandoned: false, home: null, temp: false, coach: null, shirt: 0, off: 0, offW: 0, passT: 0, rush: 0, seek: false, slow: 1, wrong: false, contra: false, seg: null, cargo: null, pax: null, extra: null };      // same fields on every vehicle: browsers are much quicker with that
   makeCarMesh(c); c.g.visible = false; cars.push(c); return c;      // shown once it is placed
 }
 function placeCar(c, x, z, h, mode) {
   c.x = x; c.z = z; c.h = h; c.vx = c.vz = 0; c.vF = c.speed = 0; c.mode = mode; c.hp = c.spec.hp; c.burnT = 0; c.wp.length = 0;
-  c.blockT = c.ignoreT = c.stuckT = c.revT = 0; c.abandoned = false; c.broken = false; c.sunk = false; c.sinkT = 0; c.ay = groundY(x, z); c.vy = 0; c.doorT = 0; c.holdT = 0; c.airT = c.roll3 = c.spinV = c.tilt = c.tiltV = c.overT = c.lean = c.thump = 0; c.g.rotation.x = c.g.rotation.z = 0; c.g.visible = true; c.fire.visible = false;
+  c.blockT = c.ignoreT = c.stuckT = c.revT = 0; c.abandoned = false; c.broken = false; c.sunk = false; c.sinkT = 0; c.ay = groundY(x, z); c.vy = 0; c.doorT = 0; c.holdT = 0; c.airT = c.roll3 = c.spinV = c.tilt = c.tiltV = c.overT = c.lean = c.thump = 0; c.off = c.passT = 0; c.contra = false; c.seg = null; c.g.rotation.x = c.g.rotation.z = 0; c.g.visible = true; c.fire.visible = false;
   c.g.traverse(m => { if (m.isMesh && m !== c.fire) m.material = m.userData.mat; });
   if (c.rider) c.rider.visible = mode === 'traffic' || mode === 'chase';
   c.y = groundY(x, z); c.g.position.set(x, c.y, z); c.g.rotation.y = h;
@@ -1546,7 +1571,7 @@ function spawnOnRoad(c, mode, minD, maxD = 1e9) {
     if (!validNode(ni + d[0], nj + d[1])) continue;
     const f = mr(14, 50), x = roadC(ni) + d[0] * f + d[1] * LANE, z = roadC(nj) + d[1] * f - d[0] * LANE;
     const pd = dist2(x, z, player.x, player.z);
-    if (pd < minD || pd > maxD) continue;
+    if (pd < minD || pd > maxD || (maxD < 200 && t < 70 && inView(x, z, 150))) continue;
     if (cars.some(o => o !== c && o.mode !== 'idle' && dist2(o.x, o.z, x, z) < 9)) continue;
     placeCar(c, x, z, Math.atan2(d[0], d[1]), mode);
     c.ni = ni + d[0]; c.nj = nj + d[1]; c.dx = d[0]; c.dz = d[1];
@@ -1578,7 +1603,7 @@ function stepCar(c, thr, steer, brake, hb, dt) {
   thr = alam.drive(c, thr, dt); const pk = c.mode === 'player' ? 1 + 0.06 * skill.setir : 1;
   if (thr > 0) vF += thr * sp.acc * pk * dt * Math.max(0, 1 - vF / (sp.max * pk));
   else if (thr < 0) vF += thr * sp.acc * 0.6 * dt * Math.max(0, 1 + vF / (sp.max * 0.35));
-  if (brake > 0) { const d = brake * 24 * alam.brake() * dt; vF = Math.abs(vF) <= d ? 0 : vF - Math.sign(vF) * d; }
+  if (brake > 0) { const d = brake * 24 * alam.brake() * (c.mode === 'player' ? ramai.brake(c) : 1) * dt; vF = Math.abs(vF) <= d ? 0 : vF - Math.sign(vF) * d; }
   vF -= vF * (thr === 0 ? 0.5 : 0.1) * dt;
   if (hb) { const d = 9 * dt; vF = Math.abs(vF) <= d ? 0 : vF - Math.sign(vF) * d; }
   c.slip = Math.abs(vS); vS *= Math.exp(-(hb ? 1.6 : sp.grip * alam.grip()) * dt);
@@ -1628,12 +1653,15 @@ player.mesh.g.rotation.order = 'YXZ';
 let camYaw = Math.PI / 2, camPitch = 0.28, camDist = 6, mouseIdle = 9, play = null, pausedAt = 0;      // play: how the game is controlled (src/play.js)
 
 // population
-const trafficMix = ['motor', 'motor', 'motor', 'motor', 'motor', 'sedan', 'sedan', 'sedan', 'angkot', 'angkot', 'angkot', 'taksi', 'sport'];
+// two wheels lead, and nine in ten of them are automatic scooters; small pickups sell as well as family cars (2025 and 2026 sales, see README)
+const trafficMix = ['matic', 'matic', 'matic', 'motor', 'matic', 'sedan', 'pikap', 'sedan', 'angkot', 'matic', 'angkot', 'taksi', 'sport'];
 const TRAD_COLS = [0xd7263d, 0x1e6fd9, 0xf4b942, 0x1b998b, 0xe8552d, 0x2fae4e];
-const colorFor = t => t === 'onthel' ? mpick([0x0c0d0e, 0x0c0d0e, 0x0c0d0e, 0x10261c, 0x3a0d10, 0x101c38]) : SPECS[t].trad ? mpick(TRAD_COLS) : t === 'motor' ? mpick(MOTOR_COLS) : t === 'angkot' ? mpick(ANGKOT_COLS) : t === 'taksi' ? 0x2f7fd6 : t === 'polisi' || t === 'ambulans' ? 0xf2f2f2 : mpick(CAR_COLS);
+const LIVERY = { damkar: 0xc4161c, horeg: 0x5b21a6, bus: 0x1f55ad }, PIKAP_COLS = [0xf1f1ee, 0xf1f1ee, 0x17181b, 0xb9bdc2, 0x7a1d22], MATIC_COLS = [0x17181b, 0x17181b, 0xb3191f, 0xf1f1ee, 0x1f4f9c, 0x7c8087, 0x3b2b24];
+const colorFor = t => LIVERY[t] ? LIVERY[t] : t === 'pikap' ? mpick(PIKAP_COLS) : t === 'matic' ? mpick(MATIC_COLS) : t === 'onthel' ? mpick([0x0c0d0e, 0x0c0d0e, 0x0c0d0e, 0x10261c, 0x3a0d10, 0x101c38]) : SPECS[t].trad ? mpick(TRAD_COLS) : t === 'motor' ? mpick(MOTOR_COLS) : t === 'angkot' ? mpick(ANGKOT_COLS) : t === 'taksi' ? 0x2f7fd6 : t === 'polisi' || t === 'ambulans' ? 0xf2f2f2 : mpick(CAR_COLS);
 for (let k = 0; k < 46; k++) { const t = trafficMix[k % trafficMix.length]; makeCar(t, colorFor(t), 'traffic'); }
 for (const t of ['becak', 'becak', 'becak', 'onthel', 'onthel', 'onthel', 'delman', 'delman', 'bemo', 'bemo', 'bentor', 'bentor', 'pedati']) makeCar(t, colorFor(t), 'traffic');
 for (let k = 0; k < 3; k++) makeCar('polisi', 0xf2f2f2, 'traffic');
+for (let k = 0; k < 2; k++) makeCar('bus', LIVERY.bus, 'traffic');
 const copPool = []; for (let k = 0; k < 4; k++) copPool.push(makeCar('polisi', 0xf2f2f2, 'cop'));
 const missionCar = makeCar('sport', 0xff3fa4, 'mission');
 const logTruck = makeCar('truk', 0xe8a020, 'rimba'), blackCar = makeCar('sedan', 0x15151a, 'camp'), superCar = makeCar('sport', 0xf4c20d, 'camp');
@@ -1646,8 +1674,20 @@ for (const k of [0, 1]) setPaint(addParked('motor', POST.x - 3 + k * 2.2, RZ + 1
 [['heli', -70, H + 24, 0], ['pesawat', 64, H + 24, Math.PI / 2], ['heli', POST.x + 26, RZ + 11, 0], ['heli', 668, 26, 0]].forEach(([t, x, z, h]) => setPaint(addParked(t, x, z, h), t === 'heli' ? 0xf2f2f2 : 0xe8552d));   // aircraft
 for (const [t, x, z, h] of civicPark) addParked(t, x, z, h);
 { const b = blocks.find(q => q.type === 'rs'); addParked('ambulans', b.cx + 9, b.cz + 17.5, Math.PI / 2); }
+/* the fire station, the yard of the sound truck with the school kitchen beside it, a footbridge over the street, and a tourist bus at the terminal */
+const HEBOH = (() => {
+  const f = blockAt(6, 1), y = blockAt(7, 7), t = blockAt(1, 5), put = (key, make, x, z) => addThing(once(key, make, 500), x, 0.17, z), F = { x: f.cx - 12, z: f.cz }, Y = { x: y.cx - 13, z: y.cz - 2 }, K = { x: y.cx + 12.5, z: y.cz - 2 }, J = { x: roadC(5), z: roadC(2) + 30, y: 5.55, hx: 12, hz: 1.05, gone: new Set() };
+  put('posdamkar', barang.posDamkar, F.x, F.z); addCollider(F.x, F.z - 4.5, 9.8, 0.4, 4.3); for (const s of [-4.8, 4.8]) addCollider(F.x + s, F.z, 0.4, 9, 4.3); addCollider(F.x + 0.9, F.z + 4.5, 0.4, 0.4, 4.3); addCollider(F.x + 2.9, F.z - 4, 3.6, 0.8, 1.2);
+  put('gudanghoreg', barang.gudangHoreg, Y.x, Y.z); addCollider(Y.x - 1.4, Y.z - 1.5, 3.6, 0.8, 2.1); addCollider(Y.x + 1.9, Y.z - 1.2, 1, 1, 1.05); addCollider(Y.x + 2.6, Y.z + 0.8, 0.9, 1.3, 0.8);
+  put('dapur', barang.dapur, K.x, K.z); addCollider(K.x, K.z - 1.7, 8, 0.8, 0.9); addCollider(K.x - 1.9, K.z + 1.6, 4.3, 0.7, 0.8);
+  addThing(once('jpo', barang.jpo, 500), J.x, 0.15, J.z); for (const s of [-1, 1]) { for (let k = 0; k < 12; k++) addCollider(J.x + s * 11.2, J.z + 1.36 + k * 0.62, 1.6, 0.62, 5.4 - 0.45 * k); addCollider(J.x + s * 10.5, J.z, 0.5, 1.9, 4.6); }
+  const plates = new THREE.Mesh(barang.lantai(), plainMat); plates.position.set(J.x, 0.15, J.z); plates.castShadow = plates.receiveShadow = true; scene.add(plates); J.at = k => ({ x: J.x - 11.25 + (k >> 1) * 1.5, z: J.z + (k % 2 ? 0.5 : -0.5) }); J.redo = () => { plates.geometry.dispose(); plates.geometry = barang.lantai(J.gone); };
+  J.gap = (px, pz) => { if (!J.gone.size) return false; const u = px - J.x + 12, c = Math.floor(u / 1.5), e = u - c * 1.5; return e > 0.12 && e < 1.38 && Math.abs(pz - J.z) > 0.08 && J.gone.has(c * 2 + (pz > J.z ? 1 : 0)); }; decks.push(J);
+  const P0 = { damkar: addParked('damkar', F.x - 1.95, F.z + 0.9, 0), horeg: addParked('horeg', Y.x + 0.5, Y.z + 9, Math.PI / 2), pikap: addParked('pikap', K.x - 1, K.z + 8, Math.PI / 2), bus: addParked('bus', t.cx - 9, t.cz + 5, Math.PI / 2) };
+  return { fire: F, yard: Y, kitchen: K, jpo: J, park: P0, take: [[F.x, F.z, 7.5], [Y.x, Y.z, 6], [K.x, K.z, 6.5], [J.x - 11, J.z + 4, 5], [J.x + 11, J.z + 4, 5]] };
+})();
 for (const [t, x, z, h] of nuFleet) { const c = addParked(t, x, z, h); if (t === 'heli') setPaint(c, 0xf2f2f2); }      // Nusantara: a helicopter, a boat and two vehicles at every mission post
-{ const jr = mulberry32(88), T = ['sedan', 'sedan', 'motor', 'motor', 'angkot', 'taksi', 'bemo', 'becak', 'bentor', 'sport']; let n = 0;      // Jakarta: vehicles parked along the real streets, a helicopter by Monas, a boat at the bridge
+{ const jr = mulberry32(88), T = ['sedan', 'pikap', 'matic', 'motor', 'angkot', 'taksi', 'bemo', 'becak', 'bentor', 'matic']; let n = 0;      // Jakarta: vehicles parked along the real streets, a helicopter by Monas, a boat at the bridge
   for (const [x, z, h] of jPark) { if (n >= 42 || !cells[cellIndex(x, z)].every(b => x < b.minX - 2.6 || x > b.maxX + 2.6 || z < b.minZ - 2.6 || z > b.maxZ + 2.6)) continue; addParked(T[Math.floor(jr() * T.length)], x, z, h); n++; }
   for (const k of KOTA) { let c = 0; for (const [x, z, h] of k.park) { if (c >= 12 || Math.abs(x - k.x) > KH - 8 || Math.abs(z - k.z) > KH - 8 || !k.free(x, z, 2.6)) continue; addParked(T[Math.floor(jr() * T.length)], x, z, h); c++; }
     addParked('motor', k.arr.x - 2.2, k.arr.z + 2.5, 0); let hp = null; for (let r = 20; r < 300 && !hp; r += 10) for (let a = 0; a < 6.28 && !hp; a += 0.35) { const x = k.arr.x + Math.sin(a) * r, z = k.arr.z + Math.cos(a) * r; if (Math.abs(x - k.x) < KH - 12 && Math.abs(z - k.z) < KH - 12 && k.free(x, z, 7.5)) hp = [x, z]; }
@@ -1660,7 +1700,7 @@ for (const [t, s, d] of [['motor', 21, 1], ['motor', 22.2, 1], ['angkot', 58, -1
 [['becak', 12], ['onthel', 18], ['bentor', 24], ['bemo', 30], ['delman', 38], ['pedati', 47]].forEach(([t, z]) => addParked(t, roadC(4) + 6.7, roadC(4) + z, 0));   // heritage line-up beside the alun-alun
 for (let k = 0; k < 16; k++) {
   const i = Math.floor(rr(0, N + 1)), j = Math.floor(rr(0, N)), vert = rng() < 0.5, s = rng() < 0.5 ? 1 : -1, t = roadC(j) + rr(20, 56);
-  const type = pick(['sedan', 'motor', 'motor', 'angkot', 'sedan', 'sport']);
+  const type = pick(['sedan', 'motor', 'matic', 'angkot', 'pikap', 'sport']);
   if (vert) addParked(type, roadC(i) + s * 6.7, t, s > 0 ? 0 : Math.PI); else addParked(type, t, roadC(i) + s * 6.7, s > 0 ? -Math.PI / 2 : Math.PI / 2);
 }
 for (const b of parkirBlocks) for (let k = 0; k < 5; k++) {
@@ -1712,12 +1752,13 @@ function pedCorner(p, k) {
   const b = p.b, o = p.off, kk = ((k % 4) + 4) % 4;
   return [(kk === 0 || kk === 3) ? b.x0 + o : b.x1 - o, kk < 2 ? b.z0 + o : b.z1 - o];
 }
-function spawnPed(p, minD) {
+const inView = (x, z, far) => { const dx = x - camera.position.x, dz = z - camera.position.z, d = Math.hypot(dx, dz); if (d > far) return false; const e = camera.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1; return (-dx * e[8] - dz * e[10]) / (l * d) > 0.45; };      // could the player see something appear here?
+function spawnPed(p, minD, maxD) {
   for (let t = 0; t < 40; t++) {
-    const b = mpick(blocks); if (dist2(b.cx, b.cz, player.x, player.z) < minD) continue;
+    const b = mpick(blocks), bd = dist2(b.cx, b.cz, player.x, player.z); if (bd < minD || bd > maxD + 40) continue;
     p.b = b; p.k = Math.floor(Math.random() * 4); p.dir = Math.random() < 0.5 ? 1 : -1;
     const a = pedCorner(p, p.k), c = pedCorner(p, p.k - p.dir), f = Math.random();
-    p.x = lerp(c[0], a[0], f); p.z = lerp(c[1], a[1], f); break;
+    p.x = lerp(c[0], a[0], f); p.z = lerp(c[1], a[1], f); if (maxD && t < 36 && (dist2(p.x, p.z, player.x, player.z) > maxD || dist2(p.x, p.z, player.x, player.z) < 30 || inView(p.x, p.z, 90))) continue; break;
   }
   p.st = 'walk'; p.y = 0.15; p.flee = 0; upright(p.m); p.m.g.visible = true;
 }
@@ -1832,6 +1873,7 @@ function drawMap() {
   for (const k of cars) if (k.mode === 'chase') dot(tm(k.x, k.z, false), (state.t * 4 | 0) % 2 ? '#ff3344' : '#3366ff', 4);
   if (misi.rute.path) { const p = misi.rute.path; c.strokeStyle = job.m ? '#ffd23f' : misi.pin ? misi.pin.css : '#35e0ff'; c.lineWidth = 4; c.lineJoin = 'round'; c.beginPath(); for (let i = 0; i < p.length; i++) { let x = (p[i][0] - player.x) * zoom, y = (p[i][1] - player.z) * zoom; [x, y] = [R + x * ca - y * sa, R + x * sa + y * ca]; i ? c.lineTo(x, y) : c.moveTo(x, y); if (Math.hypot(x - R, y - R) > R * 1.6) break; } c.stroke(); }
   if (job.spot && !job.m) dot(tm(job.spot.x, job.spot.z, true), '#35e0ff', 6);
+  { const e = job.m ? null : ramai.dot(); if (e) dot(tm(e.x, e.z, true), (state.t * 3 | 0) % 2 ? '#ffd23f' : '#ff6b57', 6.5); }
   if (!job.m) { for (const k of [{ pos: POST, css: '#9dff5a' }, ...CAMPS]) if (!(k.lock && k.lock())) { const d = dist2(k.pos.x, k.pos.z, player.x, player.z); if (d < 420) dot(tm(k.pos.x, k.pos.z, true), k.css, d < 200 ? 5 : 3.5); } if (misi.pin) dot(tm(misi.pin.x, misi.pin.z, true), misi.pin.css, 7); }
   if (job.m) { const t = jobTarget(); if (t) dot(tm(t.x, t.z, true), '#ffd23f', 6); }
   const n = tm(player.x, player.z - 1000, true); c.fillStyle = '#fff'; c.font = 'bold 13px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('U', n[0], n[1]);
@@ -1847,8 +1889,8 @@ function fresh(node, key, secs) {      // on a phone some texts show only for a 
 function touchMode() {      // which on-screen buttons make sense right now
   const c = player.car, w = player.wall, high = player.y > 3 && !player.air, gate = c && USE.some(u => u.kind === 'gate' && dist2(u.x, u.z, player.x, player.z) < 9);
   touch.update({ kind: c ? c.spec.air ? 'air' : 'car' : 'foot', run: !!state.autoRun, menu: state.paused || !state.started, map: bm.on,
-    show: { KeyF: c || state.hidden ? true : !state.dead && !!nearestCar(), KeyE: c ? gate || (c.spec.key === 'ambulans' && !job.m) || !!cerita.photo : !state.hidden && (!!useTarget() || !!cerita.photo || !!cerita.dial), KeyC: c ? true : !!(state.hidden || w || high || player.climbing), Space: !state.hidden },
-    names: c ? c.spec.bell ? { KeyH: 'BELL' } : null : { KeyF: state.hidden ? 'COME OUT' : 'GET IN', KeyC: state.hidden ? 'COME OUT' : high || player.climbing ? 'DOWN' : 'HIDE', Space: w && w.h < 90 ? 'CLIMB' : 'JUMP' } });
+    show: { KeyF: c || state.hidden ? true : !state.dead && !!nearestCar(), KeyE: c ? gate || (/^(ambulans|damkar)$/.test(c.spec.key) && !job.m) || !!cerita.photo || ramai.dial : !state.hidden && (!!useTarget() || !!cerita.photo || !!cerita.dial || ramai.dial), KeyC: c ? true : !!(state.hidden || w || high || player.climbing), Space: !state.hidden },
+    names: c ? c.spec.bell ? { KeyH: 'BELL' } : c.spec.power ? { KeyH: { air: 'WATER', bas: 'BASS', angin: 'TELOLET' }[c.spec.power], ...(c.spec.power === 'air' && !job.m ? { KeyE: 'CALL' } : null) } : null : { KeyF: state.hidden ? 'COME OUT' : 'GET IN', KeyC: state.hidden ? 'COME OUT' : high || player.climbing ? 'DOWN' : 'HIDE', Space: w && w.h < 90 ? 'CLIMB' : 'JUMP' } });
 }
 function updateHUD() {
   el.cash.textContent = rupiah(state.cash);
@@ -1864,15 +1906,15 @@ function updateHUD() {
   el.speed.innerHTML = c ? Math.round(c.speed * 3.6) + '<small>km/j</small>' : '';
   const small = touch.on || touch.phone;
   el.carname.textContent = c && small ? c.spec.air ? Math.round(c.ay - groundY(c.x, c.z)) + ' m up' : '' : c ? c.spec.name + (c.spec.air ? ' · ' + Math.round(c.ay - groundY(c.x, c.z)) + ' m' : c.spec.era ? ' · ' + c.spec.era : '') : touch.on ? '' : (state.autoRun ? 'RUN MODE ON · X = walk' : 'WALK · hold Shift or press X to run');
-  el.tokens.textContent = `◆ ${state.tokens}/${tokens.length}  ·  jobs ${state.jobs}  ·  rimba ${rimba.stage}  ·  kayu ${CAMPS[0].stage}  ·  korupsi ${CAMPS[1].stage}  ·  ♥ ${state.rep}  ·  amarah ${Math.round(state.anger)}%  ·  pajak ${(state.tax * 100).toFixed(1)}%`;
+  el.tokens.textContent = `◆ ${state.tokens}/${tokens.length}  ·  jobs ${state.jobs}  ·  rimba ${rimba.stage}  ·  kayu ${CAMPS[0].stage}  ·  korupsi ${CAMPS[1].stage}  ·  ♥ ${state.rep}  ·  amarah ${Math.round(state.anger)}%  ·  pajak ${(state.tax * 100).toFixed(1)}%${ramai.line()}`;
   el.radio.textContent = '♪ ' + audio.stationName() + (small ? '' : '  [R next · T game/live]'); fresh(el.radio, audio.stationName(), 5);
-  touchMode(); const read = fresh(el.job, job.m ? job.m.title + job.m.step : alam.site ? alam.site.key : '', 9) || el.job.classList.contains('open');
-  el.job.innerHTML = small && !read ? `<span style="color:#ffd23f">${job.m ? job.m.title : alam.site ? alam.site.name : 'Find a job'}</span> ▸` : touch.words(job.m ? `<span style="color:#ffd23f">${job.m.title}</span><br>${job.m.steps[job.m.step].text}${stepNote()}${misi.note()}${misi.far && !(player.car && player.car.spec.air) ? '<br><span style="opacity:.8;font-size:.8em;font-weight:400">Far away: press <b>1</b> for the map to travel, or fly.</span>' : ''}` : alam.note() || `${misi.pin ? `The arrows lead to <span style="color:${misi.pin.css}">${misi.pin.name}</span>.` : 'Follow the <span style="color:#35e0ff">blue light</span> to find a job.'} <span style="opacity:.75;font-weight:400">${small ? 'Somebody waits beside every light on the map. <b>☰</b> then <b>MISSIONS</b> opens the mission book with everything there is to do. Tap the small map to travel to the islands and the other cities.' : '<b>6</b> opens the mission book, <b>1</b> the map.'}</span>`);
+  touchMode(); const ev = job.m ? null : ramai.ev, read = fresh(el.job, job.m ? job.m.title + job.m.step : ev ? ev.name : alam.site ? alam.site.key : '', 9) || el.job.classList.contains('open');
+  el.job.innerHTML = small && !read ? `<span style="color:#ffd23f">${job.m ? job.m.title : ev ? ev.name : alam.site ? alam.site.name : 'Find a job'}</span> ▸` : touch.words(job.m ? `<span style="color:#ffd23f">${job.m.title}</span><br>${job.m.steps[job.m.step].text}${stepNote()}${misi.note()}${misi.far && !(player.car && player.car.spec.air) ? '<br><span style="opacity:.8;font-size:.8em;font-weight:400">Far away: press <b>1</b> for the map to travel, or fly.</span>' : ''}` : ramai.note() || alam.note() || `${misi.pin ? `The arrows lead to <span style="color:${misi.pin.css}">${misi.pin.name}</span>.` : 'Follow the <span style="color:#35e0ff">blue light</span> to find a job.'} <span style="opacity:.75;font-weight:400">${small ? 'Somebody waits beside every light on the map. <b>☰</b> then <b>MISSIONS</b> opens the mission book with everything there is to do. Tap the small map to travel to the islands and the other cities.' : '<b>6</b> opens the mission book, <b>1</b> the map.'}</span>`);
   el.alam.textContent = alam.line();
   el.timer.textContent = job.m && job.m.t != null ? Math.max(0, Math.ceil(job.m.t)) + ' s' : '';
   let pr = ''; const signs = [];
   if (!state.dead) {
-    if (c) { if (c.burnT > 0) pr = 'It is going to blow! Press <b>F</b> to bail out'; else if (c.spec.key === 'ambulans' && !job.m) pr = 'Press <b>E</b> to take an ambulance call'; else if (c.spec.air) pr = c.spec.air === 'heli' ? '<b>Space</b> up · <b>C</b> down · <b>W S</b> forward / back · <b>A D</b> turn' : '<b>W</b> throttle · <b>Space</b> climb (needs speed) · <b>C</b> descend · <b>A D</b> turn'; }
+    if (c) { if (c.burnT > 0) pr = 'It is going to blow! Press <b>F</b> to bail out'; else if (c.spec.key === 'ambulans' && !job.m) pr = 'Press <b>E</b> to take an ambulance call'; else if (c.spec.power) pr = ramai.prompt(); else if (c.spec.air) pr = c.spec.air === 'heli' ? '<b>Space</b> up · <b>C</b> down · <b>W S</b> forward / back · <b>A D</b> turn' : '<b>W</b> throttle · <b>Space</b> climb (needs speed) · <b>C</b> descend · <b>A D</b> turn'; }
     else if (state.hidden) pr = 'Hiding inside. Press <b>C</b> to come out';
     else { const n = nearestCar(), w = player.wall, u = useTarget(); if (u || n) { if (u) signs.push(signOf(u)); if (n) signs.push({ code: 'KeyF', key: u ? 'F' : 'E', name: n.spec.name, act: n.mode === 'traffic' ? 'Take it' : n.spec.bike ? 'Ride' : n.spec.boat ? 'Board' : 'Get in', x: n.x, y: n.y + Math.min(2.6, n.spec.cab ? n.spec.cab + 1.5 : 1.9), z: n.z }); } else if (player.y > 3 && !player.air && !player.climbing) pr = 'Way down: step off the edge and hold <b>C</b> to climb down';
       else if (w && w.h < 90 && !player.climbing) pr = 'Hold <b>Space</b> to climb' + (!w.prop && w.h >= 3 && player.y < 0.5 ? ' · <b>C</b> to hide inside' : ''); }
@@ -2263,7 +2305,7 @@ function updateRakyat(dt) {
   if (lv !== state.unrest) { if (lv > state.unrest) banner(lv === 2 ? 'KERUSUHAN' : 'UNJUK RASA', lv === 2 ? 'Anger has boiled over: tyres are burning at the crossroads. Calm it by winning for the people.' : 'A protest is growing at Alun-Alun Kirana.', '#ffb347', 5); state.unrest = lv; }
   const show = lv >= 1 && Math.abs(player.x - rakyat.posko.x) < 170 && Math.abs(player.z - rakyat.posko.z) < 170; state.chant = (state.chant || 0) + dt * 6;
   rakyat.crowd.forEach((m, k) => { m.g.visible = show; if (show) { animPerson(m, 0, 0); m.g.position.y = groundY(m.g.position.x, m.g.position.z) + Math.max(0, Math.sin(state.chant + k * 1.7)) * 0.12; } });
-  for (const t of rakyat.tyres) { t.g.visible = lv === 2; if (lv !== 2) continue; const d = dist2(t.x, t.z, player.x, player.z); if (d > 160) continue; t.f.scale.setScalar(0.85 + Math.random() * 0.4);
+  for (const t of rakyat.tyres) { t.g.visible = lv === 2 && !(t.out > state.t); if (!t.g.visible) continue; const d = dist2(t.x, t.z, player.x, player.z); if (d > 160) continue; t.f.scale.setScalar(0.85 + Math.random() * 0.4);
     if (Math.random() < dt * 5) puff(t.x + mr(-0.5, 0.5), 1.6, t.z + mr(-0.5, 0.5), mr(-0.4, 0.4), mr(2, 3.5), mr(-0.4, 0.4), 2.4, 1, 5, 0.12, 0.12, 0.12, 0.5, false); if (d < 2.3 && !player.car) hurt(18 * dt); }
 }
 function calm(n) { state.anger = clamp(state.anger - n, 0, 100); }
@@ -2350,8 +2392,8 @@ function crime(n, floor) {
   if (state.wanted > before) sfx.star();
 }
 function onCarImpact(a, b, v) {
-  for (const c of [a, b]) if (c.spec.bike && v > 7 && (c.mode === 'traffic' || c.mode === 'chase')) spill(c, v);
-  if (v > 4) { damageCar(a, (v - 4) * 2.2); damageCar(b, (v - 4) * 2.2); }
+  for (const c of [a, b]) if (c.spec.bike && v > (a === player.car || b === player.car || a.rush || b.rush || a.mode === 'chase' || b.mode === 'chase' ? 7 : 12) && (c.mode === 'traffic' || c.mode === 'chase')) spill(c, v);
+  if (v > 4) { const k = a === player.car || b === player.car ? 2.2 : 0.6; damageCar(a, (v - 4) * k); damageCar(b, (v - 4) * k); }
   const pc = player.car;
   if (pc === a || pc === b) {
     const o = pc === a ? b : a;
@@ -2401,7 +2443,7 @@ function updateOfficers(dt) {
   let grab = false, minD = 1e9;
   for (const o of officers) { if (!o.on) continue;
     if (o.st === 'down' || o.st === 'up') { lying(o, dt); if (o.st === 'down' && o.t > o.stay && !o.m.fall.awake) getUp(o, o.m); active--; continue; }
-    for (const c of cars) if (c.speed > 6 && c.mode !== 'idle' && Math.abs(c.x - o.x) < 5 && Math.abs(c.z - o.z) < 5 && Math.abs(c.y - o.y) < 1.4 && c.spec.offs.some(k => dist2(c.x + Math.sin(c.h) * k, c.z + Math.cos(c.h) * k, o.x, o.z) < c.spec.cr + 0.35)) { knockPed(o, c.vx * 0.9, c.vz * 0.9, { low: 0.4 }); o.climb = false; if (c === player.car) offence('Hitting an officer', 1); break; }
+    for (const c of cars) if (c.speed > 6 && c.mode !== 'idle' && Math.abs(c.x - o.x) < 5 + c.spec.far && Math.abs(c.z - o.z) < 5 + c.spec.far && Math.abs(c.y - o.y) < 1.4 && c.spec.offs.some(k => dist2(c.x + Math.sin(c.h) * k, c.z + Math.cos(c.h) * k, o.x, o.z) < c.spec.cr + 0.35)) { knockPed(o, c.vx * 0.9, c.vz * 0.9, { low: 0.4 }); o.climb = false; if (c === player.car) offence('Hitting an officer', 1); break; }
     if (o.st === 'down') continue;
     const tx = state.seenX, tz = state.seenZ, ty = hid ? 0 : player.y, dx = tx - o.x, dz = tz - o.z, d = Math.hypot(dx, dz), pd = dist2(o.x, o.z, player.x, player.z);
     if (pd > 140 || (pc && pc.speed > 12 && pd > 60)) { o.on = false; o.m.g.visible = false; continue; }
@@ -2514,13 +2556,13 @@ function nearestCar() {
   let best = null, bd = 3.6;
   for (const c of cars) {
     if (c.mode === 'idle' || c.mode === 'wreck' || c.mode === 'player') continue;      // every working vehicle can be taken
-    if (c.burnT > 0 || c.speed > 14 || Math.abs(c.y - player.y) > 2.2) continue;
-    const d = dist2(c.x, c.z, player.x, player.z) - (c.spec.bike ? 0 : 0.8); if (d < bd) { bd = d; best = c; }
+    if (c.locked || c.burnT > 0 || c.speed > 14 || Math.abs(c.y - player.y) > 2.2) continue;
+    const k = c.spec.far && !c.spec.air ? clamp((player.x - c.x) * Math.sin(c.h) + (player.z - c.z) * Math.cos(c.h), -c.spec.l / 2 + 1, c.spec.l / 2 - 1) : 0, d = dist2(c.x + Math.sin(c.h) * k, c.z + Math.cos(c.h) * k, player.x, player.z) - (c.spec.bike ? 0 : 0.8); if (d < bd) { bd = d; best = c; }
   }
   return best;
 }
 function doorAnchor(c) {        // driver's side is the right, as in Indonesia; the plane's captain sits on the left
-  const fx = Math.sin(c.h), fz = Math.cos(c.h), side = (c.spec.w / 2 + 0.75) * (c.coach && c.spec.air === 'plane' ? -1 : 1), az = c.spec.bike || c.spec.trad ? 0 : c.spec.l * 0.08;
+  const fx = Math.sin(c.h), fz = Math.cos(c.h), side = (c.spec.w / 2 + 0.75) * (c.coach && c.spec.air === 'plane' || c.spec.doorL ? -1 : 1), az = c.spec.seat || (c.spec.bike || c.spec.trad ? 0 : c.spec.l * 0.08);
   return [c.x - fz * side + fx * az, c.z + fx * side + fz * az];
 }
 function tryEnter(c) {
@@ -2580,34 +2622,38 @@ function aiDrive(c, dt, depth = 0) {
         const d = chooseDir(c.ni, c.nj, 9, 9, player.x, player.z);
         c.wp.push(exitPt(c.ni, c.nj, d[0], d[1])); c.ni += d[0]; c.nj += d[1]; c.wp.push([roadC(c.ni), roadC(c.nj)]);
       } else {
-        const d = chooseDir(c.ni, c.nj, c.dx, c.dz);
+        const d = c.seek ? chooseDir(c.ni, c.nj, c.dx, c.dz, player.x, player.z) : chooseDir(c.ni, c.nj, c.dx, c.dz);
         c.wp.push(exitPt(c.ni, c.nj, d[0], d[1])); c.ni += d[0]; c.nj += d[1]; c.dx = d[0]; c.dz = d[1];
         c.wp.push(approachPt(c.ni, c.nj, d[0], d[1]));
       }
     }
     [tx, tz] = c.wp[0];
     if (dist2(c.x, c.z, tx, tz) < (chase ? 7 : 3.2)) { c.wp.shift(); if (chase && c.wp.length === 0 && depth < 4) return aiDrive(c, dt, depth + 1); if (c.wp.length) [tx, tz] = c.wp[0]; }
-    want = chase ? 40 : Math.min(c.spec.max * 0.8, c.spec.bike ? 15 : 13);
-    c.waits = false; if (!chase && !c.rt && c.wp.length === 1) { const d = dist2(c.x, c.z, tx, tz); if (d < 26 && d > 3.3 && mustWait(c.ni, c.nj, c.dx)) { want = d < 5.4 ? 0 : Math.min(want, 2 + (d - 5.4) * 0.75); c.waits = want < 2; } }
+    want = chase ? 40 : c.rush || Math.min(c.spec.max * 0.8, c.spec.bike ? 15 : 13) * c.slow * (jam && !c.spec.bike ? 0.72 : 1); if (macet && !chase && !c.rush && !c.spec.bike && inQueue(c)) want = Math.min(want, 2.6 + 2.4 * Math.sin(state.t * 0.4 + (c.dx ? c.x : c.z) * 0.05));      // stop, a little further, stop
+    c.waits = false; if (!chase && !c.rush && !c.rt && c.wp.length === 1) { const d = c.off ? Math.abs(c.dx ? tx - c.x : tz - c.z) : dist2(c.x, c.z, tx, tz); if (d < 26 && d > 3.3 && mustWait(c.ni, c.nj, c.dx)) { want = d < 5.4 ? 0 : Math.min(want, 2 + (d - 5.4) * 0.75); c.waits = want < 2 ? 1 : 0; } }
+    if (!chase && !c.rt && (c.spec.bike || c.rush) && c.wp.length === 1) { const q = weave(c, dt); if (q) [tx, tz] = q; } else if (c.off) c.off = c.passT = 0;
   }
   const fx = Math.sin(c.h), fz = Math.cos(c.h);
   const err = wrapA(Math.atan2(tx - c.x, tz - c.z) - c.h);
   let steer = clamp(err * 2.5, -1, 1);
-  if (Math.abs(err) > 0.35) want = Math.min(want, chase ? 13 : 6);
+  if (Math.abs(err) > 0.35) want = Math.min(want, chase ? 13 : c.rush > 8 ? 8 : 6);
   if (c.burnT > 0) want = 0;
   if (c.holdT > 0) { c.holdT -= dt; want = 0; }
   // obstacle awareness
   if (!chase && c.ignoreT <= 0) {
-    const look = 6 + c.speed * 0.9; let blocked = false, lead = null, gap = 1e9;
+    const look = 6 + c.spec.far + c.speed * 0.9, turns = !c.rt && (c.wp.length > 1 || Math.abs(steer) > 0.3); let blocked = false, lead = null, gap = 1e9; c.no ??= cars.indexOf(c); c.turns = turns;
     for (const o of cars) {
       if (o === c || o.mode === 'idle') continue;
       const dx = o.x - c.x, dz = o.z - c.z; if (Math.abs(dx) > 24 || Math.abs(dz) > 24) continue;
-      const f = dx * fx + dz * fz; if (f < 0.5 || f > look + (o.spec.bike ? 0 : 1.6)) continue;
-      if (Math.abs(dx * fz - dz * fx) < 1.2 + o.spec.cr * 0.7) { blocked = true; if (f < gap) { gap = f; lead = o; } }
+      const f = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx); if (c.off > 0.4 && !c.contra && lat < 2.9 && Math.abs(f) < 2 + o.spec.l / 2) c.passT = Math.max(c.passT, 0.6); if (f < 0.5 || f > look + (o.spec.bike ? 0 : 1.6) + (o.spec.far && Math.abs(Math.cos(o.h - c.h)) > 0.6 ? o.spec.far : 0)) continue;
+      if (lat < (c.off > 1.2 ? 0.45 + o.spec.cr * 0.9 : 1.2 + o.spec.cr * 0.7)) { blocked = true; if (f < gap) { gap = f; lead = o; } }
+      else if (c.speed > 2.5 && o.speed > 1.5 && o.mode === 'traffic' && !c.contra && Math.cos(o.h - c.h) < 0.6) {      // on the crossroads: will we be in the same place in a moment? Whoever turns gives way
+        const vx = o.vx - c.vx, vz = o.vz - c.vz, t = -(dx * vx + dz * vz) / (vx * vx + vz * vz); if (t > 0.1 && t < 1.7 && Math.hypot(dx + vx * t, dz + vz * t) < 0.8 + (c.spec.cr + o.spec.cr) * 0.75 && (o.contra || turns === !!o.turns ? o.contra || c.no > (o.no ?? -1) : turns)) blocked = true; }
     }
     if (!blocked && !player.car) { const dx = player.x - c.x, dz = player.z - c.z, f = dx * fx + dz * fz; if (f > 0 && f < look && Math.abs(dx * fz - dz * fx) < 1.5) blocked = true; }
-    if (blocked && lead && gap > 5 + lead.spec.l / 2 && lead.vF > 1.5 && Math.cos(lead.h - c.h) > 0.5) want = Math.min(want, lead.vF * 0.95);
-    else if (blocked && lead && lead.waits) { want = 0; c.waits = true; } else if (blocked) { want = 0; c.blockT += dt; if (c.blockT > 1.4 && !c.honked && pd < 40) { c.honked = true; sfx.honk(pd, c.spec.bike); } if (c.blockT > 5) { c.ignoreT = 2.5; c.blockT = 0; } } else { c.blockT = Math.max(0, c.blockT - dt); if (c.blockT === 0) c.honked = false; }
+    if (blocked && lead && lead !== c.towed && !c.rt && !c.contra && (c.spec.bike && !lead.spec.bike || c.rush > 8) && c.wp.length === 1 && Math.cos(lead.h - c.h) > 0.6 && lead.vF < want - 1.5) { c.passT = Math.max(c.passT, 1.1); if (gap > 1.6 + c.spec.l / 2 + lead.spec.l / 2) { want = Math.min(want, c.rush ? 9 : 5); blocked = false; } }      // motorbikes squeeze past on the inside
+    if (blocked && lead && gap > 5 + c.spec.far + lead.spec.l / 2 && lead.vF > 1.5 && Math.cos(lead.h - c.h) > 0.5) want = Math.min(want, lead.vF * 0.95);
+    else if (blocked && lead && lead.waits && lead.waits < 30) { want = 0; c.waits = lead.waits + 1; } else if (blocked) { want = 0; c.blockT += dt; if (c.blockT > 1.4 && !c.honked && pd < 40) { c.honked = true; sfx.honk(pd, c.spec.bike); } if (c.blockT > 5) { c.ignoreT = 2.5; c.blockT = 0; } } else { c.blockT = Math.max(0, c.blockT - dt); if (c.blockT === 0) c.honked = false; }
   } else c.ignoreT -= dt;
   let thr = 0, brake = 0;
   if (c.revT > 0) { c.revT -= dt; thr = -1; steer = -steer; }
@@ -2616,6 +2662,21 @@ function aiDrive(c, dt, depth = 0) {
     if (want > 2 && c.speed < 0.8) { c.stuckT += dt; if (c.stuckT > (chase ? 1.6 : 4)) { c.revT = 1.3; c.stuckT = 0; } } else c.stuckT = Math.max(0, c.stuckT - dt * 2);
   }
   stepCar(c, thr, steer, brake, false, dt); c.steer = steer;
+}
+/* a motorbike slips between the lanes when the cars stand still, and now and then somebody rides on the wrong side because it is shorter */
+let jam = false, macet = null;
+const inQueue = c => macet && (c.dx ? !macet.up && c.nj === macet.k : macet.up && c.ni === macet.k);
+/** rush hour: the street the player is in fills up, bumper to bumper, and the motorbikes slip through */
+function queueUp(c) {
+  const { up, k, way } = macet, me = up ? player.z : player.x; for (let t = 0; t < 30; t++) { const s = Math.random() < 0.7 ? way : -way, p = me + mr(-95, 95), d = up ? [0, s] : [s, 0], n = Math.floor((p + H) / P), f = (p + H) / P - n; if (Math.abs(p) > H - 14 || f < 0.16 || f > 0.84) continue;
+    const x = up ? roadC(k) + d[1] * LANE : p, z = up ? p : roadC(k) - d[0] * LANE, pd = dist2(x, z, player.x, player.z), to = s > 0 ? n + 1 : n; if (pd < 22 || pd < 90 && inView(x, z, 90) || cars.some(o => o !== c && o.mode !== 'idle' && dist2(o.x, o.z, x, z) < 4.4 + o.spec.l / 2 + c.spec.l / 2)) continue;
+    placeCar(c, x, z, Math.atan2(d[0], d[1]), 'traffic'); [c.ni, c.nj] = up ? [k, to] : [to, k]; c.dx = d[0]; c.dz = d[1]; c.wp.push(approachPt(c.ni, c.nj, d[0], d[1])); return true; }
+  return false;
+}
+function weave(c, dt) {
+  const seg = c.wp[0], d = Math.abs(c.dx ? seg[0] - c.x : seg[1] - c.z); if (c.seg !== seg) { c.seg = seg; c.contra = false; if (c.wrong && opt.wild && d > 34 && Math.random() < 0.7) { const w = LANE + 5.35, px = seg[0] - c.dz * w, pz = seg[1] + c.dx * w; c.contra = cars.every(o => o.mode !== 'parked' || (c.dx ? Math.abs(o.z - pz) > 2.6 || Math.abs(o.x - c.x - c.dx * d / 2) > d / 2 + 4 : Math.abs(o.x - px) > 2.6 || Math.abs(o.z - c.z - c.dz * d / 2) > d / 2 + 4)); } }
+  if (c.contra && (d < 19 || c.blockT > 1.5)) { c.contra = false; c.blockT = 0; } c.passT = Math.max(0, c.passT - dt); const to = c.contra ? LANE + 5.35 : d > 6 && c.passT > 0 ? c.rush > 8 ? 2.6 : 1.9 : 0;
+  c.off += clamp(to - c.off, -dt * 3.4, dt * 3.4) * Math.min(1, c.speed / 3); if (Math.abs(c.off) < 0.04 && !to) { c.off = 0; return null; } const a = Math.min(d, 5 + c.speed * 0.5); return c.dx ? [c.x + c.dx * a, seg[1] + c.dx * c.off] : [seg[0] - c.dz * c.off, c.z + c.dz * a];
 }
 function flyStep(c, dt) {      // helicopter and plane, arcade style
   const s = c.spec, fwd = keys.KeyW || keys.ArrowUp ? 1 : 0, back = keys.KeyS || keys.ArrowDown ? 1 : 0, alive = !state.dead && c.burnT <= 0;
@@ -2664,7 +2725,7 @@ function convoyDrive(c, dt) {      // the log truck: follows its waypoints, brak
   stepCar(c, c.vF < want - 0.5 ? 0.8 : 0, steer, c.vF > want + 1.5 ? 1 : 0, false, dt); c.steer = steer;
 }
 /* ------------------------------------------------- vehicles leave the ground, land, and fall over */
-const cgOf = s => s.bike ? 0.55 : s.key === 'truk' ? 1.0 : s.trad ? 0.7 : s.cab > 0.7 ? 0.72 : 0.52, tallOf = s => s.high || (s.bike ? 1.05 : s.key === 'truk' ? 2.5 : s.trad ? 1.75 : s.cab > 0.7 ? 1.9 : 1.42), wideOf = s => s.bike ? 0.5 : s.w * 0.87;
+const cgOf = s => s.cg || (s.bike ? 0.55 : s.key === 'truk' ? 1.0 : s.trad ? 0.7 : s.cab > 0.7 ? 0.72 : 0.52), tallOf = s => s.high || (s.bike ? 1.05 : s.key === 'truk' ? 2.5 : s.trad ? 1.75 : s.cab > 0.7 ? 1.9 : 1.42), wideOf = s => s.bike ? 0.5 : s.w * 0.87;
 const spinOf = s => { const w = wideOf(s) / 2, H = tallOf(s); return (w * w + H * H / 3) * 0.9 + 0.12; };
 function measure(c) { const s = c.spec; if (s.high || s.bike || !c.coach || !c.body) return; const g = c.body.geometry; g.boundingBox || g.computeBoundingBox(); const h = g.boundingBox.max.y; if (h > 1 && h < 4) s.high = h; }      // the real height of a detailed model
 function tip(c, nx, nz, dv) {      // a shove from the side at bumper height: enough of it and the vehicle goes over
@@ -2757,7 +2818,7 @@ function updateCars(dt) {
     const A = cars[a]; if (A.mode === 'idle') continue;
     for (let b = a + 1; b < cars.length; b++) {
       const B = cars[b]; if (B.mode === 'idle') continue;
-      const dx = A.x - B.x, dz = A.z - B.z; if (dx * dx + dz * dz > 30 || Math.abs(A.y - B.y) > 1.5) continue;
+      const dx = A.x - B.x, dz = A.z - B.z; if (dx * dx + dz * dz > (5.5 + A.spec.far + B.spec.far) ** 2 || Math.abs(A.y - B.y) > 1.5) continue;
       carPairCollide(A, B);
     }
   }
@@ -2773,6 +2834,7 @@ function updateCars(dt) {
     void chaseFlash;
   }
   redMat.color.setRGB(chaseFlash ? 6 : 0.4, 0.05, 0.05); blueMat.color.setRGB(0.05, chaseFlash ? 0.1 : 0.6, chaseFlash ? 0.5 : 7);
+  partyMat.forEach((m, k) => { const beat = state.t * 2.27 % 1, on = Math.exp(-beat * 5) * ((Math.floor(state.t * 2.27) + k) % 2 ? 1 : 0.35), h = (state.t * 0.13 + k * 0.5) % 1; m.color.setHSL(h, 1, 0.5).multiplyScalar(0.5 + on * 5); });
 }
 /* ------------------------------------------ street life on the real-map districts */
 // Traffic and pedestrians follow the real street lines. The same cars and people as on Nusa Kirana move to whichever district you are in.
@@ -2821,25 +2883,28 @@ function spawnPedRoute(p, zone, minD, maxD, list = zone.near || zone.routes) {
   return false;
 }
 function lifeKeeping() {      // once a second: bring the traffic and the people to the district the player is in, and send them home afterwards
-  const zone = lifeZone(); let drv = null;
+  const zone = lifeZone(), inCity = Math.abs(player.x) < H + 90 && Math.abs(player.z) < H + 90; let drv = null, moved = 0;
   if (zone) { const nr = (r, d) => r.p.some(q => Math.abs(q[0] - player.x) < d && Math.abs(q[1] - player.z) < d); zone.near = zone.routes.filter(r => nr(r, 130)); drv = zone.routes.filter(r => r.drive && nr(r, 300)); }
   for (const c of cars) { if (c.role !== 'traffic' || c === player.car || c.mode === 'idle') continue; const d = dist2(c.x, c.z, player.x, player.z);
     if (zone) { if (c.zone !== zone || !c.rt ? d > 120 || c.zone !== zone : d > 330 || ((c.mode !== 'traffic' || c.blockT > 4 || c.deadEnd > 2) && d > 110)) spawnRoute(c, zone, 50, 300, drv); }
     else if (c.rt || c.zone) { if (d > 140) { c.rt = null; c.zone = null; spawnOnRoad(c, 'traffic', 120); } } }
   for (const p of peds) { const d = dist2(p.x, p.z, player.x, player.z);
     if (zone) { if (p.st !== 'down' && !(p.post && d < 150) && (p.zone !== zone || !p.rt || d > 150)) spawnPedRoute(p, zone, p.zone === zone ? 60 : 12, 130); }
-    else if (p.rt || p.zone) { p.rt = null; p.zone = null; spawnPed(p, 110); } }
+    else if (p.rt || p.zone) { p.rt = null; p.zone = null; spawnPed(p, 110); }
+    else if (d > 135 && moved < 4 && p.st === 'walk' && !p.post && !p.talk && !p.m.fall && inCity) { moved++; spawnPed(p, 0, 120); } }      // the people of the home city stay around the player too
   alam?.crew();
 }
 const CROWD = [10, 26, 1e9], DRIVERS = [16, 36, 1e9], resting = [];
 function setCrowd() {      // fewer people or vehicles: the furthest go home; more: they come back out of sight
   const n = CROWD[opt.crowd], d = p => dist2(p.x, p.z, player.x, player.z); if (peds.length > n) { const go = peds.filter(p => !p.post && !p.talk && p.st === 'walk' && !p.m.fall).sort((a, b) => d(b) - d(a)).slice(0, peds.length - n); for (const p of go) { peds.splice(peds.indexOf(p), 1); p.m.g.visible = false; p.rt = p.zone = null; resting.push(p); } }
   while (peds.length < n && resting.length) { const p = resting.pop(), z = lifeZone(); peds.push(p); if (!z || !spawnPedRoute(p, z, 25, 130)) spawnPed(p, 40); }
-  const T = cars.filter(c => c.role === 'traffic'), m = DRIVERS[opt.traffic]; T.forEach((c, i) => { const out = i * 37 % T.length >= m; if (out && !c.rest && c !== player.car && c.mode === 'traffic') { hideCar(c); c.rest = true; c.rt = c.zone = null; } else if (!out && c.rest) { c.rest = false; if (c !== player.car) spawnOnRoad(c, 'traffic', 60); } });
+  const T = cars.filter(c => c.role === 'traffic'), m = DRIVERS[opt.traffic] * (jam ? 1.4 : 1); T.forEach((c, i) => { const out = i * 37 % T.length >= m; if (out && !c.rest && c !== player.car && c.mode === 'traffic') { hideCar(c); c.rest = true; c.rt = c.zone = null; } else if (!out && c.rest) { c.rest = false; if (c !== player.car) spawnOnRoad(c, 'traffic', 60); } });
 }
 function housekeeping() {
-  looseSites(); loose.near(player.x, player.z, opt.things === 2);
-  if (opt.crowd < 2 || opt.traffic < 2) setCrowd(); lifeKeeping();
+  jam = ramai.rush();   looseSites(); loose.near(player.x, player.z, opt.things === 2);
+  if (opt.crowd < 2 || opt.traffic < 2) setCrowd(); lifeKeeping(); let moved = 0; macet = null;
+  if (jam && !job.m && Math.abs(player.x) < H && Math.abs(player.z) < H) { const i = clamp(Math.round((player.x + H) / P), 0, N), j = clamp(Math.round((player.z + H) / P), 0, N), up = Math.abs(player.x - roadC(i)) < Math.abs(player.z - roadC(j)), k = up ? i : j; macet = { up, k, way: (k + up + (state.time > 12)) % 2 ? 1 : -1 }; }
+  let queue = macet ? cars.filter(c => c.mode === 'traffic' && inQueue(c) && dist2(c.x, c.z, player.x, player.z) < 100).length : 0;
   for (const c of cars) {
     if (c === player.car || c.mode === 'idle') continue;
     const d = dist2(c.x, c.z, player.x, player.z);
@@ -2847,6 +2912,8 @@ function housekeeping() {
       if (c.rt || c.zone) continue;
       if ((c.mode === 'wreck' || c.mode === 'parked') && d > 140) spawnOnRoad(c, 'traffic', 120);
       else if (c.mode === 'traffic' && d > 130 && (c.blockT > 4 || !pointFree(c.x, c.z, 0.2))) spawnOnRoad(c, 'traffic', 120);
+      else if (macet && c.mode === 'traffic' && moved < 5 && queue < 26 && (d > 105 || d > 50 && !inQueue(c) && !inView(c.x, c.z, 200))) { if (queueUp(c)) { moved++; queue++; } }
+      else if (c.mode === 'traffic' && d > 205 && moved < 3 && Math.abs(player.x) < H + 90 && Math.abs(player.z) < H + 90) { moved++; spawnOnRoad(c, 'traffic', 60, 195); }      // the traffic stays where the player is: busy streets with the same number of vehicles
     } else if (c.role === 'parked') {
       if ((c.mode === 'wreck' || c.abandoned) && d > 140 && dist2(c.home.x, c.home.z, player.x, player.z) > 110) placeCar(c, c.home.x, c.home.z, c.home.h, 'parked');
     } else if (c.role === 'cop') {
@@ -2888,6 +2955,9 @@ function updatePeds(dt) {
     if (p.umbrella) p.umbrella.visible = alam.W.rain > 0.3 && !p.post && !(p.flee > 0);
     { const at = p.post ? alam.atPost(p, dt) : false; if (at) { p.y = lerp(p.y, groundY(p.x, p.z), Math.min(1, dt * 10)); animPerson(p.m, p.phase, at === 'walk' ? 0.5 : 0); p.m.g.position.set(p.x, p.y, p.z); p.m.g.rotation.y = p.h; p.m.g.visible = Math.abs(p.x - player.x) < 160 && Math.abs(p.z - player.z) < 160; continue; } }
     if (p.talk > 0) { p.talk -= dt; p.h += wrapA(Math.atan2(player.x - p.x, player.z - p.z) - p.h) * Math.min(1, dt * 8); animPerson(p.m, 0, 0); p.m.g.position.set(p.x, p.y, p.z); p.m.g.rotation.y = p.h; if (p.flee > 0 || dist2(p.x, p.z, player.x, player.z) > 6) p.talk = 0; continue; }
+    if (p.cheer > 0) {      // something is going on in the street: they turn round, wave and dance
+      p.cheer -= dt; const end = p.cheer <= 0 || p.flee > 0; p.h += wrapA(Math.atan2(p.cx - p.x, p.cz - p.z) - p.h) * Math.min(1, dt * 7); p.m.mode = !end && p.night ? 'dance' : undefined; p.m.wave = !end && !p.night; p.m.face = end ? null : { smile: 1 }; if (end) p.cheer = 0;
+      p.y = lerp(p.y, groundY(p.x, p.z), Math.min(1, dt * 10)); animPerson(p.m, 0, 0); p.m.g.position.set(p.x, p.y, p.z); p.m.g.rotation.y = p.h; continue; }
     const tgt = p.rt ? routePt(p.rt, p.rt.side) : pedCorner(p, p.k), dx = tgt[0] - p.x, dz = tgt[1] - p.z, d = Math.hypot(dx, dz);
     if (p.flee > 0) p.flee -= dt;
     const sp = (p.flee > 0 ? 5.5 : p.sp) * alam.pace(p);
@@ -2899,7 +2969,7 @@ function updatePeds(dt) {
     p.m.g.visible = Math.abs(p.x - player.x) < 160 && Math.abs(p.z - player.z) < 160;
     for (const c of cars) {
       if (c.mode === 'idle') continue;
-      const ddx = p.x - c.x, ddz = p.z - c.z; if (Math.abs(ddx) > 5 || Math.abs(ddz) > 5) continue;
+      const ddx = p.x - c.x, ddz = p.z - c.z, R5 = 5 + c.spec.far; if (Math.abs(ddx) > R5 || Math.abs(ddz) > R5) continue;
       const fx = Math.sin(c.h), fz = Math.cos(c.h);
       for (const o of c.spec.offs) {
         const qx = p.x - (c.x + fx * o), qz = p.z - (c.z + fz * o), q = Math.hypot(qx, qz), r = c.spec.cr + 0.3;
@@ -2911,7 +2981,7 @@ function updatePeds(dt) {
         break;
       }
       if (p.st === 'down') break;
-      if (c === player.car && (c.speed > 12 && Math.abs(ddx) < 4 && Math.abs(ddz) < 4 || keys.KeyH)) p.flee = 3;
+      if (c === player.car && (c.speed > 12 && Math.abs(ddx) < 4 && Math.abs(ddz) < 4 || keys.KeyH && !c.spec.power)) p.flee = 3;
     }
   }
 }
@@ -2941,7 +3011,7 @@ function updatePlayer(dt) {
   if (state.hidden) { player.mesh.g.visible = false; return; }
   if (player.entering) {
     const e = player.entering; e.t -= dt;
-    const ok = !state.dead && e.c.mode !== 'idle' && e.c.mode !== 'wreck' && dist2(e.c.x, e.c.z, player.x, player.z) < 4.5;
+    const ok = !state.dead && e.c.mode !== 'idle' && e.c.mode !== 'wreck' && dist2(e.c.x, e.c.z, player.x, player.z) < 4.5 + e.c.spec.far;
     if (!ok) player.entering = null; else if (e.t <= 0) { player.entering = null; enterCar(e.c); return; }
     else { const g = player.mesh.g; g.position.set(player.x, player.y, player.z); g.rotation.y = player.h; animPerson(player.mesh, 0, 0); return; }
   }
@@ -2982,7 +3052,7 @@ function updatePlayer(dt) {
   { const px = player.x - hx, pz = player.z - hz, pd = Math.hypot(px, pz); if (pd > 1e-4 && !player.climbing) { const nx = px / pd, nz = pz / pd, vn = player.mx * nx + player.mz * nz; if (vn < 0) { player.mx -= vn * nx; player.mz -= vn * nz; if (vn < -6.5 && !player.air && !(player.oof > state.t)) { player.oof = state.t + 0.8; nudge(player.mesh, player.h, nx * 4, nz * 4, 0.9); player.kx += nx * 2.2; player.kz += nz * 2.2; sfx.thud(4); } } } }      // ran into a wall
   for (const k of cars) {
     if (k.mode === 'idle') continue;
-    const dx = player.x - k.x, dz = player.z - k.z; if (Math.abs(dx) > 5 || Math.abs(dz) > 5 || Math.abs(player.y - k.y) > 2.4) continue;
+    const dx = player.x - k.x, dz = player.z - k.z; if (Math.abs(dx) > 5 + k.spec.far || Math.abs(dz) > 5 + k.spec.far || Math.abs(player.y - k.y) > 2.4) continue;
     const fx = Math.sin(k.h), fz = Math.cos(k.h);
     for (const o of k.spec.offs) {
       const qx = player.x - (k.x + fx * o), qz = player.z - (k.z + fz * o), q = Math.hypot(qx, qz) || 0.01, r = k.spec.cr + 0.4;
@@ -2991,6 +3061,7 @@ function updatePlayer(dt) {
       if (k.speed > (k.mode === 'chase' ? 13 : 5) && k.hitCD <= 0 && (k.vx * qx + k.vz * qz) > 0) { hurt(k.speed * (k.spec.bike ? 1.2 : 2.4)); k.hitCD = 1; sfx.crash(k.speed); state.shake = Math.min(1, k.speed / 18); if (k.speed > 6.5) { knockPlayer({ x: k.vx * 0.95, y: 1 + k.speed * 0.08, z: k.vz * 0.95 }, { low: k.spec.cab > 0.7 || k.spec.trad || k.spec.bike ? 0.15 : 0.6, spin: Math.random() - 0.5 }); return playerDown(0); } player.kx = k.vx * 0.8; player.kz = k.vz * 0.8; nudge(player.mesh, player.h, k.vx, k.vz, 0.6); }
     }
   }
+  for (const d of decks) if (Math.abs(player.y - d.y) < 1.5 && Math.abs(player.x - d.x) < d.hx + 0.5 && Math.abs(player.z - d.z) < d.hz + 0.35) { player.z = Math.max(player.z, d.z - d.hz + 0.28); player.x = clamp(player.x, d.x - d.hx + 0.28, d.x + d.hx - 0.28); if (Math.abs(player.x - d.x) < d.hx - 1.75) player.z = Math.min(player.z, d.z + d.hz - 0.28); }      // the railings
   const g = player.mesh.g, pm = player.mesh; g.position.set(player.x, player.y + (player.yo || 0), player.z); g.rotation.y = player.h; g.rotation.z = 0; void x0; void z0;
   pm.mode = state.dead ? undefined : player.rolling ? 'roll' : player.climbing ? 'climb' : wet && player.y < SEA ? 'swim' : player.air ? 'air' : undefined; pm.idle = ml === 0; pm.vy = player.vy; pm.rolling = player.rolling; pm.yield = !!state.dead; pm.rate = player.climbing ? (run ? 1.7 : 1.1) : ml > 0 ? (run ? 1.1 : 0.75) : 0.4;
   g.rotation.x = wet && player.y < SEA ? 1.3 : 0;
@@ -3007,9 +3078,9 @@ function updateCamera(dt) {
   if (keys.ArrowLeft && !c || keys.Comma) { camYaw += dt * 2.2; mouseIdle = 0; } if (keys.ArrowRight && !c || keys.Period) { camYaw -= dt * 2.2; mouseIdle = 0; } if (play.dragging()) mouseIdle = 0;
   if (!state.paused && !bm.on) { if (keys.KeyI) play.by(1 + dt * 2.2); if (keys.KeyO) play.by(1 / (1 + dt * 2.2)); } if (play.car !== !!c) { play.car = !!c; play.pointer(); }
   if (c && mouseIdle > 1.2 && c.speed > 1.5) camYaw += wrapA(c.h + (c.vF < -2 ? Math.PI : 0) - camYaw) * Math.min(1, dt * 3.2);
-  camLow = lerp(camLow, player.down && !player.mesh.up ? 0.75 : 0, Math.min(1, dt * 4)); camT.set(player.x, player.y + (player.yo || 0) + (c ? 1.5 : 1.55 - camLow), player.z);
+  camLow = lerp(camLow, player.down && !player.mesh.up ? 0.75 : 0, Math.min(1, dt * 4)); camT.set(player.x, player.y + (player.yo || 0) + (c ? Math.max(1.5, (c.spec.high || 0) * 0.62) : 1.55 - camLow), player.z);
   const eyes = play.first && !c && !state.dead && !player.down && state.started; if (play.lock && !c && !eyes && !player.wall && state.started) { camT.x -= Math.cos(camYaw) * 0.45; camT.z += Math.sin(camYaw) * 0.45; }      // locked: the view goes past the shoulder
-  const want = (c ? (c.spec.air ? 15 : c.spec.bike ? 6.5 : 8.5) + c.speed * 0.07 : camera.aspect < 1 ? 5 : 5.6) * (state.started ? Math.max(0.3, play.scale()) : 1); if (!c && !state.hidden && player.mesh.g.visible === eyes) player.mesh.g.visible = !eyes;
+  const want = (c ? (c.spec.air ? 15 : c.spec.cam || (c.spec.bike ? 6.5 : 8.5)) + c.speed * 0.07 : camera.aspect < 1 ? 5 : 5.6) * (state.started ? Math.max(0.3, play.scale()) : 1); if (!c && !state.hidden && player.mesh.g.visible === eyes) player.mesh.g.visible = !eyes;
   const cp = Math.cos(camPitch), lx = Math.sin(camYaw) * cp, ly = -Math.sin(camPitch), lz = Math.cos(camYaw) * cp;
   let free = want;
   for (let k = 1; k <= 12; k++) {
@@ -3092,7 +3163,7 @@ function audioInfo() {
   }
   const thr = c && !state.dead && c.burnT <= 0 && (keys.KeyW || keys.ArrowUp || keys.KeyS || keys.ArrowDown) ? 1 : 0;
   return { paused: state.paused, inCar: !!c, silent: !!(c && c.spec.noEngine), bike: !!(c && (c.spec.bike || c.spec.pitchHi)), speed: c ? (c.spec.air ? Math.max(c.speed, 16 + (c.spool || 0) * 10) : c.speed) : 0, max: c ? c.spec.max : 30, thr, slip: c && !c.spec.boat ? (c.slip || 0) + (keys.Space && c.speed > 6 ? 6 : 0) : 0,
-    horn: !!(c && keys.KeyH && !state.paused && !c.spec.bell), sirenDist: sd, nearDist: nd, nearSpeed: ns, rain: alam ? alam.W.rain : 0, night: state.nightF, shore: player.x > H && Math.abs(player.z) < MUARA.z1 ? Math.min(MUARA.x1 - player.x, MUARA.z1 - Math.abs(player.z)) : player.x < -H && Math.abs(player.z) < RIMBA.z1 ? Math.min(player.x - RIMBA.x0, RIMBA.z1 - Math.abs(player.z)) : BOUND - Math.max(Math.abs(player.x), Math.abs(player.z)) };
+    horn: !!(c && keys.KeyH && !state.paused && !c.spec.bell && !c.spec.power), sirenDist: sd, nearDist: nd, nearSpeed: ns, rain: alam ? alam.W.rain : 0, night: state.nightF, shore: player.x > H && Math.abs(player.z) < MUARA.z1 ? Math.min(MUARA.x1 - player.x, MUARA.z1 - Math.abs(player.z)) : player.x < -H && Math.abs(player.z) < RIMBA.z1 ? Math.min(player.x - RIMBA.x0, RIMBA.z1 - Math.abs(player.z)) : BOUND - Math.max(Math.abs(player.x), Math.abs(player.z)) };
 }
 function updateMisc(dt) {
   for (const k of KOTA) k.g.visible = Math.abs(player.x - k.x) < 1700 && Math.abs(player.z - k.z) < 1700;
@@ -3108,7 +3179,7 @@ function updateMisc(dt) {
   if (c && state.sprayCD <= 0 && WORKSHOPS.some(w => dist2(c.x, c.z, w.x, w.z) < 4) && c.speed < 8 && (state.wanted > 0 || c.hp < c.spec.hp)) {
     if (state.cash >= 200000) {
       state.cash -= 200000; c.hp = c.spec.hp; c.burnT = 0; c.fire.visible = false; state.wanted = 0;
-      if (c !== missionCar && c.spec.key !== 'polisi' && c.spec.key !== 'ambulans') setPaint(c, mpick(c.spec.trad ? TRAD_COLS : c.spec.bike ? MOTOR_COLS : CAR_COLS));
+      if (c !== missionCar && !c.spec.livery) setPaint(c, mpick(c.spec.trad ? TRAD_COLS : c.spec.bike ? MOTOR_COLS : CAR_COLS));
       for (const k of cars) if (k.mode === 'chase') toTraffic(k);
       banner('CAT ULANG', 'Repaired and resprayed  -' + rupiah(200000), '#5dff8a', 2.5); sfx.spray(); sfx.cash();
     } else banner('', 'Respray costs ' + rupiah(200000), '#fff', 1.5);
@@ -3165,7 +3236,7 @@ const udara = createUdara({ scene, small: PHONE, player, ground: groundY, height
   for (const s of sellers) if (/sate|gorengan|martabak|nasgor|bakso|mieayam|tenda/.test(s.what)) udara.stoves.push({ x: s.x + Math.sin(s.h) * 0.8 + Math.cos(s.h) * (s.what === 'tenda' ? 1.5 : 0.2), y: 1.3, z: s.z + Math.cos(s.h) * 0.8 - Math.sin(s.h) * (s.what === 'tenda' ? 1.5 : 0.2), dark: s.what === 'sate', get off() { return !!(s.off && startPlain.off); } });
 }
 /* missions: how they are given and shown (src/misi.js), and the ones with their own way of playing (src/cerita.js) */
-const taken = [], offRoad = (x, z, r) => { if (Math.abs(x) > H + 8 || Math.abs(z) > H + 8) return true; for (let i = 0; i <= N; i++) if (Math.abs(x - roadC(i)) < RW / 2 + r || Math.abs(z - roadC(i)) < RW / 2 + r) return false; return true; };
+const taken = [...HEBOH.take], offRoad = (x, z, r) => { if (Math.abs(x) > H + 8 || Math.abs(z) > H + 8) return true; for (let i = 0; i <= N; i++) if (Math.abs(x - roadC(i)) < RW / 2 + r || Math.abs(z - roadC(i)) < RW / 2 + r) return false; return true; };
 const openAt = (x, z, r) => isLand(x, z, -r * 0.5) && clearOf(x, z, r) && surfaceAt(x, z, 60) < 0.6 && taken.every(t => dist2(t[0], t[1], x, z) > t[2] + r);
 const roam = (r, list, off = 40) => { for (const [x0, z0] of list) for (let q = 0; q < off; q += 2) for (let a = 0; a < 6.28; a += 0.4) { const x = x0 + Math.sin(a) * q, z = z0 + Math.cos(a) * q; if (openAt(x, z, r) && offRoad(x, z, r)) return { x, z }; } return { x: list[0][0], z: list[0][1] }; };
 const cerita = (() => {
@@ -3179,12 +3250,21 @@ for (const k of cerita.camps) { CAMPS.push(k); k.marker = makeMarker(k.color, 3)
 const campWhere = { kayu: 'Muara Kayu, east', korup: 'Muara Kayu, east', perang: 'Alun-Alun Kirana', suara: 'city centre' }, CHAPTER = { kayu: 'Jaringan Kayu', korup: 'Komisi Antikorupsi', perang: 'Darurat Kirana', suara: 'Suara Rakyat', sumatra: 'Nusantara: Sumatra', jawa: 'Nusantara: Java', kalimantan: 'Nusantara: Kalimantan', sulawesi: 'Nusantara: Sulawesi', papua: 'Nusantara: Papua', bali: 'Nusantara: Bali & Nusa Tenggara', maluku: 'Nusantara: Maluku' };
 function chapters() {      // everything the mission book lists
   const zone = lifeZone(), types = jobTypes(zone), now = types[state.jobs % 3], list = [];
-  if (job.spot) list.push({ key: 'kerja', name: 'Everyday jobs', giver: now, where: 'the blue light', css: '#35e0ff', pos: job.spot, items: [...types.map(t => ({ title: BOOK.kerja[JOBS[t]][0], now: t === now })), { title: 'AMBULANS' }], again: j => { if (types[j]) replay = { key: 'kerja', type: types[j] }; } });
+  if (job.spot) list.push({ key: 'kerja', name: 'Everyday jobs', giver: now, where: 'the blue light', css: '#35e0ff', pos: job.spot, items: [...types.map(t => ({ title: BOOK.kerja[JOBS[t]][0], now: t === now })), { title: 'AMBULANS' }, { title: 'DAMKAR' }], again: j => { if (types[j]) replay = { key: 'kerja', type: types[j] }; } });
   const row = (key, name, pos, css, stage, n, where, locked) => ({ key, name, giver: key, where, css, pos, locked, items: BOOK[key].map(([title], i) => ({ title, now: !locked && i === stage % n, done: i < stage })), again: i => { replay = { key, i }; } });
   for (const k of CAMPS) if (k.story) list.push(row(k.key, k.name, k.pos, k.css, k.stage, k.n, k.where));
   list.push(row('rimba', 'Jaga Rimba', POST, '#9dff5a', rimba.stage, 7, 'forest post, west'));
   for (const k of CAMPS) if (!k.story) list.push(row(k.key, CHAPTER[k.key] || k.name, k.pos, k.css, k.stage, k.n, campWhere[k.key] || (k.kota ? 'city centre' : 'relief post'), k.lock && k.lock() ? 'after a corruption case' : '')); return list;
 }
+/* what breaks out in the street by itself (src/ramai.js), and the missions that belong to it (src/heboh.js) */
+const sceneMesh = (g, moving) => { const q = new THREE.Mesh(g, moving ? movingMat : plainMat); q.castShadow = q.receiveShadow = true; if (g.userData.text && g.userData.text.length) { const w = tulisan.mesh(g.userData.text); w.castShadow = false; q.add(w); } return q; };
+const ramai = (() => {
+  const at = (i, j, name) => ({ x: blockAt(i, j).cx, z: blockAt(i, j).cz, name });
+  return createRamai({ scene, player, state, cars, peds, keys, sfx, puff, banner, alam, USE, roadC, P, RW, N, small: PHONE, job, level: () => opt.wild, gauge: cerita.gauge, makePerson: (...a) => makePerson(...a), anim: animPerson, ground: groundY, mesh: sceneMesh, makeCar, placeCar, hideCar, spawnOnRoad, spawnRoute, rupiah, zone: lifeZone, spot: spotIn, open: (x, z, r) => openAt(x, z, r) && cars.every(c => c.mode === 'idle' || Math.abs(c.x - x) > 9 || Math.abs(c.z - z) > 9 || dist2(c.x, c.z, x, z) > r + c.spec.cr + (c.spec.far || 0) * 0.5), offRoad, hurt, offence, calm, damageCar, thrownOff,
+    tyres: () => state.unrest === 2 ? rakyat.tyres.filter(t => !(t.out > state.t)) : [], quench: t => { t.out = state.t + 240; t.g.visible = false; }, quiet: [at(6, 6, 'The hospital'), at(2, 6, 'The mosque')], busy: () => !!(misi.offer || misi.shown || misi.isOpen() || cerita.photo), startSide: m => { jobMarker.visible = false; sfx.pick(); job.m = m; openJob(m, null); } });
+})();
+const heboh = createHeboh({ ramai, cerita, HEBOH, scene, player, state, cars, peds, keys, sfx, puff, banner, alam, USE, roadC, P, RW, N, LANE, H, small: PHONE, ground: groundY, mesh: sceneMesh, makePerson: (...a) => makePerson(...a), anim: animPerson, makeCar, placeCar, hideCar, exitCar, rupiah, open: openAt, offRoad, hurt, calm, blockAt, decks, land: (x, z) => isLand(x, z), sea: SEA, knockPlayer, dot: (x, z) => dist2(x, z, player.x, player.z) });
+for (const k of heboh.camps) { CAMPS.push(k); k.marker = makeMarker(k.color, 3); k.marker.position.set(k.pos.x, groundY(k.pos.x, k.pos.z), k.pos.z); k.marker.visible = true; }
 const inKota = k => (x, z) => Math.abs(x - k.x) < KH && Math.abs(z - k.z) < KH, inJkt = (x, z) => Math.abs(x - JKT.x) < JKT.hx + 6 && Math.abs(z - JKT.z) < JKT.hz + 6;
 const misi = createMisi({ scene, player, state, small: PHONE, touch, sfx, rupiah, ground: (x, z) => surfaceAt(x, z, 2.5), clear: (x, z, r) => openAt(x, z, r) && offRoad(x, z, -1), makePerson: (...a) => makePerson(...a), anim: animPerson, me: () => who.kind, chapters, bright: () => 1, go: (pos, name) => { if (state.wanted || state.hunt) { banner('', 'Not while they are after you.', '#ff6b81', 2); return false; } if (job.m) { banner('', 'Finish this mission first.', '#ff6b81', 2); return false; } if (player.car) exitCar(true); return travel(pos, name); },
   target: () => job.m ? jobTarget() : !state.jobs && !rimba.stage && job.spot && !job.wait ? job.spot : null,
@@ -3194,7 +3274,7 @@ const misi = createMisi({ scene, player, state, small: PHONE, touch, sfx, rupiah
     ...KOTA.map(k => ({ key: k.key, inside: inKota(k), lines: () => k.routes.filter(r => r.drive).map(r => r.p) })), { key: 'nusa', inside: (x, z) => z > 1500, lines: () => nuWorld.roads.map(r => r.p) }] });
 function update(dt) {
   state.t += dt;
-  updateCars(dt); updatePlayer(dt); updatePeds(dt); updateLoose(dt); updateLamps(dt); updateWanted(dt); updateOfficers(dt); updateJob(dt); updateRimba(dt); updateCamps(dt); updateRakyat(dt); alam.step(dt); updateSignals(); updateKeepers(dt); satwa.update(dt); cerita.goal = job.m && job.m.giver === 'laut' ? jobTarget() : null; cerita.update(dt, state.nightF || 0); misi.update(dt); for (const g of softMarkers) if (g.visible) g.userData.soft(); udara.update(dt, { night: state.nightF || 0, rain: alam.W.rain, hour: state.time, wind: { k: alam.W.wind, dir: alam.W.dir } }); updateMisc(dt);
+  updateCars(dt); updatePlayer(dt); updatePeds(dt); updateLoose(dt); updateLamps(dt); updateWanted(dt); updateOfficers(dt); updateJob(dt); updateRimba(dt); updateCamps(dt); updateRakyat(dt); alam.step(dt); updateSignals(); updateKeepers(dt); ramai.update(dt); satwa.update(dt); cerita.goal = job.m && job.m.giver === 'laut' ? jobTarget() : null; cerita.update(dt, state.nightF || 0); misi.update(dt); for (const g of softMarkers) if (g.visible) g.userData.soft(); udara.update(dt, { night: state.nightF || 0, rain: alam.W.rain, hour: state.time, wind: { k: alam.W.wind, dir: alam.W.dir } }); updateMisc(dt);
   state.tick += dt; if (state.tick > 1) { state.tick = 0; housekeeping(); }
 }
 
@@ -3233,7 +3313,7 @@ function drawBigMap() {
   if (!touch.on) { c.fillStyle = 'rgba(8,14,24,.85)'; c.fillRect(10, 10, 262, 52 + TRAVEL.length * 19); text('PERJALANAN · Q / E choose · Enter go', 20, 26, 12, '#ffd23f', 'left'); text(player.car ? 'your ' + player.car.spec.name + ' comes with you' : 'on foot · or bring any vehicle', 20, 44, 11, '#9fd3e6', 'left');
     TRAVEL.forEach(([n], i) => { if (i === bm.sel) { c.fillStyle = 'rgba(255,210,63,.25)'; c.fillRect(14, 55 + i * 19, 254, 19); } text((i < 9 ? (i + 1) + '  ' : '    ') + n, 22, 65 + i * 19, 12.5, i === bm.sel ? '#ffd23f' : '#fff', 'left'); }); }
   for (const k of cars) if (k.mode === 'chase') dot(k.x, k.z, state.hunt ? '#111' : '#ff3344', 4);
-  if (job.spot && !job.m) dot(job.spot.x, job.spot.z, '#35e0ff', 7, 'Job');
+  if (job.spot && !job.m) dot(job.spot.x, job.spot.z, '#35e0ff', 7, 'Job'); { const e = job.m ? null : ramai.dot(); if (e) dot(e.x, e.z, '#ffd23f', 8, ramai.ev.name); }
   if (job.m) { const t = jobTarget(); if (t) { c.strokeStyle = '#ffd23f'; c.lineWidth = 2; if (misi.rute.path) { c.lineWidth = 4; c.beginPath(); misi.rute.path.forEach((q, i) => i ? c.lineTo(sx(q[0]), sy(q[1])) : c.moveTo(sx(q[0]), sy(q[1]))); c.stroke(); } else { c.setLineDash([6, 6]); c.beginPath(); c.moveTo(sx(player.x), sy(player.z)); c.lineTo(sx(t.x), sy(t.z)); c.stroke(); c.setLineDash([]); } dot(t.x, t.z, '#ffd23f', 8 + Math.sin(performance.now() / 200) * 2, 'TUJUAN'); } }
   { const h = player.car ? player.car.h : player.h, px = sx(player.x), py = sy(player.z), dx = Math.sin(h), dy = Math.cos(h); c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 2; c.beginPath(); c.moveTo(px + dx * 13, py + dy * 13); c.lineTo(px - dx * 8 - dy * 8, py - dy * 8 + dx * 8); c.lineTo(px - dx * 8 + dy * 8, py - dy * 8 - dx * 8); c.closePath(); c.fill(); c.stroke(); text('KAMU', px, py + 22, 12); }
   c.fillStyle = 'rgba(8,14,24,.8)'; c.fillRect(0, Hh - 40, W, 40); text(touch.on ? (W > 500 ? 'PETA  ·  drag to move  ·  two fingers to zoom  ·  ' : '') + 'amarah rakyat ' + Math.round(state.anger) + '%' : 'PETA  ·  wheel or + / − zoom  ·  WASD, arrows or mouse to move  ·  Q / E + Enter travel  ·  0 centre on you  ·  P or Esc close        north ↑        ' + Math.round(1000 * z) + ' px = 1 km   ·   amarah rakyat ' + Math.round(state.anger) + '%', W / 2, Hh - 20, 13);
@@ -3249,14 +3329,14 @@ window.addEventListener('keydown', e => {
   if (!state.started || state.paused) return;
   if (e.code === 'KeyP' || e.code === 'Tab' || (bm.on && e.code === 'Escape')) { e.preventDefault(); return toggleMap(); }
   if (bm.on) { if (e.code === 'Digit0') { bm.x = player.x; bm.z = player.z; } const n = TRAVEL.length; if (e.code === 'KeyQ') bm.sel = (bm.sel + n - 1) % n; if (e.code === 'KeyE') bm.sel = (bm.sel + 1) % n; const tv = /^Digit([1-9])$/.exec(e.code), go = tv ? tv[1] - 1 : e.code === 'Enter' || e.code === 'NumpadEnter' ? bm.sel : -1; goTravel(go); return; }
-  if (misi.key(e.code)) return; if (e.code === 'KeyE' && (cerita.press() || cerita.snap())) return; if (e.code === 'KeyJ') return misi.toggle();
+  if (misi.key(e.code)) return; if (e.code === 'KeyE' && (cerita.press() || ramai.press() || cerita.snap())) return; if (e.code === 'KeyJ') return misi.toggle();
   if (e.code === 'Escape') { if (skillEl.style.display !== 'none') return toggleSkills(false); return setPaused(true); }
   if (e.code === 'KeyV') { play.setLock(!play.lock); banner('', play.lock ? 'Camera locked behind you' : 'Camera free: drag to look around', '#fff', 2); }
   if (e.code === 'KeyC' && !player.car) toggleHide();
   if (e.code === 'KeyF' && state.hidden) return toggleHide();
   if (e.code === 'KeyF' && !state.dead && !player.entering) { if (player.car) exitCar(false); else { const c = nearestCar(); if (c) tryEnter(c); } }
   if (e.code === 'KeyH' && player.car && player.car.spec.bell) sfx.bell();
-  if (e.code === 'KeyE') { const g = player.car && USE.find(u => u.kind === 'gate' && dist2(u.x, u.z, player.x, player.z) < 9); if (g) travel(g.to(), g.toName); else if (player.car && player.car.spec.key === 'ambulans' && !job.m) startAmbulance(); else if (useTarget()) { state.used = true; interact(); } else if (!player.car && !state.dead && !state.hidden && !player.entering) { const n = nearestCar(); if (n) tryEnter(n); } }
+  if (e.code === 'KeyE') { const g = player.car && USE.find(u => u.kind === 'gate' && dist2(u.x, u.z, player.x, player.z) < 9); if (g) travel(g.to(), g.toName); else if (player.car && player.car.spec.key === 'ambulans' && !job.m) startAmbulance(); else if (player.car && player.car.spec.key === 'damkar' && !job.m) ramai.call(); else if (useTarget()) { state.used = true; interact(); } else if (!player.car && !state.dead && !state.hidden && !player.entering) { const n = nearestCar(); if (n) tryEnter(n); } }
   if (e.code === 'KeyU') toggleSkills();
   if (skillEl.style.display !== 'none' && /^Digit[1-7]$/.test(e.code)) buySkill(SKILLS[+e.code[5] - 1][0]); else if (/^Digit[1-6]$/.test(e.code)) play.slot(e.code[5]);
   if (e.code === 'KeyM') audio.toggleMute();
@@ -3282,13 +3362,14 @@ const dropSolids = () => { jSpots.drop(); for (let i = 0; i < N * N; i++) if (ce
 jalan = createJalan({ small: PHONE, scene, camera, renderer, sun, sky, JK, ox: JKT.x, oz: JKT.z, plain: { veteran: jSpots.plain, square: startPlain.set }, city: startPlain, addSolid, dropSolids, lampSpots, note: name => { if (state.started) banner('', name + ': loading the detailed streets…', '#ffe9a8', 4); },
   extras: () => { const U = skyMat.uniforms, h = hemi.intensity, i = sun.intensity, s = trueSun.y, a = (state.time - 6) / 12 * 180; return { time: state.time, lit: state.lit || 0, night: state.nightF || 0, hemi: [hemi.color.r * h, hemi.color.g * h, hemi.color.b * h], top: U.top.value.toArray(), bot: U.bot.value.toArray(), sun: [sun.color.r * i, sun.color.g * i, sun.color.b * i], deg: s > 0.03 / 1.1 && a > 0 && a < 180 ? a : 62.2, actors: [player.mesh.g || player.mesh, ...cars.map(c => c.g), ...peds.map(p => p.m.g), ...officers.map(o => o.m.g)], always: [jSpots.mesh] }; } });
 window.addEventListener('resize', () => jalan.size());
-vehicles = createVehicles({ sirens: [redMat, blueMat], scene, camera, renderer, cars, specs: SPECS, shirt: () => mpick(SHIRT) }); const roadGlow = new THREE.Color();
+vehicles = createVehicles({ sirens: key => key === 'horeg' ? partyMat : [redMat, blueMat], reach, scene, camera, renderer, cars, specs: SPECS, shirt: key => key === 'matic' && Math.random() < 0.5 ? OJOL : mpick(SHIRT) }); const roadGlow = new THREE.Color();
 function updateVehicles(dt) { roadGlow.copy(sun.color).multiplyScalar(sun.intensity * Math.max(0, trueSun.y) * 0.03).add(tmpC.copy(hemi.color).multiplyScalar(hemi.intensity * 0.03)); vehicles.update(dt, state.hq ? 2 : state.mid ? 1 : 0, state.nightF || 0, roadGlow); }      // light thrown back by the road
 /* the detailed people: what they do, whom they look at, and the player on the motorbike */
 const eyeOf = new THREE.Vector3(), rideM = new THREE.Matrix4(); let riding = null;
 // where you sit on the open vehicles: seat [up, forward], hands and feet [left, up, forward]
 const SADDLE = {
   motor: { side: 0, seat: [0.845, -0.25], hands: [[0.30, 1.035, 0.285], [-0.30, 1.035, 0.285]], feet: [[0.165, 0.315, 0.05], [-0.165, 0.315, 0.05]], lean: 0.12 },
+  matic: { side: 0, seat: [0.812, -0.275], hands: [[0.29, 1.01, 0.255], [-0.29, 1.01, 0.255]], feet: [[0.105, 0.345, 0.17], [-0.105, 0.345, 0.14]], lean: 0.08 },
   bentor: { side: 0, seat: [0.845, -0.792], hands: [[0.3, 1.035, -0.257], [-0.3, 1.035, -0.257]], feet: [[0.165, 0.315, -0.492], [-0.165, 0.315, -0.492]], lean: 0.12 },
   delman: { side: -0.24, seat: [1.125, -0.492], hands: [[0.095, 1.22, -0.117], [-0.095, 1.22, -0.117]], feet: [[0.11, 0.77, -0.052], [-0.11, 0.77, -0.072]], lean: 0.05 },
   pedati: { side: 0, seat: [1.115, 0.04], hands: [[0.1, 1.25, 0.39], [-0.13, 1.22, 0.38]], feet: [[0.13, 0.7, 0.44], [-0.13, 0.7, 0.42]], lean: 0.1 },
@@ -3369,7 +3450,7 @@ function collect() {
   if (!state.started || state.dead) return null;
   noteSpot();
   return { cash: state.cash, who: who.kind, top: who.o.shirt, low: who.o.pants, jobs: state.jobs, rep: state.rep, amb: state.amb, anger: state.anger, tax: state.tax, taxPaid: state.taxPaid, unrest: state.unrest, time: state.time, autoRun: state.autoRun, hq: touch.phone ? otherHq : state.hq || !!state.mid,
-    hp: Math.max(1, player.hp), wanted: state.hunt ? 0 : state.wanted, played, tokens: tokens.flatMap((t, i) => t.got ? [i] : []), skill: { ...skill }, rimba: rimba.stage, alam: alam.save(), misi: misi.save(), cerita: cerita.save(), camps: Object.fromEntries(CAMPS.map(k => [k.key, k.stage])), ...spot };
+    hp: Math.max(1, player.hp), wanted: state.hunt ? 0 : state.wanted, played, tokens: tokens.flatMap((t, i) => t.got ? [i] : []), skill: { ...skill }, rimba: rimba.stage, alam: alam.save(), misi: misi.save(), cerita: cerita.save(), ramai: ramai.save(), camps: Object.fromEntries(CAMPS.map(k => [k.key, k.stage])), ...spot };
 }
 // scenery left behind by finished patrols and cases
 function restoreScenery() {
@@ -3386,7 +3467,7 @@ function applySave(v) {
   player.hp = has('hp') ? Math.min(v.hp, maxHp()) : maxHp();
   if (v.tokens) for (const i of v.tokens) if (tokens[i]) { tokens[i].got = true; tokens[i].m.visible = false; }
   state.tokens = tokens.filter(t => t.got).length;
-  if (has('rimba')) rimba.stage = v.rimba; alam.load(v.alam); misi.load(v.misi); cerita.load(v.cerita);
+  if (has('rimba')) rimba.stage = v.rimba; alam.load(v.alam); misi.load(v.misi); cerita.load(v.cerita); ramai.load(v.ramai);
   if (v.camps) for (const k of CAMPS) if (Object.prototype.hasOwnProperty.call(v.camps, k.key)) k.stage = v.camps[k.key];
   restoreScenery();
   otherHq = v.hq;
@@ -3477,5 +3558,5 @@ function frame(now) {
 updateHUD();
 requestAnimationFrame(frame);
 vehicles.start().then(() => people.start());
-window.__game = { grafik, resting, setCrowd, asking, shining, sun, draw, misi, cerita, BOOK, chapters, addParked, startJob, startCamp, endJob, hud: updateHUD, satwa, udara, sellers, signals, keepers, addThing, spots3, play, resetCharacter, nyata, pohon, alam, nuWorld, nuZone, loose, looseSites, ramps, felled, knockPlayer, knockPed, thrownOff, spill, tip, touch, people, studio, updatePeople, setWho, stick, vehicles, updateVehicles, setPaint, explode, placeCar, registerModel, composer, jalan, camera, cells, cellIndex, groundY, setQuality, look: (y, p) => { camYaw = y; camPitch = p; }, setPaused, account, users, collect, applySave, SITES, WORKSHOPS, muara, startAmbulance, newJobSpot, civicPark, die, officers, lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
+window.__game = { barang, ramai, heboh, HEBOH, decks, opt, grafik, resting, setCrowd, asking, shining, sun, draw, misi, cerita, BOOK, chapters, addParked, startJob, startCamp, endJob, hud: updateHUD, satwa, udara, sellers, signals, keepers, addThing, spots3, play, resetCharacter, nyata, pohon, alam, nuWorld, nuZone, loose, looseSites, ramps, felled, knockPlayer, knockPed, thrownOff, spill, tip, touch, people, studio, updatePeople, setWho, stick, vehicles, updateVehicles, setPaint, explode, placeCar, registerModel, composer, jalan, camera, cells, cellIndex, groundY, setQuality, look: (y, p) => { camYaw = y; camPitch = p; }, setPaused, account, users, collect, applySave, SITES, WORKSHOPS, muara, startAmbulance, newJobSpot, civicPark, die, officers, lifeZone, lifeKeeping, jZone, KOTA, kotaAt, travel, TRAVEL, bm, toggleMap, zoomMap, drawBigMap, rakyat, updateRakyat, USE, useTarget, interact, copSees, scene, renderer, setHunt, BUP, ADAT, KYARD, NU, nuSites, nuHubs, nuProv, skill, buySkill, toggleSkills, maxHp, wallNear, JKT, jSpots, jLabel, zoneNameAt: zoneName, state, player, cars, peds, job, keys, begin, enterCar, exitCar, nearestCar, crime, update, updateSky, SPRAY, tokens, audio, tryEnter, exportModel, loadModelBuffer, SPECS,
   isLand, surfaceAt, toggleHide, isLand2: isLand, rimba, rimbaObj, startRimba, CAMPS, muaraObj, blackCar, superCar, logTruck, POST, YARD, CAMP, zoneName, downloadModel: key => exportModel(key).then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'model/gltf-binary' })); a.download = key + '.glb'; a.click(); }) };
