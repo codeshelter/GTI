@@ -48,6 +48,8 @@ sed '0,/<head>/s//<head>\n<meta name="nk-accounts">/' "$SRC/index.html" > "$DIR/
 for d in jalan vehicles people nyata suara; do cp -r "$SRC/$d" "$DIR/pb_public/"; done
 
 FLAGS=(--dir="$DIR/pb_data" --migrationsDir="$DIR/pb_migrations" --hooksDir="$DIR/pb_hooks" --automigrate=false)
+# a missing file must be "not found": the game page in its place would be kept by Cloudflare for hours, also after an update brings the file
+SERVE=(--publicDir="$DIR/pb_public" --indexFallback=false "${FLAGS[@]}")
 "$DIR/pocketbase" migrate up "${FLAGS[@]}" >/dev/null
 
 # the marker is written only once the administrator exists, so an interrupted first run asks again
@@ -70,7 +72,7 @@ Wants=network-online.target
 
 [Service]
 User=nusakirana
-ExecStart=$DIR/pocketbase serve --http=0.0.0.0:$PORT --publicDir=$DIR/pb_public ${FLAGS[*]}
+ExecStart=$DIR/pocketbase serve --http=0.0.0.0:$PORT ${SERVE[*]}
 Restart=always
 NoNewPrivileges=true
 ProtectSystem=strict
@@ -88,5 +90,5 @@ UNIT
   echo "Running. On your home network open http://$(hostname -I | awk '{print $1}'):$PORT/ for the game and add /_/ for administration."
 else
   echo "Installed in $DIR. Start it with:"
-  echo "$DIR/pocketbase serve --http=127.0.0.1:$PORT --publicDir=$DIR/pb_public ${FLAGS[*]}"
+  echo "$DIR/pocketbase serve --http=127.0.0.1:$PORT ${SERVE[*]}"
 fi

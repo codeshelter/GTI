@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startServer } from './pb.mjs';
@@ -116,4 +116,18 @@ test('setup.sh installs the whole game and can be run again', { skip: !process.e
     setup({});      // asks for nothing
     assert.equal(readdirSync(join(dir, 'backups')).length, 1); assert.equal(readFileSync(join(dir, 'pb_data/data.db')).length, data.length);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a missing file is "not found", so that no cache keeps the game page in its place', { skip: !process.env.PB_BIN }, async () => {
+  const root = new URL('../', import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), 'nk-serve-')), port = 20000 + Math.floor(Math.random() * 20000);
+  copyFileSync(process.env.PB_BIN, join(dir, 'pocketbase')); chmodSync(join(dir, 'pocketbase'), 0o755);
+  const said = execFileSync('bash', [root + 'server/setup.sh'], { env: { ...process.env, NK_DIR: dir, NK_PORT: port, NK_ADMIN_EMAIL: 'admin@test.local', NK_ADMIN_PASSWORD: 'test-password-123' }, stdio: ['ignore', 'pipe', 'pipe'] }).toString();
+  const [cmd, ...args] = said.split('\n').find(l => l.includes('pocketbase serve')).split(' '), run = spawn(cmd, args, { stdio: 'ignore' }), at = `http://127.0.0.1:${port}/`;
+  try {
+    for (let i = 0; i < 100; i++) { try { await fetch(at + 'api/health'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
+    const page = await fetch(at); assert.equal(page.status, 200); assert.match(await page.text(), /nk-accounts/);
+    const song = await fetch(at + 'suara/mesin.mp3'); assert.deepEqual([song.status, song.headers.get('content-type')], [200, 'audio/mpeg']); await song.arrayBuffer();
+    assert.equal((await fetch(at + 'suara/not-there.mp3')).status, 404);
+  } finally { run.kill(); rmSync(dir, { recursive: true, force: true }); }
+  assert.match(readFileSync(root + 'server/setup.sh', 'utf8'), /ExecStart=.*\$\{SERVE\[\*\]\}/, 'the service starts the same way');
 });
