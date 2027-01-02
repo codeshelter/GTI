@@ -142,7 +142,7 @@ export function createGrafik({ phone = false, store, ratio = () => window.device
     fix.addEventListener('click', async () => { if (self.busy || !advice) return; const a = advice, l = Object.keys(a.to).map(k => OPT[k].name.toLowerCase()), was = self.cost.ms; advice = null; self.take(a); ui.note('Trying it…'); self.busy = true; let t = 0; try { t = await time(); } catch (err) { console.error(err); } self.busy = false;
       ui.note(`Turned down: ${l.join(', ')}.` + (t ? ` About ${Math.min(999, Math.round(1000 / (t + 2)))} fps here now, before ${Math.min(999, Math.round(1000 / (was + 2)))}.` : '') + ' You can change any of them below.'); });
     for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => self.tab(b.dataset.tab));
-    self.tab = t => { for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-pressed', b.dataset.tab === t); $('tabGfx').hidden = t !== 'gfx'; $('tabCtl').hidden = t !== 'ctl'; };
+    self.tab = t => { for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-pressed', b.dataset.tab === t); $('tabGfx').hidden = t !== 'gfx'; $('tabSnd').hidden = t !== 'snd'; $('tabCtl').hidden = t !== 'ctl'; };
     self.tab('gfx'); env.apply(self.v, null); show();
   };
   self.show = show;

@@ -158,6 +158,7 @@
   .gSeg button:focus-visible, #gfx button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; } #tabCtl { display: grid; gap: 10px; justify-items: start; padding: 6px 0; }
   #fps { position: fixed; z-index: 24; top: 4px; left: 50%; transform: translateX(-50%); font: 700 13px/1 ui-monospace, Consolas, monospace; padding: 4px 8px; border-radius: 6px; background: rgba(8,13,20,.72); pointer-events: none; }
   @media (max-width: 900px) { .gRow { grid-template-columns: 1fr; } .gSeg button { flex: 1; } body.setting #panel { padding: 0 12px; } #setTop { margin: 0 -12px 8px; padding: 8px 12px; } }
+  #tabSnd p { font-size: 13px; color: #b8ccd8; margin: 14px 0 4px; } #sList label { display: grid; grid-template-columns: 1fr 52px; align-items: center; gap: 0 10px; padding: 9px 0; border-top: 1px solid rgba(255,255,255,.1); font-size: 15px; } #sList label:first-child { border-top: 0; } #sList small { grid-column: 1 / -1; color: #b8ccd8; font-size: 12.5px; font-weight: 400; } #sList b { text-align: right; color: #ffd23f; font-variant-numeric: tabular-nums; } #sList input { grid-column: 1 / -1; width: 100%; height: 30px; margin: 0; accent-color: #ffd23f; touch-action: pan-y; }
   @media (orientation: portrait) and (max-width: 760px) { body.setting #panel { margin: auto 0 0; width: 100%; height: 66vh; border-radius: 16px 16px 0 0; } } @media (max-width: 420px) { #gfx { grid-template-columns: 1fr 1fr; } }
   #turn { display: none; font-size: 14px; color: #ffe9a8; }
   #touchKeys { display: none; }
@@ -273,7 +274,7 @@
       </div>
     </div>
     <div id="vSet" hidden>
-      <div id="setTop"><div class="sTabs"><button type="button" class="sBtn" data-tab="gfx">Graphics</button><button type="button" class="sBtn" data-tab="ctl">Controls</button></div><b id="gLive"></b></div>
+      <div id="setTop"><div class="sTabs"><button type="button" class="sBtn" data-tab="gfx">Graphics</button><button type="button" class="sBtn" data-tab="snd">Sound</button><button type="button" class="sBtn" data-tab="ctl">Controls</button></div><b id="gLive"></b></div>
       <div id="tabGfx">
         <div id="gfx">
           <button type="button" data-gfx="auto">Auto<small>Fast and smooth. Turns more down if it still gets slow</small></button>
@@ -286,6 +287,10 @@
         <p id="gNow"></p>
         <div id="gTune"><button type="button" class="sBtn" id="gTest">Find what slows my device</button><button type="button" class="sBtn" id="gFix" hidden>Make it faster</button><p id="gRes" aria-live="polite">Times every effect right here. Takes about fifteen seconds.</p></div>
         <div id="gList"></div>
+      </div>
+      <div id="tabSnd" hidden>
+        <div id="sList"></div>
+        <p>The singers, newsreaders and street voices are computer voices, not real people. Most other sounds are real recordings.</p>
       </div>
       <div id="tabCtl" hidden>
         <button type="button" id="camLock"></button>

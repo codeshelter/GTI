@@ -109,7 +109,7 @@ test('setup.sh installs the whole game and can be run again', { skip: !process.e
     execFileSync('chmod', ['+x', join(dir, 'pocketbase')]);
     setup({ NK_ADMIN_EMAIL: 'admin@test.local', NK_ADMIN_PASSWORD: 'test-password-123' });
     const src = readdirSync(root + 'src', { recursive: true }).filter(f => f.endsWith('.js')).map(f => readFileSync(root + 'src/' + f, 'utf8')).join('\n');
-    const folders = [...new Set([...src.matchAll(/DIR = '([a-z]+)\/'/g)].map(m => m[1]))]; assert.ok(folders.length >= 3, 'the folders the game fetches from: ' + folders);
+    const folders = [...new Set([...src.matchAll(/DIR = '([a-z]+)\/'/g)].map(m => m[1]))]; assert.ok(folders.length >= 5, 'the folders the game fetches from: ' + folders);
     for (const f of folders) assert.deepEqual(readdirSync(join(pub, f)).sort(), readdirSync(root + f).sort(), f + '/ is not installed');
     assert.match(readFileSync(join(pub, 'index.html'), 'utf8').slice(0, 2000), /<meta name="nk-accounts">/); assert.ok(existsSync(join(pub, 'privacy.html')));
     const data = readFileSync(join(dir, 'pb_data/data.db'));

@@ -47,7 +47,7 @@ The controls are in `src/play.js`, and `node test/play.mjs` checks them.
 - Jobs (follow the blue light): Kurir Kilat deliveries, Mobil Titipan car pick-ups, Balap Liar checkpoint races
 - Streets with power poles and hanging cables, food carts, warung tents, parked motorbikes, gates, bunting, traffic lights and bus shelters (`src/jalanan.js`)
 - 27 kinds of animals, fireflies at night, kites on windy afternoons and smoke from kitchens (`src/satwa.js`)
-- Four original synthesised radio stations, engine, tyre, horn, siren, crash and ambient sound (all generated in `src/audio.js`, no audio files)
+- Real sound: recorded engines, horns, steps, crashes, animals, weather and places, and eight radio stations with their own songs, adverts and news (see [Sound and radio](#sound-and-radio))
 - PBR materials, sky reflections, bloom, soft shadows, animated sea and clouds; drops to a fast mode automatically on slow machines
 - Police wanted levels, a respray garage (green beam), 20 hidden batik tokens, day/night cycle, minimap
 
@@ -258,6 +258,35 @@ npm run build
 
 Source lives in `src/game.js` and `src/template.html`; the build inlines everything into `index.html`.
 
+## Sound and radio
+
+| Station | What it plays |
+| --- | --- |
+| Senja FM 98.7 | Evening pop: *Pulang Lewat Veteran*, *Payung Berdua* |
+| Radio Kirana 101.4 | Dangdut koplo: *Cicilan Motor*, *Jalan Berlubang* |
+| Gamelan Malam 88.0 | Gamelan: *Lintang Kirana*, *Kembang Api Laut* |
+| Lofi Warung 93.3 | Slow beats for late nights: *Mi Rebus Jam Dua*, *Hujan di Atap Seng* |
+| Tempo Doeloe 78.5 | Keroncong: *Bulan di Pelabuhan*, *Melati di Tepi Kali* |
+| Arcade 8-bit 90.9 | Chiptune, played by the computer itself |
+| Jedag FM 105.5 | Jedag-jedug for the sound trucks: *Kaca Getar*, *Jedag Jedug Lewat Jembatan* |
+| Kabar Kirana 92.0 | News all day |
+
+- **The news is about you and your island.** A police chase, an escape, an arrest, a flood, a storm, a python in a fruit stall or a mission you finish is read out, and hot news interrupts the song.
+- **A station keeps its own clock.** Songs, announcers, jingles and adverts follow each other whether you listen or not. Far from the towns the reception gets worse.
+- **Engines** are loops at several speeds for each kind of vehicle (car, van, sports car, moped, motorbike, scooter, bemo, diesel, long-tail boat, helicopter, plane), mixed by revs and throttle, with gears. Passing traffic bends in pitch.
+- **Places**: twenty backgrounds (city, village, market, beach, harbour, forest, rice field, river, each with its night where it differs; rain, storm, rain on a tin roof, wind, fire, a crowd and more) that change with the spot, the hour and the weather. Around you sellers call, cocks crow, geckos answer, trains pass.
+- **Steps** follow the ground: asphalt, tiles, gravel, grass, sand, wood, metal, water.
+- **Settings > Sound** has sliders for everything, effects, surroundings, people and radio.
+
+The files are in `suara/` (28 MB). About 5 MB are fetched after you press Play; a place or a song is fetched when it is needed. Without the files, or opened
+by double-click, the computer makes simpler sounds itself (`src/suara/sintetis.js`), so the game is never silent. The code is `src/audio.js` with `src/suara/`:
+`inti.js` (mixing desk and files), `mesin.js` (engines), `tempat.js` (places), `radio.js` (stations). `tools/suara/` cuts the recordings, writes and sings the songs and packs
+everything; the first lines of each script say what it needs. `node test/suara.mjs` checks it (`files`, `effects`, `engines`, `places`, `radio`, `settings`, `missing`, `file` or `phone` runs one part).
+
+**Credits.** The recordings are public domain (CC0), by [Kenney](https://kenney.nl) and 96 people on Freesound, all named in [suara/SUMBER.md](suara/SUMBER.md). Instruments: Versilian Community Sample Library (CC0), Sonic Pi samples (CC0)
+and the FluidR3 GM sound bank ([MIT](https://opensource.org/license/mit), Copyright (c) 2000-2002, 2008 Frank Wen). **All voices are computer voices** ([Supertonic 3](https://huggingface.co/Supertone/supertonic-3), OpenRAIL-M): nobody spoke or sang these lines.
+The songs, adverts, products and news are invented.
+
 ## Live radio
 
 Besides the built-in game radio, the pause menu lists real Indonesian stations fetched from the public Radio Browser directory, and lets you add any stream address yourself (saved in your browser). Live streams need internet access and only play when the game is opened from `index.html` or your own web host, not inside sandboxed previews.
@@ -273,7 +302,7 @@ Besides the built-in game radio, the pause menu lists real Indonesian stations f
 
 ## Retro radio
 
-Two more built-in synthesised stations: **Tempo Doeloe 78.5** (keroncong-flavoured oldies with vinyl crackle) and **Arcade 8-bit 90.9** (chiptune).
+Two of the game's own stations look back: **Tempo Doeloe 78.5** (keroncong) and **Arcade 8-bit 90.9** (chiptune).
 The live radio list also carries ten retro presets (oldies, 80s, dangdut, chiptune) taken from the community-run [Radio Browser](https://www.radio-browser.info/) directory, in addition to the top Indonesian stations it fetches from there. Live streams need the game to be opened from a normal web page or file; they do not play inside the Claude artifact viewer.
 
 ## Jakarta Pusat — a real map
